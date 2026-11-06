@@ -48,15 +48,16 @@ function BasaTools.GetLogger(addonName)
     elseif type(lib) == "table" and type(lib.Create) == "function" then
         logger = lib.Create(name)
     else
+        -- Variadic stubs so LuaLS matches LibDebugLogger call sites (:Info(msg)).
         logger = {
-            Debug = function() end,
-            Info = function() end,
-            Warn = function(_, msg)
+            Debug = function(_, ...) end,
+            Info = function(_, ...) end,
+            Warn = function(_, msg, ...)
                 if type(d) == "function" then
                     d(name .. ": " .. tostring(msg))
                 end
             end,
-            Error = function(_, msg)
+            Error = function(_, msg, ...)
                 if type(d) == "function" then
                     d(name .. " ERROR: " .. tostring(msg))
                 end

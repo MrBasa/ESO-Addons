@@ -10,8 +10,9 @@ Technical notes for people who develop or package this suite. Player-facing docs
 | [`.shared/`](../.shared/) | LuaLS / FlatBadger eso-api stubs (not an add-on) |
 | [`scripts/`](../scripts/) | Suite packaging, deploy helpers, catalog / health audit, eso-api refresh |
 | [`data/`](../data/) | Generated audit outputs |
-| [`.vscode/`](../.vscode/) | Editor tasks |
+| [`.vscode/`](../.vscode/) | Editor tasks + recommended Lua extension |
 | [`.cursor/rules/`](../.cursor/rules/) | Cursor rules for add-on behaviour |
+| [`.cursor/skills/eso-lua-devtools/`](../.cursor/skills/eso-lua-devtools/) | Agent skill for LuaLS / FlatBadger work |
 
 ## Versions & GitHub release
 
@@ -40,13 +41,18 @@ python3 scripts/eso_addon_health.py -o data/addon_health_report.md
 
 See [`data/addon_catalog.csv`](../data/addon_catalog.csv) and related files under [`data/`](../data/).
 
-## Lua language server
+## Lua language server / FlatBadger
 
-LuaLS uses [`.luarc.json`](../.luarc.json): hand prefix [`.shared/eso-api-stubs/eso_api_prefix.lua`](../.shared/eso-api-stubs/eso_api_prefix.lua) then FlatBadger [`.shared/eso-api/library`](../.shared/eso-api/library). Refresh after major patches:
+IDE **Problems** come from **Sumneko LuaLS** (`sumneko.lua`), not Selene/Luacheck. EmmyLua stubs:
+
+1. Hand prefix [`.shared/eso-api-stubs/eso_api_prefix.lua`](../.shared/eso-api-stubs/eso_api_prefix.lua)
+2. Vendored **FlatBadger** [`.shared/eso-api/library`](../.shared/eso-api/library) ([ESOUI info4074](https://www.esoui.com/downloads/info4074-ESOluaAPIintellisenseforVisualStudioCode.html))
+
+Refresh after major ESO patches:
 
 ```bash
 scripts/update_eso_api.sh --check
 scripts/update_eso_api.sh
 ```
 
-Details: [`.cursor/rules/ESO-LuaAPI-RULE.md`](../.cursor/rules/ESO-LuaAPI-RULE.md).
+**Full procedure** (LuaLS vs linter, why we stay on Sumneko, prefix rules, globals sync, quieting Problems): **[eso-lua-api.md](eso-lua-api.md)**.

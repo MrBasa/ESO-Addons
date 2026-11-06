@@ -5,12 +5,20 @@
     "./.shared/eso-api/library"
   ],
   "workspace.preloadFileSize": 6000,
+  "workspace.ignoreDir": [
+    "dist",
+    ".git"
+  ],
   "diagnostics.libraryFiles": "Disable",
+  "diagnostics.disable": [
+    "param-type-mismatch"
+  ],
   "diagnostics.globals": [
     "BasaTools",
     "BasaToolsWindow",
     "BasaToolsWindowOutputBackdropList",
     "BasaToolsWindowOutputBackdropHScroll",
+    "BasaToolsHudIcon",
     "LibScanner",
     "LibScannerWindow",
     "LibScannerWindowLibsPanel",
@@ -19,12 +27,16 @@
     "LibScannerWindowLibsPanelText",
     "LibLazyCrafting",
     "LLC_CRAFT_SUCCESS",
+    "LLC_CRAFT_PARTIAL_IMPROVEMENT",
+    "LLC_NO_FURTHER_CRAFT_POSSIBLE",
     "WritMatch",
     "WritWorthy",
     "WritWorthyInventoryList",
     "WritCreater",
+    "MatLog",
     "LibPrice",
-    "BasaToolsHudIcon",
+    "LibDataEncode",
+    "LibDebugLogger",
     "TIMED_ACTIVITIES_MANAGER"
   ]
 }

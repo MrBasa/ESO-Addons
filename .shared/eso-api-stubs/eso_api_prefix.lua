@@ -113,5 +113,33 @@ function ZO_ScrollList_AddDataType(listControl, rowType, templateName, rowHeight
 ---@type table<string, any>
 ZO_ScrollList = {}
 
--- LibScanner XML-created controls: declare as Lua diagnostics globals in
--- .luarc.json and .vscode/settings.json.
+-- FlatBadger dump gaps / arity we hit in suite code.
+---@see https://wiki.esoui.com/GetItemLink
+--- Live call sites often omit linkStyle (defaults in client).
+---@param bagId integer
+---@param slotIndex integer
+---@param linkStyle integer|nil
+---@return string
+function GetItemLink(bagId, slotIndex, linkStyle) end
+
+---@see https://wiki.esoui.com/GetItemLinkSpecializedItemType
+---@param itemLink string
+---@return integer specializedItemType
+function GetItemLinkSpecializedItemType(itemLink) end
+
+---@class ItemTooltipControl
+---@field SetLink fun(self: ItemTooltipControl, link: string)
+ItemTooltip = {}
+
+---@see https://wiki.esoui.com/InitializeTooltip
+---@param tooltip Control|ItemTooltipControl
+---@param control Control|nil
+---@param ... any
+function InitializeTooltip(tooltip, control, ...) end
+
+---@see https://wiki.esoui.com/ClearTooltip
+---@param tooltip Control|ItemTooltipControl
+function ClearTooltip(tooltip) end
+
+-- LibScanner / BasaTools XML-created controls and optional libs: also declare
+-- as Lua diagnostics globals in .luarc.json and .vscode/settings.json.

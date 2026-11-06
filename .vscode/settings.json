@@ -5,12 +5,20 @@
     "./.shared/eso-api/library"
   ],
   "Lua.workspace.preloadFileSize": 6000,
+  "Lua.workspace.ignoreDir": [
+    "dist",
+    ".git"
+  ],
   "Lua.diagnostics.libraryFiles": "Disable",
+  "Lua.diagnostics.disable": [
+    "param-type-mismatch"
+  ],
   "Lua.diagnostics.globals": [
     "BasaTools",
     "BasaToolsWindow",
     "BasaToolsWindowOutputBackdropList",
     "BasaToolsWindowOutputBackdropHScroll",
+    "BasaToolsHudIcon",
     "LibScanner",
     "LibScannerWindow",
     "LibScannerWindowLibsPanel",
@@ -19,9 +27,16 @@
     "LibScannerWindowLibsPanelText",
     "LibLazyCrafting",
     "LLC_CRAFT_SUCCESS",
+    "LLC_CRAFT_PARTIAL_IMPROVEMENT",
+    "LLC_NO_FURTHER_CRAFT_POSSIBLE",
     "WritMatch",
     "WritWorthy",
     "WritWorthyInventoryList",
-    "WritCreater"
+    "WritCreater",
+    "MatLog",
+    "LibPrice",
+    "LibDataEncode",
+    "LibDebugLogger",
+    "TIMED_ACTIVITIES_MANAGER"
   ]
 }

@@ -176,7 +176,7 @@ Press **Help** on the tab for the full in-game explanation.
 
 ## 🧑‍💻 Developing / packaging
 
-Maintainer notes (version bumps, suite zip, GitHub Releases, local scripts, LuaLS) live in [docs/maintainer.md](docs/maintainer.md).
+Maintainer notes (version bumps, suite zip, GitHub Releases, local scripts) live in [docs/maintainer.md](docs/maintainer.md). LuaLS / **FlatBadger** ESO API stubs: [docs/eso-lua-api.md](docs/eso-lua-api.md).
 
 ---
 
