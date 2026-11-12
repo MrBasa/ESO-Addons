@@ -45,7 +45,7 @@ Use your addon manager, such as **Minion** or **ESO Addon Manager**, to install 
 | **LibLazyCrafting** | WritMatch | ✅ Yes |
 | **LibDataEncode** | MatLog | ✅ Yes |
 | **LibPrice** | Gold values in MatLog | Optional |
-| **WritWorthy** | Gold-per-voucher overlay & Granny's Eel Pie tweak | Optional |
+| **WritWorthy** | Gold-per-voucher overlay on sealed master writs | Optional |
 | **Dolgubon's Lazy Writ Crafter** | Better MatLog writ-coffer detection | Optional |
 | **LibDebugLogger** | Structured debug logs | Optional |
 
@@ -70,7 +70,6 @@ Three optional checkboxes:
 | Option | What it does |
 |--------|----------------|
 | **Show gold per voucher…** | On sealed master writs in inventory, shows crafting-mat cost as gold per writ voucher (needs **WritWorthy**). Does not replace the sell-price column. |
-| **Enable Granny's Eel Pie…** | Teaches **WritWorthy** about Granny's Eel Pie master writs so mat cost / g/v / auto-craft work correctly. |
 | **Show a movable HUD icon…** | Places a small hammer icon on screen. Click to open BasaTools; drag to move it. |
 
 ---

@@ -104,6 +104,85 @@ function MatLog.ShouldIgnoreInventoryGain()
     return false
 end
 
+-- Master writs are rare and often land outside an active loot/writ-capture window
+-- (LWC delayed UseItem, bag moves after the loot UI closes). Still suppress mail /
+-- vendor / bank / guild-store so withdraws and purchases are not logged as loot.
+function MatLog.ShouldIgnoreMasterWritGain()
+    if S.mailboxOpen then
+        return true
+    end
+    if type(GetInteractionType) == "function" then
+        local interaction = GetInteractionType()
+        if C.SUPPRESS_INTERACTION[interaction] then
+            return true
+        end
+    end
+    return false
+end
+
+-- Credit a backpack slot if it holds a sealed master writ whose unique id
+-- has not been seen yet. Independent of SlotGainCount / writ-capture timing
+-- (LWC LootAll+EndLooting often closes the loot UI before heuristics fire).
+function MatLog.TryCreditNewMasterWrit(bagId, slotIndex)
+    if bagId ~= BAG_BACKPACK then
+        return false
+    end
+    if type(GetItemType) ~= "function" or GetItemType(bagId, slotIndex) ~= ITEMTYPE_MASTER_WRIT then
+        return false
+    end
+    if MatLog.ShouldIgnoreMasterWritGain() then
+        return false
+    end
+    if type(GetItemUniqueId) ~= "function" then
+        return false
+    end
+    local uniqueId = GetItemUniqueId(bagId, slotIndex)
+    if uniqueId == nil then
+        return false
+    end
+    if MatLog.MasterWritAlreadySeen(uniqueId) then
+        return false
+    end
+    if type(GetItemLink) ~= "function" then
+        return false
+    end
+    local link = GetItemLink(bagId, slotIndex, LINK_STYLE_DEFAULT)
+    local source = MatLog.CurrentSource()
+    if S.lootingWritBox or MatLog.WritCaptureActive() then
+        source = C.SOURCE_WRIT
+    end
+    -- Mark seen before credit so a failed AddItem (e.g. bad link) does not
+    -- retry-spam; clear on failure so a later valid update can retry.
+    MatLog.MarkMasterWritSeen(uniqueId)
+    if MatLog.RecordGain(link, 1, nil, source, nil, uniqueId) then
+        if source == C.SOURCE_WRIT then
+            MatLog.NoteWritBagGain(link, 1)
+        end
+        S.lastInvAddMs = MatLog.NowMs()
+        MatLog.RefreshIfShown()
+        return true
+    end
+    local key = MatLog.UniqueIdKey(uniqueId)
+    if key then
+        S.seenMasterWritUnique[key] = nil
+    end
+    return false
+end
+
+function MatLog.CreditNewMasterWritsInBackpack()
+    if type(GetBagSize) ~= "function" or type(GetItemType) ~= "function" then
+        return false
+    end
+    local size = GetBagSize(BAG_BACKPACK) or 0
+    local added = false
+    for slot = 0, size do
+        if MatLog.TryCreditNewMasterWrit(BAG_BACKPACK, slot) then
+            added = true
+        end
+    end
+    return added
+end
+
 function MatLog.CurrentSource()
     if MatLog.WorldLootActive() then
         return C.SOURCE_WORLD
@@ -180,6 +259,7 @@ function MatLog.SnapshotWritRewards(journalIndex)
 end
 
 function MatLog.BeginWritCapture(journalIndex, questName)
+    MatLog.SnapshotMasterWritsSeen()
     MatLog.CaptureWritBagBaseline()
     local items = MatLog.SnapshotWritRewards(journalIndex)
     MatLog.ExtendWritCapture(C.WRIT_LOOT_WINDOW_S, questName)
@@ -371,11 +451,11 @@ function MatLog.SlotGainCount(bagId, slotIndex, isNewItem, stackCountChange)
     return nil
 end
 
-function MatLog.RecordGain(link, count, name, source)
+function MatLog.RecordGain(link, count, name, source, itemId, uniqueId)
     if source == C.SOURCE_WRIT then
-        return MatLog.AddWritItem(link, count, name)
+        return MatLog.AddWritItem(link, count, name, itemId, uniqueId)
     end
-    return MatLog.AddItem(link, count, name, source)
+    return MatLog.AddItem(link, count, name, source, nil, itemId)
 end
 
 function MatLog.CreditLootWindow(source)
@@ -419,6 +499,13 @@ function MatLog.OnInventorySlot(_, bagId, slotIndex, isNewItem, _sound, _reason,
     if S.mailboxOpen and S.mailCreditPending then
         MatLog.ScheduleMailBagDiff(300)
     end
+    -- Primary sealed-writ path: unique-id delta, ignores loot-window timing.
+    if bagId == BAG_BACKPACK and MatLog.TryCreditNewMasterWrit(bagId, slotIndex) then
+        if MatLog.WritCaptureActive() and not MatLog.WorldLootActive() and type(zo_callLater) == "function" then
+            zo_callLater(MatLog.CreditWritBagDiff, 250)
+        end
+        return
+    end
     -- LWC dumps coffer mats into the craft bag after the loot window is empty.
     -- MatLog.SlotGainCount is often 0 there; bag-diff is the fallback.
     if MatLog.WritCaptureActive() and not MatLog.WorldLootActive() then
@@ -426,6 +513,7 @@ function MatLog.OnInventorySlot(_, bagId, slotIndex, isNewItem, _sound, _reason,
             zo_callLater(MatLog.CreditWritBagDiff, 250)
         end
     end
+    local kind = MatLog.ClassifyLink(link)
     local count = MatLog.SlotGainCount(bagId, slotIndex, isNewItem, stackCountChange)
     if not count then
         return
@@ -438,30 +526,41 @@ function MatLog.OnInventorySlot(_, bagId, slotIndex, isNewItem, _sound, _reason,
         S.lastInvAddMs = MatLog.NowMs()
         if source == C.SOURCE_HIRELING then
             MatLog.NoteMailBagGain(link, count)
-        elseif source == C.SOURCE_WORLD and MatLog.WritCaptureActive() then
+        elseif source == C.SOURCE_WRIT or (source == C.SOURCE_WORLD and MatLog.WritCaptureActive()) then
             MatLog.NoteWritBagGain(link, count)
         end
         MatLog.RefreshIfShown()
     end
 end
 
-function MatLog.OnLootReceived(_, _receivedBy, itemName, quantity, _sound, _lootType, isSelf)
+function MatLog.OnLootReceived(_, _receivedBy, itemName, quantity, _sound, _lootType, isSelf, _pickpocket, _questIcon, itemId)
     if not isSelf then
         return
     end
     if S.mailboxOpen and not MatLog.WritCaptureActive() then
         return
     end
-    if MatLog.ShouldIgnoreInventoryGain() then
+    local name = MatLog.ItemName(itemName)
+    local kind = MatLog.ClassifyLink(itemName, name)
+    if kind == "writ" then
+        if MatLog.ShouldIgnoreMasterWritGain() then
+            return
+        end
+    elseif MatLog.ShouldIgnoreInventoryGain() then
         return
     end
     if not MatLog.WritCaptureActive() and (MatLog.NowMs() - S.lastInvAddMs) < 600 then
         return
     end
     local source = MatLog.CurrentSource()
-    if MatLog.RecordGain(itemName, quantity or 1, MatLog.ItemName(itemName), source) then
+    if kind == "writ" and (S.lootingWritBox or MatLog.WritCaptureActive()) then
+        source = C.SOURCE_WRIT
+    end
+    if MatLog.RecordGain(itemName, quantity or 1, name, source, itemId) then
         S.lastInvAddMs = MatLog.NowMs()
         if source == C.SOURCE_WORLD and MatLog.WritCaptureActive() then
+            MatLog.NoteWritBagGain(itemName, quantity or 1)
+        elseif source == C.SOURCE_WRIT then
             MatLog.NoteWritBagGain(itemName, quantity or 1)
         end
         MatLog.RefreshIfShown()
@@ -510,9 +609,20 @@ function MatLog.OnLootClosed()
     -- World sack/crate windows must not drain the writ bag-diff. Coffer loot
     -- (and LWC emptying the window before we see ITEM) still bag-diffs.
     if wasWorld then
+        -- Still pick up sealed writs that landed from a mixed world loot window.
+        if type(zo_callLater) == "function" then
+            zo_callLater(MatLog.CreditNewMasterWritsInBackpack, 200)
+        else
+            MatLog.CreditNewMasterWritsInBackpack()
+        end
         return
     end
     if not wasWritBox and not MatLog.WritCaptureActive() then
+        if type(zo_callLater) == "function" then
+            zo_callLater(MatLog.CreditNewMasterWritsInBackpack, 200)
+        else
+            MatLog.CreditNewMasterWritsInBackpack()
+        end
         return
     end
     if S.pendingWrit then
@@ -523,6 +633,7 @@ function MatLog.OnLootClosed()
     end
     local function apply()
         MatLog.CreditWritBagDiff()
+        MatLog.CreditNewMasterWritsInBackpack()
     end
     if type(zo_callLater) == "function" then
         zo_callLater(apply, 200)
@@ -581,6 +692,7 @@ function MatLog.RegisterListeners()
     EVENT_MANAGER:RegisterForEvent(C.EVENT_PREFIX .. "QuestAdded", EVENT_QUEST_ADDED, MatLog.OnQuestAdded)
     EVENT_MANAGER:RegisterForEvent(C.EVENT_PREFIX .. "Activated", EVENT_PLAYER_ACTIVATED, function()
         MatLog.EnsureWritBoxLookups()
+        MatLog.SnapshotMasterWritsSeen()
         MatLog.ScanTrackedWrits()
         MatLog.StartCaptureIfWritBoxes()
         MatLog.PruneOldDays()
@@ -591,6 +703,7 @@ end
 function MatLog.SetEnabled(enabled)
     if enabled then
         MatLog.RegisterListeners()
+        MatLog.SnapshotMasterWritsSeen()
         MatLog.ScanTrackedWrits()
         MatLog.StartCaptureIfWritBoxes()
         MatLog.PruneOldDays()

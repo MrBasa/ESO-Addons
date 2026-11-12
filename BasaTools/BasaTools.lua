@@ -76,7 +76,7 @@ local function ReportMissingOptionals()
         note("MatLog", "tab hidden")
     end
     if type(rawget(_G, "WritWorthy")) ~= "table" then
-        note("WritWorthy", "g/v overlay and Eel Pie tweak limited")
+        note("WritWorthy", "g/v overlay limited")
     end
     if type(rawget(_G, "LibPrice")) ~= "table" then
         note("LibPrice", "MatLog gold blank")

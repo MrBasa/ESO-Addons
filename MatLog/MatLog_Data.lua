@@ -170,8 +170,10 @@ function MatLog.ItemIdFromKey(key)
     return id and tonumber(id) or nil
 end
 
-function MatLog.CompactKey(link, source)
-    local itemId = MatLog.ItemIdFromLink(link)
+function MatLog.CompactKey(link, source, itemId)
+    if type(itemId) ~= "number" or itemId <= 0 then
+        itemId = MatLog.ItemIdFromLink(link)
+    end
     if not itemId then
         return nil
     end
@@ -321,7 +323,7 @@ function MatLog.NowMs()
     return 0
 end
 
-function MatLog.AddItem(link, count, name, source, kind)
+function MatLog.AddItem(link, count, name, source, kind, itemId)
     if type(count) ~= "number" or count == 0 then
         return false
     end
@@ -330,7 +332,7 @@ function MatLog.AddItem(link, count, name, source, kind)
         return false
     end
     source = MatLog.NormalizeSource(source)
-    local key = MatLog.CompactKey(link, source)
+    local key = MatLog.CompactKey(link, source, itemId)
     if not key then
         return false
     end
@@ -349,12 +351,27 @@ function MatLog.AddItem(link, count, name, source, kind)
     return true
 end
 
-function MatLog.ItemCreditId(link, name)
+-- Dedupe key for writ-source gains. Sealed master writs share a craft-type item id
+-- (every blacksmithing sealed writ is 119563), so itemId+count would collapse
+-- distinct writs looted seconds apart. Prefer unique id / full link for those.
+function MatLog.ItemCreditId(link, name, uniqueId)
+    if uniqueId ~= nil then
+        return "u:" .. tostring(uniqueId)
+    end
+    if type(link) == "string" and link ~= "" then
+        local itemType = nil
+        if type(GetItemLinkItemType) == "function" then
+            itemType = GetItemLinkItemType(link)
+        end
+        if itemType == ITEMTYPE_MASTER_WRIT or MatLog.LooksLikeMasterWritName(name or MatLog.ItemName(link)) then
+            return "l:" .. link
+        end
+    end
     local id = MatLog.ItemIdFromLink(link)
     if id then
-        return tostring(id)
+        return "i:" .. tostring(id)
     end
-    return MatLog.ItemName(link, name)
+    return "n:" .. tostring(MatLog.ItemName(link, name))
 end
 
 function MatLog.PruneRecentWritCredit()
@@ -369,9 +386,9 @@ function MatLog.PruneRecentWritCredit()
     end
 end
 
-function MatLog.AlreadyCreditedWrit(link, count, name)
+function MatLog.AlreadyCreditedWrit(link, count, name, uniqueId)
     MatLog.PruneRecentWritCredit()
-    local id = MatLog.ItemCreditId(link, name)
+    local id = MatLog.ItemCreditId(link, name, uniqueId)
     for i = 1, #S.recentWritCredit do
         local row = S.recentWritCredit[i]
         if row.id == id and row.count == count then
@@ -382,20 +399,20 @@ function MatLog.AlreadyCreditedWrit(link, count, name)
     return false
 end
 
-function MatLog.NoteWritCredit(link, count, name)
+function MatLog.NoteWritCredit(link, count, name, uniqueId)
     S.recentWritCredit[#S.recentWritCredit + 1] = {
-        id = MatLog.ItemCreditId(link, name),
+        id = MatLog.ItemCreditId(link, name, uniqueId),
         count = count,
         ms = MatLog.NowMs(),
     }
 end
 
-function MatLog.AddWritItem(link, count, name)
-    if MatLog.AlreadyCreditedWrit(link, count, name) then
+function MatLog.AddWritItem(link, count, name, itemId, uniqueId)
+    if MatLog.AlreadyCreditedWrit(link, count, name, uniqueId) then
         return false
     end
-    if MatLog.AddItem(link, count, name, C.SOURCE_WRIT) then
-        MatLog.NoteWritCredit(link, count, name)
+    if MatLog.AddItem(link, count, name, C.SOURCE_WRIT, nil, itemId) then
+        MatLog.NoteWritCredit(link, count, name, uniqueId)
         MatLog.NoteBagGain("writ", link, count)
         return true
     end

@@ -241,7 +241,9 @@ function MatLog.ClassifiedBackpackCounts()
     local kinds = {}
     if type(GetBagSize) == "function" then
         local size = GetBagSize(BAG_BACKPACK) or 0
-        for slot = 0, size - 1 do
+        -- Match WritWorthy: 0..GetBagSize inclusive so the last backpack slot
+        -- (where a sealed writ often lands) is not skipped.
+        for slot = 0, size do
             MatLog.AddClassifiedSlot(BAG_BACKPACK, slot, counts, links, kinds)
         end
     end

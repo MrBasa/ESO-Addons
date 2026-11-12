@@ -1,7 +1,7 @@
 ## Title: MatLog
 ## Author: mrbasa
-## Version: 1.1.0
-## AddOnVersion: 11000
+## Version: 1.1.2
+## AddOnVersion: 11002
 ## APIVersion: 101050
 ## Description: Track gathered materials, surveys, and master writs (hosted in BasaTools).
 ## DependsOn: BasaTools LibDataEncode

@@ -202,13 +202,54 @@ function MatLog.BackpackHasWritBox()
         return false
     end
     local size = GetBagSize(BAG_BACKPACK) or 0
-    for slot = 0, size - 1 do
+    -- Match WritWorthy: iterate 0..GetBagSize inclusive.
+    for slot = 0, size do
         if MatLog.SlotIsWritRewardBox(BAG_BACKPACK, slot) then
             S.lastBoxScanHit = true
             return true
         end
     end
     return false
+end
+
+function MatLog.UniqueIdKey(uniqueId)
+    if uniqueId == nil then
+        return nil
+    end
+    if type(Id64ToString) == "function" then
+        return Id64ToString(uniqueId)
+    end
+    return tostring(uniqueId)
+end
+
+function MatLog.MarkMasterWritSeen(uniqueId)
+    local key = MatLog.UniqueIdKey(uniqueId)
+    if key then
+        S.seenMasterWritUnique[key] = true
+    end
+end
+
+function MatLog.MasterWritAlreadySeen(uniqueId)
+    local key = MatLog.UniqueIdKey(uniqueId)
+    return key ~= nil and S.seenMasterWritUnique[key] == true
+end
+
+-- Mark every sealed master writ currently in the backpack as already seen
+-- (no credit). Call on login / before writ capture so existing inventory is
+-- not treated as newly looted.
+function MatLog.SnapshotMasterWritsSeen()
+    S.seenMasterWritUnique = {}
+    if type(GetBagSize) ~= "function" or type(GetItemType) ~= "function" then
+        return
+    end
+    local size = GetBagSize(BAG_BACKPACK) or 0
+    for slot = 0, size do
+        if GetItemType(BAG_BACKPACK, slot) == ITEMTYPE_MASTER_WRIT then
+            if type(GetItemUniqueId) == "function" then
+                MatLog.MarkMasterWritSeen(GetItemUniqueId(BAG_BACKPACK, slot))
+            end
+        end
+    end
 end
 
 function MatLog.IsLootingNow()

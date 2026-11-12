@@ -219,4 +219,7 @@ MatLog._ = {
     lastBoxScanHit = false,
     lootingWritBox = false,
     lootingWorld = false,
+    -- Unique ids of sealed master writs already in backpack (or credited).
+    -- New ids are credited even when loot/writ-capture heuristics miss the gain.
+    seenMasterWritUnique = {},
 }
