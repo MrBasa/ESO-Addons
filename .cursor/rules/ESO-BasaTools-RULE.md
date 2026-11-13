@@ -1,3 +1,9 @@
+---
+description: BasaTools shell — tab registration, layout chrome, migration notify, DependsOn vs OptionalDependsOn
+globs: BasaTools/**
+alwaysApply: false
+---
+
 ## Purpose
 
 [`BasaTools/`](../../BasaTools/) is an **Elder Scrolls Online (ESO)** add-on. It is the control panel for **our** custom tools ([`WritMatch`](../../WritMatch/), [`LibScanner`](../../LibScanner/), [`MatLog`](../../MatLog/)) plus native **Tweaks** (inventory overlay, HUD icon).

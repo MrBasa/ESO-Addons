@@ -1,3 +1,8 @@
+---
+description: BasaTools-suite SavedVariables migrations — NotifyMigration phases, ephemeral migrators
+alwaysApply: false
+---
+
 ## Purpose
 
 SavedVariables / data-shape migrations for the BasaTools suite (MatLog, LibScanner, shell settings, etc.).

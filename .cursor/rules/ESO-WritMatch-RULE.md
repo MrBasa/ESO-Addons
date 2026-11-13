@@ -1,3 +1,9 @@
+---
+description: WritMatch sealed-writ reconcile — LLC/WritWorthy pairing, slash commands, backpack-only smithing
+globs: WritMatch/**
+alwaysApply: false
+---
+
 ## Purpose
 
 [`WritMatch/`](../../WritMatch/) is an **Elder Scrolls Online (ESO)** add-on. It reconciles **sealed master writs** in the backpack with **player-crafted gear** already there, then updates LibLazyCrafting / WritWorthy / Lazy Writ so green checks and the craft queue match reality.

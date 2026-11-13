@@ -1,3 +1,9 @@
+---
+description: LibScanner dependency scan — DependsOn/OptionalDependsOn, broken deps, Lib* heuristics, ESO UI lessons
+globs: LibScanner/**
+alwaysApply: false
+---
+
 ## Purpose
 
 [`LibScanner/`](../../LibScanner/) is an **Elder Scrolls Online (ESO)** add-on. It scans **enabled** add-ons’ declared **`DependsOn`**, **`OptionalDependsOn`**, and (when manifests are readable) **`PCDependsOn`** tokens from each add-on’s manifest (`.txt` / `.addon` / `manifest.txt` under `GetAddOnRootDirectoryPath`), with an **AddOnManager API fallback** when **no** manifest read succeeds. It summarizes:

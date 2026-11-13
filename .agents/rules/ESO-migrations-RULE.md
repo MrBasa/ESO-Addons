@@ -1,6 +1,6 @@
 ---
 trigger: model_decision
-description: ESO-migrations-RULE
+description: "BasaTools-suite SavedVariables migrations — NotifyMigration phases, ephemeral migrators"
 ---
 
 @[ESO-migrations-RULE](../../.cursor/rules/ESO-migrations-RULE.md)
