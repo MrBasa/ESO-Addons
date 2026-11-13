@@ -1,3 +1,8 @@
+---
+description: ESO-Addons repo overview — layout, LuaLS stubs, lint-every-task
+alwaysApply: true
+---
+
 ## Purpose
 
 This repository is a collection of **[Elder Scrolls Online](https://www.elderscrollsonline.com/)** (**ESO**) add-ons. **ESO** means *Elder Scrolls Online*.
