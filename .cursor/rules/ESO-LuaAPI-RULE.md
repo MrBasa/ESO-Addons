@@ -1,3 +1,8 @@
+---
+description: ESO API LuaLS stubs contract — prefix overrides, FlatBadger library, and pre-edit API signature verification.
+alwaysApply: false
+---
+
 ## Purpose
 
 LuaLS / EmmyLua metadata for **Elder Scrolls Online (ESO)** add-on Lua. It improves diagnostics and completions in the editor; it is **not** a runtime substitute for the game.
@@ -11,7 +16,7 @@ Two layers, in this order (do **not** run a second full API corpus beside FlatBa
 
 ## Agent contract
 
-- Before unpacking multi-return ESO APIs (especially **Add-On Manager**), read the **prefix**. That file is this repo’s **default source of truth** for those signatures. If you confirm the live client differs, **update the prefix**. Do **not** “fix” FlatBadger in place; the next vendor refresh would overwrite it.
+- Before unpacking multi-return ESO APIs (especially **Add-On Manager**) or adding/modifying ESO API calls, constants (`ITEMTYPE_*`, `INTERACTION_*`, `EVENT_*`), or hooks, **actively inspect** [`.shared/eso-api-stubs/eso_api_prefix.lua`](../../.shared/eso-api-stubs/eso_api_prefix.lua) and [`.shared/eso-api/library/`](../../.shared/eso-api/library/) (plus `.shared/tools/esoui/` if present) directly — do not rely on memory or `luac -p` alone, since `luac -p` checks syntax only and headless terminals may not have `lua-language-server` CLI on `PATH`. If you confirm the live client differs from FlatBadger, **update the prefix**. Do **not** “fix” FlatBadger in place; the next vendor refresh would overwrite it.
 - The prefix is **not** generated. Update it only when live ESO or an installed reference add-on (LibDebugLogger, WritWorthy, etc.) disagrees — or when FlatBadger is missing a symbol we call.
 - **Constants:** Use game globals `CRAFTING_TYPE_*`, or `GetString("SI_TRADESKILLTYPE", station)` / `SI_*` after checking [ESOUI wiki](https://wiki.esoui.com/) **and** an installed reference addon. **Never invent** station id maps from memory.
 - If FlatBadger is **missing a symbol we hit**, add it to the **prefix**. Do **not** revive `scripts/generate_eso_api_stubs.py` or fetch `esoapi.uesp.net`.

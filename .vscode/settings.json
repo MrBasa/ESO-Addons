@@ -2,12 +2,14 @@
   "Lua.runtime.version": "Lua 5.1",
   "Lua.workspace.library": [
     "./.shared/eso-api-stubs/eso_api_prefix.lua",
-    "./.shared/eso-api/library"
+    "./.shared/eso-api/library",
+    "./.shared/tools/Taneth/Taneth.api.doc.lua"
   ],
   "Lua.workspace.preloadFileSize": 6000,
   "Lua.workspace.ignoreDir": [
     "dist",
-    ".git"
+    ".git",
+    ".shared/tools/esoui"
   ],
   "Lua.diagnostics.libraryFiles": "Disable",
   "Lua.diagnostics.disable": [

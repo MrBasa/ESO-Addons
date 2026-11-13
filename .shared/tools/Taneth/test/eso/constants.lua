@@ -1,0 +1,179 @@
+-- SPDX-FileCopyrightText: 2026 sirinsidiator
+--
+-- SPDX-License-Identifier: Artistic-2.0
+
+if not Taneth then return end
+Taneth("eso", function()
+    local constants = {
+        DT_MIN_VALUE = 0,
+        DT_ITERATION_BEGIN = 0,
+        DT_LOW = 0,
+        DT_MEDIUM = 1,
+        DT_HIGH = 2,
+        DT_PARENT = 999,
+        DT_ITERATION_END = 999,
+        DT_MAX_VALUE = 999,
+
+        DL_MIN_VALUE = 0,
+        DL_ITERATION_BEGIN = 0,
+        DL_BACKGROUND = 0,
+        DL_CONTROLS = 1,
+        DL_TEXT = 2,
+        DL_OVERLAY = 3,
+        DL_ITERATION_END = 3,
+        DL_MAX_VALUE = 3,
+
+        COMBAT_MECHANIC_FLAGS_INVALID = 0,
+        COMBAT_MECHANIC_FLAGS_MIN_VALUE = 1,
+        COMBAT_MECHANIC_FLAGS_ITERATION_BEGIN = 1,
+        COMBAT_MECHANIC_FLAGS_MAGICKA = 1,
+        COMBAT_MECHANIC_FLAGS_WEREWOLF = 2,
+        COMBAT_MECHANIC_FLAGS_STAMINA = 4,
+        COMBAT_MECHANIC_FLAGS_ULTIMATE = 8,
+        COMBAT_MECHANIC_FLAGS_MOUNT_STAMINA = 16,
+        COMBAT_MECHANIC_FLAGS_HEALTH = 32,
+        COMBAT_MECHANIC_FLAGS_DAEDRIC = 64,
+        COMBAT_MECHANIC_FLAGS_ITERATION_END = 64,
+        COMBAT_MECHANIC_FLAGS_MAX_VALUE = 64,
+        COMBAT_MECHANIC_FLAGS_MAX_INDEX = 7,
+
+        CHAMPION_DISCIPLINE_TYPE_MIN_VALUE = 0,
+        CHAMPION_DISCIPLINE_TYPE_ITERATION_BEGIN = 0,
+        CHAMPION_DISCIPLINE_TYPE_COMBAT = 0,
+        CHAMPION_DISCIPLINE_TYPE_CONDITIONING = 1,
+        CHAMPION_DISCIPLINE_TYPE_WORLD = 2,
+        CHAMPION_DISCIPLINE_TYPE_ITERATION_END = 2,
+        CHAMPION_DISCIPLINE_TYPE_MAX_VALUE = 2,
+
+        ALLIANCE_MIN_VALUE = 0,
+        ALLIANCE_NONE = 0,
+        ALLIANCE_ITERATION_BEGIN = 1,
+        ALLIANCE_ALDMERI_DOMINION = 1,
+        ALLIANCE_EBONHEART_PACT = 2,
+        ALLIANCE_DAGGERFALL_COVENANT = 3,
+        ALLIANCE_ITERATION_END = 3,
+        ALLIANCE_MAX_VALUE = 3,
+
+        BATTLEGROUND_TEAM_MIN_VALUE = 0,
+        BATTLEGROUND_TEAM_INVALID = 0,
+        BATTLEGROUND_TEAM_ITERATION_BEGIN = 1,
+        BATTLEGROUND_TEAM_FIRE_DRAKES = 1,
+        BATTLEGROUND_TEAM_PIT_DAEMONS = 2,
+        BATTLEGROUND_TEAM_STORM_LORDS = 3,
+        BATTLEGROUND_TEAM_ITERATION_END = 3,
+        BATTLEGROUND_TEAM_MAX_VALUE = 3,
+
+        STATUS_EFFECT_TYPE_MIN_VALUE = 0,
+        STATUS_EFFECT_TYPE_ITERATION_BEGIN = 0,
+        STATUS_EFFECT_TYPE_NONE = 0,
+        STATUS_EFFECT_TYPE_ROOT = 1,
+        STATUS_EFFECT_TYPE_SNARE = 2,
+        STATUS_EFFECT_TYPE_BLEED = 3,
+        STATUS_EFFECT_TYPE_POISON = 4,
+        STATUS_EFFECT_TYPE_WEAKNESS = 5,
+        STATUS_EFFECT_TYPE_BLIND = 6,
+        STATUS_EFFECT_TYPE_NEARSIGHT = 7,
+        STATUS_EFFECT_TYPE_DISEASE = 8,
+        STATUS_EFFECT_TYPE_TRAUMA = 9,
+        STATUS_EFFECT_TYPE_PUNCTURE = 10,
+        STATUS_EFFECT_TYPE_WOUND = 11,
+        STATUS_EFFECT_TYPE_DAZED = 12,
+        STATUS_EFFECT_TYPE_SILENCE = 13,
+        STATUS_EFFECT_TYPE_PACIFY = 14,
+        STATUS_EFFECT_TYPE_FEAR = 15,
+        STATUS_EFFECT_TYPE_MESMERIZE = 16,
+        STATUS_EFFECT_TYPE_CHARM = 17,
+        STATUS_EFFECT_TYPE_LEVITATE = 18,
+        STATUS_EFFECT_TYPE_STUN = 19,
+        STATUS_EFFECT_TYPE_ENVIRONMENT = 20,
+        STATUS_EFFECT_TYPE_MAGIC = 21,
+        STATUS_EFFECT_TYPE_ITERATION_END = 21,
+        STATUS_EFFECT_TYPE_MAX_VALUE = 21,
+
+        TEX_SAMPLE_PROCESSING_MIN_VALUE = 0,
+        TEX_SAMPLE_PROCESSING_ITERATION_BEGIN = 0,
+        TEX_SAMPLE_PROCESSING_RGB = 0,
+        TEX_SAMPLE_PROCESSING_ALPHA_AS_RGB = 1,
+        TEX_SAMPLE_PROCESSING_ITERATION_END = 1,
+        TEX_SAMPLE_PROCESSING_MAX_VALUE = 1,
+
+        DIALOGUE_TONE_TYPE_MIN_VALUE = 0,
+        DIALOGUE_TONE_TYPE_ITERATION_BEGIN = 0,
+        DIALOGUE_TONE_TYPE_NONE = 0,
+        DIALOGUE_TONE_TYPE_KIND = 1,
+        DIALOGUE_TONE_TYPE_GRIM = 2,
+        DIALOGUE_TONE_TYPE_JOKER = 3,
+        DIALOGUE_TONE_TYPE_FLIRTY = 4,
+        DIALOGUE_TONE_TYPE_MERCIFUL = 5,
+        DIALOGUE_TONE_TYPE_RUTHLESS = 6,
+        DIALOGUE_TONE_TYPE_NEUTRAL = 7,
+        DIALOGUE_TONE_TYPE_ITERATION_END = 7,
+        DIALOGUE_TONE_TYPE_MAX_VALUE = 7,
+
+        UI_PLATFORM_MIN_VALUE = 0,
+        UI_PLATFORM_ITERATION_BEGIN = 0,
+        UI_PLATFORM_XBOX = 0,
+        UI_PLATFORM_PS4 = 1,
+        UI_PLATFORM_PC = 2,
+        UI_PLATFORM_REUSE_ME = 3,
+        UI_PLATFORM_PS5 = 4,
+        UI_PLATFORM_ITERATION_END = 4,
+        UI_PLATFORM_MAX_VALUE = 4,
+
+        ACCOUNT_LABEL_MIN_VALUE = 0,
+        ACCOUNT_LABEL_ITERATION_BEGIN = 0,
+        ACCOUNT_LABEL_XBOX = 0,
+        ACCOUNT_LABEL_PS4 = 1,
+        ACCOUNT_LABEL_PC = 2,
+        ACCOUNT_LABEL_REUSE_ME = 3,
+        ACCOUNT_LABEL_PS5 = 4,
+        ACCOUNT_LABEL_ITERATION_END = 4,
+        ACCOUNT_LABEL_MAX_VALUE = 4,
+
+        PLATFORM_SERVICE_TYPE_MIN_VALUE = 0,
+        PLATFORM_SERVICE_TYPE_ITERATION_BEGIN = 0,
+        PLATFORM_SERVICE_TYPE_ZOS = 0,
+        PLATFORM_SERVICE_TYPE_PSN = 1,
+        PLATFORM_SERVICE_TYPE_XBL = 2,
+        PLATFORM_SERVICE_TYPE_STEAM = 4,
+        PLATFORM_SERVICE_TYPE_EPIC = 6,
+        PLATFORM_SERVICE_TYPE_ITERATION_END = 6,
+        PLATFORM_SERVICE_TYPE_MAX_VALUE = 6,
+
+        PLATFORM_STORE_LABEL_MIN_VALUE = 0,
+        PLATFORM_STORE_LABEL_ITERATION_BEGIN = 0,
+        PLATFORM_STORE_LABEL_ZOS = 0,
+        PLATFORM_STORE_LABEL_PSN = 1,
+        PLATFORM_STORE_LABEL_XBL = 2,
+        PLATFORM_STORE_LABEL_REUSE_ME_2 = 3,
+        PLATFORM_STORE_LABEL_STEAM = 4,
+        PLATFORM_STORE_LABEL_REUSE_ME = 5,
+        PLATFORM_STORE_LABEL_EPIC = 6,
+        PLATFORM_STORE_LABEL_ITERATION_END = 6,
+        PLATFORM_STORE_LABEL_MAX_VALUE = 6,
+
+        EVENT_ADD_ON_LOADED = 65536,
+    }
+
+    describe("game constants", function()
+        local names = {}
+        for name in pairs(constants) do
+            names[#names + 1] = name
+        end
+        table.sort(names)
+
+        for i = 1, #names do
+            local name = names[i]
+            local expected = constants[name]
+            it(name, function()
+                local actual = _G[name]
+                if actual == nil then
+                    df("%s is missing (expected: %s)", name, tostring(expected))
+                elseif actual ~= expected then
+                    df("%s changed (expected: %s, actual: %s)", name, tostring(expected), tostring(actual))
+                end
+                assert.equals(expected, actual)
+            end)
+        end
+    end)
+end)

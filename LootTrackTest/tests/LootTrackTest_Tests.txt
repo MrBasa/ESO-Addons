@@ -1,0 +1,7 @@
+## Title: LootTrackTest Tests
+## IsLibrary: true
+## DependsOn: LootTrackTest
+
+test_stubs.lua
+LootTrackLib_spec.lua
+

@@ -27,3 +27,7 @@ dist/
 
 # Lua bytecode compiler output
 luac.out
+
+# Local test runtime binaries & cloned ESOUI reference (bootstrapped by scripts/setup_test_tools.sh)
+.shared/tools/esolua/
+.shared/tools/esoui/

@@ -1,0 +1,34 @@
+; SPDX-FileCopyrightText: 2023 sirinsidiator
+;
+; SPDX-License-Identifier: Artistic-2.0
+;
+; This Add-on is not created by, affiliated with or sponsored by ZeniMax Media Inc. or its affiliates. 
+; The Elder Scrolls® and related logos are registered trademarks or trademarks of ZeniMax Media Inc. in the United States and/or other countries. 
+; All rights reserved
+;
+; You can read the full terms at https://account.elderscrollsonline.com/add-on-terms
+
+## Title: Taneth
+## Author: sirinsidiator
+## Version: @VERSION_NUMBER@
+## AddOnVersion: @BUILD_NUMBER@
+## APIVersion: @API_VERSION@
+## IsLibrary: true
+
+StartUp.lua
+Assertions.lua
+Spies.lua
+TestRunner.lua
+API.lua
+
+test/self/spies.lua
+test/self/stubs.lua
+test/self/mocks.lua
+test/self/lifecycle.lua
+
+test/eso/bit.lua
+test/eso/calllater.lua
+test/eso/constants.lua
+test/eso/errors.lua
+test/eso/id64.lua
+test/eso/strings.lua
