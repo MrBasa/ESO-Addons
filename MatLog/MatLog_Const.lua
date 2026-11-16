@@ -57,6 +57,7 @@ local C = {
         qty = true,
         category = true,
         character = true,
+        unit = true,
         value = true,
     },
     COL_HEADER = { 0.93, 0.86, 0.55 },

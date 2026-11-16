@@ -36,6 +36,8 @@
     "WritWorthyInventoryList",
     "WritCreater",
     "MatLog",
+    "LibLootTracker",
+    "LTT",
     "LibPrice",
     "LibDataEncode",
     "LibDebugLogger",

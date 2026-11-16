@@ -1,34 +1,150 @@
 <GuiXml>
     <Controls>
-        <Control name="LTT_DataRowTemplate" virtual="true">
-            <Dimensions x="850" y="30" />
+        <Control name="LootTrackRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="28" />
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
-                <Texture name="$(parent)BG" color="FFFFFF" alpha="0">
-                    <AnchorFill />
+                <Texture name="$(parent)BG" inherits="ZO_ThinListBgStrip" />
+                <Texture name="$(parent)Icon" layer="OVERLAY">
+                    <Anchor point="LEFT" offsetX="4" />
+                    <Dimensions x="22" y="22" />
                 </Texture>
                 <Label name="$(parent)Time" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Dimensions x="80" y="30" />
-                    <Anchor point="LEFT" offsetX="5" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="6" />
+                    <Dimensions x="72" y="26" />
                 </Label>
                 <Label name="$(parent)Cat" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Dimensions x="120" y="30" />
-                    <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="5" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="6" />
+                    <Dimensions x="96" y="26" />
                 </Label>
                 <Label name="$(parent)SourceType" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Dimensions x="140" y="30" />
-                    <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="5" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="8" />
+                    <Dimensions x="132" y="26" />
                 </Label>
                 <Label name="$(parent)SourceName" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Dimensions x="200" y="30" />
-                    <Anchor point="LEFT" relativeTo="$(parent)SourceType" relativePoint="RIGHT" offsetX="5" />
+                    <Anchor point="LEFT" relativeTo="$(parent)SourceType" relativePoint="RIGHT" offsetX="8" />
+                    <Dimensions x="165" y="26" />
+                </Label>
+                <Label name="$(parent)Qty" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
+                    <Anchor point="LEFT" relativeTo="$(parent)SourceName" relativePoint="RIGHT" offsetX="8" />
+                    <Dimensions x="48" y="26" />
+                </Label>
+                <Label name="$(parent)Stolen" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="CENTER" verticalAlignment="CENTER">
+                    <Anchor point="LEFT" relativeTo="$(parent)Qty" relativePoint="RIGHT" offsetX="8" />
+                    <Dimensions x="48" y="26" />
                 </Label>
                 <Label name="$(parent)Item" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Dimensions x="280" y="30" />
-                    <Anchor point="LEFT" relativeTo="$(parent)SourceName" relativePoint="RIGHT" offsetX="5" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Stolen" relativePoint="RIGHT" offsetX="8" />
+                    <Anchor point="RIGHT" offsetX="-18" />
+                    <Dimensions y="26" />
                 </Label>
+                <Texture name="$(parent)RowDivider" color="FFFFFF" alpha="0.18">
+                    <Anchor point="BOTTOMLEFT" offsetX="6" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-6" />
+                    <Dimensions y="1" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="LootTrackTestPanel" virtual="true">
+            <Controls>
+                <Button name="$(parent)Help" inherits="ZO_DefaultButton" text="Help">
+                    <Anchor point="TOPLEFT" />
+                    <Dimensions x="90" y="28" />
+                    <OnClicked>BasaTools_ShowHelp("LootTrackTest")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "What LootTrackTest is for and how to use Raw Text Log / Data Table.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)CheckEnable" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Help" relativePoint="TOPRIGHT" offsetX="14" offsetY="2" />
+                </Button>
+                <Button name="$(parent)CheckChat" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="TOPLEFT" offsetX="110" />
+                </Button>
+                <Button name="$(parent)Clear" inherits="ZO_DefaultButton" text="Clear">
+                    <Anchor point="TOPRIGHT" />
+                    <Dimensions x="90" y="28" />
+                    <OnClicked>LTT_Clear()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Clear the session log and data table.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+
+                <Button name="$(parent)TabLog" inherits="ZO_DefaultButton" text="Raw Text Log">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Help" relativePoint="BOTTOMLEFT" offsetY="10" />
+                    <Dimensions x="130" y="26" />
+                    <OnClicked>LTT_SetView("log")</OnClicked>
+                </Button>
+                <Button name="$(parent)TabTable" inherits="ZO_DefaultButton" text="Data Table">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TabLog" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="130" y="26" />
+                    <OnClicked>LTT_SetView("table")</OnClicked>
+                </Button>
+
+                <Control name="$(parent)LogPane" hidden="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TabLog" relativePoint="BOTTOMLEFT" offsetY="8" />
+                    <Anchor point="BOTTOMRIGHT" />
+                    <Controls>
+                        <Backdrop name="$(parent)Backdrop" inherits="ZO_MultiLineEditBackdrop_Keyboard">
+                            <AnchorFill />
+                            <Controls>
+                                <EditBox name="$(parent)Edit" editEnabled="false" inherits="ZO_DefaultEditMultiLineForBackdrop" maxInputCharacters="60000" mouseEnabled="true" />
+                            </Controls>
+                        </Backdrop>
+                    </Controls>
+                </Control>
+
+                <Control name="$(parent)TablePane" hidden="true">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TabLog" relativePoint="BOTTOMLEFT" offsetY="8" />
+                    <Anchor point="BOTTOMRIGHT" />
+                    <Controls>
+                        <Backdrop name="$(parent)ListBackdrop" inherits="ZO_DefaultBackdrop">
+                            <AnchorFill />
+                            <Controls>
+                                <Control name="$(parent)Headers">
+                                    <Anchor point="TOPLEFT" offsetX="4" offsetY="2" />
+                                    <Anchor point="TOPRIGHT" offsetX="-4" />
+                                    <Dimensions y="32" />
+                                    <Controls>
+                                        <Control name="$(parent)Time" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" offsetX="32" />
+                                            <Dimensions x="72" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)Cat" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="6" />
+                                            <Dimensions x="96" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)SourceType" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="8" />
+                                            <Dimensions x="132" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)SourceName" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)SourceType" relativePoint="RIGHT" offsetX="8" />
+                                            <Dimensions x="165" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)Qty" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)SourceName" relativePoint="RIGHT" offsetX="8" />
+                                            <Dimensions x="48" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)Stolen" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)Qty" relativePoint="RIGHT" offsetX="8" />
+                                            <Dimensions x="48" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)Item" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)Stolen" relativePoint="RIGHT" offsetX="8" />
+                                            <Anchor point="RIGHT" offsetX="-18" />
+                                            <Dimensions y="32" />
+                                        </Control>
+                                    </Controls>
+                                </Control>
+                                <Control name="$(parent)List" inherits="ZO_ScrollList">
+                                    <Anchor point="TOPLEFT" offsetX="4" offsetY="34" />
+                                    <Anchor point="BOTTOMRIGHT" offsetX="-4" offsetY="-4" />
+                                </Control>
+                            </Controls>
+                        </Backdrop>
+                    </Controls>
+                </Control>
             </Controls>
         </Control>
     </Controls>
 </GuiXml>
-

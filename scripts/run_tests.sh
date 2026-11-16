@@ -21,7 +21,11 @@ export PATH="$ESOLUA_DIR:$PATH"
 export ESOUI_HOME="${ESOUI_HOME:-$ESOUI_DIR}"
 
 if [[ "$#" -eq 0 ]]; then
-  exec "$TANETH_SH" "$REPO/LootTrackTest/LootTrackTest.txt" "$REPO/LootTrackTest/tests/LootTrackTest_Tests.txt"
+  exec "$TANETH_SH" \
+    "$REPO/LibLootTracker/LibLootTracker.txt" \
+    "$REPO/LibLootTracker/tests/LibLootTracker_Tests.txt" \
+    "$REPO/LootTrackTest/LootTrackTest.txt" \
+    "$REPO/LootTrackTest/tests/LootTrackTest_Tests.txt"
 fi
 
 exec "$TANETH_SH" "$@"

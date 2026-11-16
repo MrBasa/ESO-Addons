@@ -1,17 +1,19 @@
-## Title: BasaTools
+## Title: |cFF69B4BasaTools|r
 ## Author: mrbasa
-## Version: 1.4.1
-## AddOnVersion: 1401
-## APIVersion: 101050
+## Version: 1.5.1
+## AddOnVersion: 1501
+## APIVersion: 101050 101051
 ## Description: Control panel for WritMatch, LibScanner, and MatLog, plus UI Tweaks.
 ## OptionalDependsOn: WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger LibDataEncode
 # WritMatch / LibScanner / MatLog DependsOn BasaTools — do not list them here (circular load).
 ## SavedVariables: BasaToolsSaved
 
 BasaTools.xml
+Bindings.xml
 BasaToolsShared.lua
 BasaTools.lua
 BasaToolsWritMatch.lua
 BasaToolsLibScanner.lua
 BasaToolsTweaks.lua
 BasaToolsMatLog.lua
+BasaToolsLootTrackTest.lua

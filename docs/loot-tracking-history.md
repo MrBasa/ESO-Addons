@@ -1,17 +1,153 @@
 # Loot Tracking History & Lessons Learned (`LootTrackTest`)
 
-This document tracks architectural decisions, failed approaches (so we do not repeat them), and ongoing findings for `LootTrackTest`. Once the engine in [`LootTrackLib.lua`](../LootTrackTest/LootTrackLib.lua) is verified across all world and UI sources, it will be extracted as a standalone library to replace the older loot-tracking logic in `BasaTools` / `MatLog`.
+This document tracks architectural decisions, failed approaches (so we do not repeat them), and ongoing findings for `LootTrackTest` and [`LibLootTracker`](../LibLootTracker/LibLootTracker.lua). The verified engine is now extracted into the standalone [`LibLootTracker`](../LibLootTracker/LibLootTracker.lua) library consumed by both `LootTrackTest` and `MatLog`.
 
 For the full scenario-by-scenario status and test-version matrix, see [`docs/loot-scenarios.md`](loot-scenarios.md).
+
+### 22. Language-Independent `Corpse` Detection, `Hidden Treasure Bag`, `Resource Node` Insects/Clams/Portals & `Unknown` Fallback (`LibLootTracker v1.2.4` / `BasaTools v1.5.1`)
+- **Live Observations (2026-11-16):**
+  - Dead enemies (`Salamander`, `Gryphon`, `Coral Crab`) use ESO's `"Search"` action (`SI_GAMECAMERAACTIONTYPE1`), causing `lowerAction == "search"` to misclassify corpses as `World Container`, while `Psijic Portal` uses `"Loot"` and misclassified as `Corpse`.
+  - Mer Torchbug `/tbd` on a Gryphon corpse confirmed `DoesUnitExist("reticleover") == true` and `IsUnitDead("reticleover") == true`.
+  - `Hidden Treasure Bag` (Isobel companion Treasure Chest bonus) was logging as `Inventory Coffer`; overland insects (`Torchbug`, `Butterfly`, etc.) and `Giant Clam` were logging as `World Loot`.
+- **Implemented in `LibLootTracker v1.2.4`:**
+  1. Captured `isDeadUnit = DoesUnitExist("reticleover") and IsUnitDead("reticleover")` in `ReadReticleTarget()` and treated `INTERACT_TARGET_TYPE_AOE_LOOT` as `isDeadUnit = true`, classifying `Corpse` before `WorldSourceRules` / `World Container` (and using localized `GetString(SI_GAMECAMERAACTIONTYPE*)` for `Search` / `Harvest` / `Steal`).
+  2. Added `"hidden treasure bag"` -> `SOURCE_CATEGORY.TREASURE` in `ClassifyInventoryContainer()`.
+  3. Added `"giant clam"` and `"psijic portal"` -> `SOURCE_CATEGORY.RESOURCE_NODE` in `WorldSourceRules`, and promoted `WORLD_LOOT` items with `ITEMTYPE_REAGENT` or `ITEMTYPE_LURE` (when `sourceName ~= "Unknown"` and `not isStolen`) to `RESOURCE_NODE` in `OnLootReceived()` to cover all insect types without a species list.
+  4. Changed `ResolveLootSource()`'s completely unresolved `Fallback` (when `not isStolen`) from `WORLD_LOOT` to `SOURCE_CATEGORY.UNKNOWN` (`"Unknown Source"`).
+  5. Added language-independent `isLockpick` / `ADDITIONAL_INTERACT_INFO_LOCKED` and `INTERACTION_TREASURE_MAP` → `TREASURE` enum checks, and extracted all remaining keyword lists (`WORLD_SOURCE_RULES`, inventory container keywords, mail keywords) into `LibLootTracker/lang/en.lua` using ESO's standard `lang/en.lua` + `lang/$(language).lua` manifest pattern.
+- **Implemented in `BasaTools v1.5.1`:**
+  - Defined `BasaTools.BRAND_COLOR_HEX = "FF69B4"` in `BasaToolsShared.lua` and wired `SI_BINDING_CATEGORY_BASATOOLS` in `Bindings.xml` / `BasaTools.lua` so the Keybindings UI category matches the Add-On Manager title color.
+- **Offline Verification:** `LibLootTracker` **32/32** and `LootTrackTest` **6/6** Taneth specs passing.
+
+### 21. `Quest Reward` Tracking, `Treasure` Consolidation, & Stolen UI Color Categories (`LibLootTracker v1.2.2`–`v1.2.3` / `LootTrackTest v1.4.5`)
+- **Scope Decisions:**
+  - **Out of scope:** Golden Pursuits (`PROMOTIONAL_EVENTS`), Tamriel Tomes / Seasons (`TAMRIEL_TOMES`), Crown Store (`MARKET`), and general multi-currency wallet accounting (keep `EVENT_CURRENCY_UPDATE` scoped to looted/stolen/pickpocketed/kill/currency-container gold + quest reward gold).
+- **Implemented in `LibLootTracker v1.2.2`–`v1.2.3`:**
+  1. Added `SOURCE_CATEGORY.QUEST_REWARD = "Quest Reward"` via `EVENT_QUEST_COMPLETE_DIALOG`, `CompleteQuest()` pre-hook, `EVENT_QUEST_COMPLETE`, and `"delivery crate"` in `WorldSourceRules` (so daily writ turn-ins at Delivery Crates and quest gold share `Quest Reward`, while opened coffers remain `Daily Writ Reward`).
+  2. Added `CURRENCY_CHANGE_REASON_QUESTREWARD` (`4`) to `OnCurrencyUpdate()` so quest gold also logs under `[Quest Reward] <Quest Name>`.
+  3. Consolidated `HEAVY_SACK`, `CHEST`, and `TREASURE_MAP` (plus `Safebox` / `Strongbox`) into `SOURCE_CATEGORY.TREASURE = "Treasure"`, relying on `isStolen` to distinguish stolen safebox/strongbox loot from overland treasure.
+- **Implemented in `LootTrackTest v1.4.5`:**
+  1. Added `isStolen` to `LTT.TableRows` and a sortable **`Stolen`** column in `LootTrackUI.xml` / `LootTrackUI.lua`.
+  2. Updated `LTT.GetSourceColor(sourceType, isStolen)` with distinct red shades for stolen `Treasure` (`{ 0.95, 0.30, 0.30 }`), `Owned Container` (`{ 1.0, 0.45, 0.40 }`), and other stolen items (`{ 0.88, 0.35, 0.45 }`).
+- **Offline Verification:** `LibLootTracker` **31/31** and `LootTrackTest` **6/6** Taneth specs passing.
+
+### 20. Optimization & Simplification Pass (`LibLootTracker v1.2.1` / `LootTrackTest v1.4.4`)
+- **Evaluated Community Libraries:** Kept `LibLootTracker` zero-dependency (`## IsLibrary: true`) because ESO's event correlation (`EVENT_LOOT_RECEIVED`, `EVENT_INVENTORY_SINGLE_SLOT_UPDATE`, `EVENT_MAIL_*`, `EVENT_CRAFT_COMPLETED`) has no community library drop-in replacement, and `LootTrackTest` is hosted inside `BasaTools` using native `ZO_ScrollList` / `ZO_SortHeaderGroup`.
+- **Optimizations & Simplifications (`LibLootTracker.lua`: 1,209 -> 1,156 lines, 53 lines eliminated):**
+  1. Unified `materialTypes` and `ClassifyItem()` into a single `O(1)` lookup table (`ITEM_TYPE_TO_CATEGORY`, lazily initialized once via `InitItemCategories()`).
+  2. Added an `O(1)` fast-path early return at the top of `OnInventoryUpdate()` when no `pendingBulkMailTake`, `pendingMailStrictMatches`, or `pendingFishUse` is active.
+  3. Extracted `ReadReticleTarget()`, `EmitResolvedItemLoot()`, `PreHookGlobal()`, and `ApplyPickpocketOverride()`, and removed unused `reason` parameter from `UpdateMailCache()`.
+- **`LootTrackTest` (`v1.4.4`) UI Optimizations:**
+  1. `AddLog()` now refreshes only the currently visible pane (`LogPane` or `TablePane`) instead of sorting/committing `ZO_ScrollList` on every loot event while viewing `Raw Text Log`.
+  2. Extracted `SetRowLabel()` in `SetupRowCallback()` and capped `LTT.SessionLogText` at 2,000 lines via `AppendSessionLogLine()`.
+- **Offline Verification:** `LibLootTracker` **30/30** and `LootTrackTest` **6/6** Taneth specs passing.
+
+### 19. Fish Filleting Support — Inventory `Use` & Provisioning Station `Fillet` / `Fillet All` (`LibLootTracker v1.2.0`)
+- **Problem:** Filleting fish (both single `Use` in inventory and `Fillet` / `Fillet All` at a Provisioning station) does not fire `EVENT_LOOT_RECEIVED` in ESO.
+- **Mer Torchbug `/tbe` Live Traces (2026-11-15):**
+  1. **Single fish `Use` in inventory:** Fires `EVENT_INVENTORY_ITEM_USED(itemSoundCategory)` (`ITEM_SOUND_CATEGORY_FISH = 43`), followed by `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` (consuming the fish, `stackCountChange < 0`) and `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` (granting `Fish` / `Perfect Roe`, `stackCountChange > 0`). Note: `UseItem` is `@protected` in ESO, so we do NOT hook `UseItem`.
+  2. **Provisioning station `Fillet` / `Fillet All`:** `ZO_FishFillet_Shared` calls `PrepareDeconstructMessage()` -> `AddItemToDeconstructMessage(bagId, slotIndex, quantity)` -> `SendDeconstructMessage()`, firing `EVENT_CRAFT_STARTED`, intermediate `EVENT_INVENTORY_SINGLE_SLOT_UPDATE`s, and `EVENT_CRAFT_COMPLETED(CRAFTING_TYPE_PROVISIONING)`.
+- **Implemented in `LibLootTracker v1.2.0`:**
+  1. Registered `EVENT_INVENTORY_ITEM_USED` (`ITEM_SOUND_CATEGORY_FISH`) to arm `state.pendingFishUse` (`3000ms` window) so positive `BAG_BACKPACK` / `BAG_VIRTUAL` `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` gains log under `[Fishing] Fillet (Inventory)`.
+  2. Pre-hooked public `PrepareDeconstructMessage`, `AddItemToDeconstructMessage` (checking `GetItemType(bagId, slotIndex) == ITEMTYPE_FISH`), and `SendDeconstructMessage`, plus `EVENT_CRAFT_STARTED` and `EVENT_CRAFT_COMPLETED`, logging `GetNumLastCraftingResultItemsAndPenalty()` / `GetLastCraftingResultItemInfo(i)` / `GetLastCraftingResultItemLink(i)` under `[Fishing] Fillet (N Fish)` while suppressing duplicate `OnInventoryUpdate` logging during station crafts and ignoring non-fish deconstruction.
+  3. Added 2 Taneth specs (`29` total in `LibLootTracker` suite).
+- **Verified in-game (2026-11-15):** Both single-fish inventory `Use` and Provisioning station `Fillet All` confirmed working in `LootTrackTest` (`v1.4.3` / `LibLootTracker v1.2.0`) and `MatLog`.
+
+### 18. `LootTrackTest v1.4.0` as `BasaTools` Tab & Unified Table/Text UI (`BasaTools v1.5.0` / `MatLog v1.2.1`)
+- **UI & Module Integration:**
+  1. Integrated `LootTrackTest` (`v1.4.0`, `## DependsOn: BasaTools LibLootTracker`, `LootTrackTestSaved`) as a `BasaTools` tab via [`BasaTools/BasaToolsLootTrackTest.lua`](../BasaTools/BasaToolsLootTrackTest.lua); `/ltt` and `/loottrack` now open `BasaTools` directly to the **LootTrack** tab.
+  2. Added an **Enable** checkbox (`LTT.SetEnabled(enabled)`) to dynamically register/unregister `LibLootTracker` callbacks and persist state across `/reloadui`.
+  3. Standardized `LootTrackTest` on `BasaTools` / `LibScanner` read-only multiline `EditBox` (`ZO_MultiLineEditBackdrop_Keyboard` + `ZO_DefaultEditMultiLineForBackdrop`) and `MatLog`-style `ZO_DefaultBackdrop` + `ZO_SortHeaderGroup` + `ZO_ScrollList` + `ZO_ThinListBgStrip` + `ItemTooltip` hover popups.
+  4. Compacted `MatLog` (`v1.2.1`) rows (`42px` → `26px`, `ZoFontGameSmall`) by splitting `Gold` into separate single-line **Unit** and **Total** sortable columns.
+
+### 17. World & Container Currency / Gold Loot Tracking (`LibLootTracker v1.1.0`)
+- **Problem:** Looting or stealing gold from a pile of coins in the world (or currency from containers/pickpocketing) does not fire `EVENT_LOOT_RECEIVED` — ESO delivers currency changes via `EVENT_CURRENCY_UPDATE(currencyType, currencyLocation, newAmount, oldAmount, reason, reasonSupplementaryInfo)`.
+- **Implemented in `LibLootTracker v1.1.0`:**
+  1. Added `LibLootTracker.ITEM_CATEGORY.CURRENCY` (`"Currency"`).
+  2. Extracted shared `ResolveLootSource(isStolen, isPickpocket)` from `OnLootReceived` so both item and currency loot use the exact same source-resolution priority (`LastLootTarget(Item)` -> `LockedInteract` -> `LastLootTarget` -> `LastReticle` -> `Pickpocket` -> `Fallback`).
+  3. Registered `EVENT_CURRENCY_UPDATE` (`OnCurrencyUpdate`), filtering to `CURRENCY_LOCATION_CHARACTER` / `CURRENCY_LOCATION_ACCOUNT`, positive deltas (`newAmount > oldAmount`), and loot-related reasons (`CURRENCY_CHANGE_REASON_LOOT`, `CURRENCY_CHANGE_REASON_LOOT_STOLEN`, `CURRENCY_CHANGE_REASON_PICKPOCKET`, `CURRENCY_CHANGE_REASON_LOOT_CURRENCY_CONTAINER`, `CURRENCY_CHANGE_REASON_KILL`).
+  4. Added 3 Taneth specs (`27` total in `LibLootTracker` suite). Pending live verification.
+
+### 16. Standalone `LibLootTracker` Library & `MatLog` Integration (`LibLootTracker v1.0.0` / `LootTrackTest v1.3.0` / `MatLog v1.2.0`)
+- **Architectural Refactor:**
+  1. Extracted the loot-tracking engine from `LootTrackTest/LootTrackLib.lua` into standalone library add-on [`LibLootTracker/LibLootTracker.txt`](../LibLootTracker/LibLootTracker.txt) (`## IsLibrary: true`) + [`LibLootTracker/LibLootTracker.lua`](../LibLootTracker/LibLootTracker.lua).
+  2. Replaced single-consumer `LTT.AddLog` with ESO's `ZO_CallbackObject` pub/sub (`LibLootTracker:RegisterCallback(LibLootTracker.EVENT.LOOT_RECEIVED, fn)` and `LibLootTracker.EVENT.DEBUG`), silent by default (`debugMode = false`, no unsolicited `CHAT_ROUTER` output).
+  3. Replaced magic numbers/enums with ESO API globals (`LINK_STYLE_DEFAULT`, `INTERACTION_NONE`, `INTERACTION_PICKPOCKET`, `LOOT_TYPE_*`, `SPECIALIZED_ITEMTYPE_MASTER_WRIT`) and exposed `LibLootTracker.SOURCE_CATEGORY` / `LibLootTracker.ITEM_CATEGORY` plus structured event payloads.
+  4. `LootTrackTest` (`v1.3.0`) is now a pure test UI consumer (`## DependsOn: LibLootTracker`) with a **Chat Output** checkbox (`LTT.ChatOutputEnabled`) in the `/ltt` window to toggle chat output on/off while preserving `Raw Text Log` and `Data Table`.
+  5. `MatLog` (`v1.2.0`) now depends on `LibLootTracker` (`MatLog/MatLog_Track.lua`), replacing its custom event/hook/mail-diffing code (`MatLog_Mail.lua` removed) with a `LibLootTracker` subscriber that filters strictly to **Materials**, **Master Writs**, and **Survey Reports** from **Hireling Mail**, **Daily Writ Rewards**, and **World/Farming** sources (ignoring non-hireling mail).
+
+### 13. `LockedInteractTarget` Hijacking `LWC` Auto-Opened Inventory Coffers (`v1.2.3` Fix)
+- **Live Test `v1.2.1` (`22:43:18`–`22:43:38`):**
+  - While turning in daily writs and looting a world `Sack`, Dolgubon's Lazy Writ Crafter (`LWC`) auto-opened writ reward coffers (`Shipment of Ounces V`, `Shipment of Ingots X`, `Enchanter's Coffer X`, `Alchemist's Vessel VII`, `Provisioner's Pack VII`).
+  - Because `LTT.LockedInteractTarget` (`6000ms` window) was checked before `LTT.LastLootTarget` (`3000ms` window) in `OnLootReceived`, all `LWC` coffer items looted within 6 seconds of interacting with `Woodworker Delivery Crate`, `Blacksmith Delivery Crate`, or `Sack` were falsely attributed to `[World Container] Sack` / `Delivery Crate`. Once `Sack` expired at `22:43:34`, `LastLootTarget` took over and logged the remaining coffers correctly.
+- **Fixed in `v1.2.3`:**
+  1. Extracted `ClassifyInventoryContainer(name)` to unify `DAILY_WRIT_REWARD` / `INVENTORY_COFFER` classification.
+  2. In `UpdateLastLootTarget()`, when `targetType == INTERACT_TARGET_TYPE_ITEM`, `LTT.LockedInteractTarget` is cleared.
+  3. In `OnLootReceived()`, an active `LTT.LastLootTarget` with `type == INTERACT_TARGET_TYPE_ITEM` (`< 3000ms`) is now checked **before** `LTT.LockedInteractTarget`.
+  4. Added Taneth spec (`16` total in `LootTrackTest` suite).
+
+### 14. Stale `LastLootTarget(Item)` Hijacking Newer `LockedInteractTarget` (`v1.2.4` Fix)
+- **Live Test `v1.2.3` (`23:44:09`–`23:44:31`):**
+  - `LWC` auto-opened coffers were now attributed cleanly to `[Daily Writ Reward] <Coffer>`, **except** when turning in `Clothier Delivery Crate` (`23:44:15`) and `Blacksmith Delivery Crate` (`23:44:20`) within `3000ms` of `LastLootTarget(Item)` (`Provisioner's Pack VII`, `Alchemist's Vessel VII`), which attributed `Clothier's Satchel (Cloth) X` and `Blacksmith's Crate X` to the older bag coffer.
+  - Also noted: the Apple Basket and Sack opened during this run produced no `EVENT_LOOT_RECEIVED` items at all (likely empty containers in-world, as `OnLootReceived` logs every `lootedBySelf` item).
+- **Fixed in `v1.2.4`:**
+  1. `CaptureInteractTarget()` now clears `LTT.LastLootTarget = nil` when locking a new world interaction.
+  2. `OnLootReceived()` only prefers `LastLootTarget(Item)` over a fresh `LockedInteractTarget` when `LastLootTarget.time >= LockedInteractTarget.time`.
+  3. Added Taneth spec (`17` total in `LootTrackTest` suite).
+
+### 15. `LootAll` / `LootItem` `ExpectedLoot` Snapshot for In-Flight `LWC` Coffers (`v1.2.5` Fix)
+- **Live Test `v1.2.4` (`00:22:46`–`00:23:04`):**
+  - `Clothier's Satchel (Cloth) X` (`00:22:53`) and `Blacksmith's Crate X` (`00:22:59`) were now attributed accurately to their `Delivery Crate`s, and `Sack` (`Rose`), `Apple Basket` (`Apples`), and `Meal` (`Jazbay Grapes`) all logged as `[World Container]`.
+  - However, at `00:22:57`, `Superb Glyph of Poison` and `Soul Gem (Empty)` from `Enchanter's Coffer X` arrived after `Apple Basket` was interacted with (`CaptureInteractTarget()` cleared `LastLootTarget` before the server delivered `EVENT_LOOT_RECEIVED` for `Enchanter's Coffer X`), attributing those two items to `Apple Basket`.
+  - Also confirmed `EVENT_LOOT_UPDATED` does not fire with `numItems > 0` during `LWC` auto-looting, so `ExpectedLoot` was empty.
+- **Fixed in `v1.2.5`:**
+  1. Extracted `SnapshotCurrentLootWindow(caller)` (deduped by `lootId` within `5000ms`) and called it from `ZO_PreHook("LootAll", ...)`, `ZO_PreHook("LootItem", ...)`, and `OnLootUpdated()` so in-flight coffer items are queued into `LTT.ExpectedLoot` before `LootAll` closes the window.
+  2. Added Taneth spec (`18` total in `LootTrackTest` suite).
+- **Verified in `v1.2.5` Live Stress Test (2026-11-15):**
+  - Stress-tested across 3 different characters interleaving daily writ turn-ins (`LWC` auto-opening) with single and back-to-back world container loots; every item and source was captured and attributed accurately.
+  - Key architectural lesson: in ESO with Auto-Loot or add-on auto-openers (`LWC`), `EVENT_LOOT_UPDATED` may not fire with `numItems > 0`, whereas `LootAll()` / `LootItem()` pre-hooks see the open loot window (`GetLootTargetInfo()` + `GetNumLootItems()`), making `SnapshotCurrentLootWindow` essential alongside timestamp-ordered `LockedInteractTarget` / `LastLootTarget(Item)` fallbacks.
 
 ---
 
 ## Current Architecture Snapshot
 
 - **Files:**
-  - [`LootTrackTest/LootTrackTest.txt`](../LootTrackTest/LootTrackTest.txt) — Manifest (`## APIVersion: 101050`, `## Version: 1.2.0`, `## AddOnVersion: 1200`, `## OptionalDependsOn: DolgubonsLazyWritCreator`). Loads `LootTrackLib.lua`, `LootTrackUI.xml`, then `LootTrackUI.lua`.
-  - [`LootTrackTest/LootTrackLib.lua`](../LootTrackTest/LootTrackLib.lua) — Core constants/enums (`LTT.version` / `LTT.addOnVersion`), item & source classifiers, hooks, event listeners, Master Loot Router, and Strict Correlation Mail Engine. Kept decoupled from UI rendering.
-  - [`LootTrackTest/LootTrackUI.lua`](../LootTrackTest/LootTrackUI.lua) — Chat output (`CHAT_ROUTER:AddSystemMessage`) and `/ltt` / `/loottrack` debug window (`Raw Text Log` + sortable `ZO_ScrollList` `Data Table`).
+  - [`LibLootTracker/LibLootTracker.txt`](../LibLootTracker/LibLootTracker.txt) — Library manifest (`## IsLibrary: true`, `## APIVersion: 101050 101051`, `## Version: 1.1.0`, `## AddOnVersion: 10100`, `## OptionalDependsOn: DolgubonsLazyWritCreator`).
+  - [`LibLootTracker/LibLootTracker.lua`](../LibLootTracker/LibLootTracker.lua) — Core `ZO_CallbackObject` pub/sub engine, `SOURCE_CATEGORY` / `ITEM_CATEGORY` enums, item & source classifiers, hooks, event listeners, Master Loot Router, and Strict Correlation Mail Engine (silent by default).
+  - [`LootTrackTest/LootTrackTest.txt`](../LootTrackTest/LootTrackTest.txt) — Test UI harness manifest (`## DependsOn: LibLootTracker`, `## Version: 1.3.0`, `## AddOnVersion: 1300`).
+  - [`LootTrackTest/LootTrackUI.lua`](../LootTrackTest/LootTrackUI.lua) — Consumer UI harness: optional chat output (`CHAT_ROUTER:AddSystemMessage` gated by **Chat Output** checkbox) and `/ltt` / `/loottrack` debug window (`Raw Text Log` + sortable `ZO_ScrollList` `Data Table`).
+  - [`MatLog/MatLog_Track.lua`](../MatLog/MatLog_Track.lua) — `MatLog` (`v1.2.0`, `## DependsOn: BasaTools LibDataEncode LibLootTracker`) consumer filtering `LibLootTracker` events to Materials, Master Writs, and Survey Reports from Hireling Mail, Daily Writ Rewards, and World/Farming sources.
+
+### 13. `LockedInteractTarget` Hijacking `LWC` Auto-Opened Inventory Coffers (`v1.2.3` Fix)
+- **Live Test `v1.2.1` (`22:43:18`–`22:43:38`):**
+  - While turning in daily writs and looting a world `Sack`, Dolgubon's Lazy Writ Crafter (`LWC`) auto-opened writ reward coffers (`Shipment of Ounces V`, `Shipment of Ingots X`, `Enchanter's Coffer X`, `Alchemist's Vessel VII`, `Provisioner's Pack VII`).
+  - Because `LTT.LockedInteractTarget` (`6000ms` window) was checked before `LTT.LastLootTarget` (`3000ms` window) in `OnLootReceived`, all `LWC` coffer items looted within 6 seconds of interacting with `Woodworker Delivery Crate`, `Blacksmith Delivery Crate`, or `Sack` were falsely attributed to `[World Container] Sack` / `Delivery Crate`. Once `Sack` expired at `22:43:34`, `LastLootTarget` took over and logged the remaining coffers correctly.
+- **Fixed in `v1.2.3`:**
+  1. Extracted `ClassifyInventoryContainer(name)` to unify `DAILY_WRIT_REWARD` / `INVENTORY_COFFER` classification.
+  2. In `UpdateLastLootTarget()`, when `targetType == INTERACT_TARGET_TYPE_ITEM`, `LTT.LockedInteractTarget` is cleared.
+  3. In `OnLootReceived()`, an active `LTT.LastLootTarget` with `type == INTERACT_TARGET_TYPE_ITEM` (`< 3000ms`) is now checked **before** `LTT.LockedInteractTarget`.
+  4. Added Taneth spec (`16` total in `LootTrackTest` suite).
+
+### 14. Stale `LastLootTarget(Item)` Hijacking Newer `LockedInteractTarget` (`v1.2.4` Fix)
+- **Live Test `v1.2.3` (`23:44:09`–`23:44:31`):**
+  - `LWC` auto-opened coffers were now attributed cleanly to `[Daily Writ Reward] <Coffer>`, **except** when turning in `Clothier Delivery Crate` (`23:44:15`) and `Blacksmith Delivery Crate` (`23:44:20`) within `3000ms` of `LastLootTarget(Item)` (`Provisioner's Pack VII`, `Alchemist's Vessel VII`), which attributed `Clothier's Satchel (Cloth) X` and `Blacksmith's Crate X` to the older bag coffer.
+  - Also noted: the Apple Basket and Sack opened during this run produced no `EVENT_LOOT_RECEIVED` items at all (likely empty containers in-world, as `OnLootReceived` logs every `lootedBySelf` item).
+- **Fixed in `v1.2.4`:**
+  1. `CaptureInteractTarget()` now clears `LTT.LastLootTarget = nil` when locking a new world interaction.
+  2. `OnLootReceived()` only prefers `LastLootTarget(Item)` over a fresh `LockedInteractTarget` when `LastLootTarget.time >= LockedInteractTarget.time`.
+  3. Added Taneth spec (`17` total in `LootTrackTest` suite).
+
+### 15. `LootAll` / `LootItem` `ExpectedLoot` Snapshot for In-Flight `LWC` Coffers (`v1.2.5` Fix)
+- **Live Test `v1.2.4` (`00:22:46`–`00:23:04`):**
+  - `Clothier's Satchel (Cloth) X` (`00:22:53`) and `Blacksmith's Crate X` (`00:22:59`) were now attributed accurately to their `Delivery Crate`s, and `Sack` (`Rose`), `Apple Basket` (`Apples`), and `Meal` (`Jazbay Grapes`) all logged as `[World Container]`.
+  - However, at `00:22:57`, `Superb Glyph of Poison` and `Soul Gem (Empty)` from `Enchanter's Coffer X` arrived after `Apple Basket` was interacted with (`CaptureInteractTarget()` cleared `LastLootTarget` before the server delivered `EVENT_LOOT_RECEIVED` for `Enchanter's Coffer X`), attributing those two items to `Apple Basket`.
+  - Also confirmed `EVENT_LOOT_UPDATED` does not fire with `numItems > 0` during `LWC` auto-looting, so `ExpectedLoot` was empty.
+- **Fixed in `v1.2.5`:**
+  1. Extracted `SnapshotCurrentLootWindow(caller)` (deduped by `lootId` within `5000ms`) and called it from `ZO_PreHook("LootAll", ...)`, `ZO_PreHook("LootItem", ...)`, and `OnLootUpdated()` so in-flight coffer items are queued into `LTT.ExpectedLoot` before `LootAll` closes the window.
+  2. Added Taneth spec (`18` total in `LootTrackTest` suite).
+- **Verified in `v1.2.5` Live Stress Test (2026-11-15):**
+  - Stress-tested across 3 different characters interleaving daily writ turn-ins (`LWC` auto-opening) with single and back-to-back world container loots; every item and source was captured and attributed accurately.
+  - Key architectural lesson: in ESO with Auto-Loot or add-on auto-openers (`LWC`), `EVENT_LOOT_UPDATED` may not fire with `numItems > 0`, whereas `LootAll()` / `LootItem()` pre-hooks see the open loot window (`GetLootTargetInfo()` + `GetNumLootItems()`), making `SnapshotCurrentLootWindow` essential alongside timestamp-ordered `LockedInteractTarget` / `LastLootTarget(Item)` fallbacks.
 
 ---
 
@@ -19,7 +155,7 @@ For the full scenario-by-scenario status and test-version matrix, see [`docs/loo
 
 ### 1. Reticle Info Wiped Before `EVENT_LOOT_RECEIVED` (Auto-Loot / Camera Flick)
 - **What failed:** Calling `GetGameCameraInteractableActionInfo()` inside `EVENT_LOOT_RECEIVED` fails when native Auto-Loot is enabled or the player moves the camera immediately after interacting—the reticle target is already cleared. A `1200ms` lock timeout also failed on resource nodes with 3–5 second harvesting animations.
-- **Current solution:** `ZO_PreHook` on `StartInteraction` (`INTERACTIVE_WHEEL_MANAGER or FISHING_MANAGER`) captures `LTT.LockedInteractTarget` at the exact moment of interaction with a **`6000ms`** timeout.
+- **Current solution:** `ZO_PreHook` on `INTERACTIVE_WHEEL_MANAGER:StartInteraction` (filtered to `ZO_INTERACTIVE_WHEEL_TYPE_FISHING`, which ESO's `GAME_CAMERA_INTERACT` and `GAMEPAD_JUMP_OR_INTERACT` keybinds invoke on `<Down>` for every world interaction before calling `@private` `GameCameraInteractStart()`), plus `EVENT_BEGIN_LOCKPICK` / `EVENT_LOCKPICK_SUCCESS` and `EVENT_CLIENT_INTERACT_RESULT`, captures `LTT.LockedInteractTarget` at the exact moment of interaction with a **`6000ms`** timeout. **Do NOT access or hook `GameCameraInteractStart`** (it is marked `@private` in the client and throws an untrusted access error from addon code).
 
 ### 2. AddOn Auto-Opener Race Conditions (e.g., Dolgubon's Lazy Writ Crafter)
 - **What failed:** Add-ons that auto-open/auto-loot daily writ reward coffers (`Blacksmith's Crate`, `Shipment of Ounces`, etc.) bypass normal world interaction flows or collide with concurrent container/node loots.
@@ -84,13 +220,55 @@ For the full scenario-by-scenario status and test-version matrix, see [`docs/loo
   3. ESO **merges identical items across multiple mails** into single `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` deltas (e.g., `bag=5 slot=27043 delta=160` across multiple mails, `slot=71198 delta=116`), each with a valid `GetItemLink(bagId, slotIndex)`!
   4. Therefore, strict per-mail `(icon, qty)` correlation cannot attribute bulk `TakeAllMailAttachmentsInCategory`. Instead, `PrepareBulkMailTake(category)` inspects the attachable mails in `category` at hook time (`Hireling Mail`, `Player Mail`, mixed summary), captures `PendingBulkMailTake`, and `OnInventoryUpdate` logs each claimed `BAG_BACKPACK` / `BAG_VIRTUAL` delta until `EVENT_MAIL_TAKE_ALL_ATTACHMENTS_IN_CATEGORY_RESPONSE` (or 10s / mailbox close).
 
-### 11. `GetGameCameraInteractableActionInfo()` Returns 8 Values & `FISHING_MANAGER` Does Not Exist (`v1.2.0` Fix)
-- **Found via FlatBadger [`.shared/eso-api/library/api.lua`](../.shared/eso-api/library/api.lua) & ESOUI source (`.shared/tools/esoui/esoui/ingame/`):**
+### 11. `GetGameCameraInteractableActionInfo()` Returns 8 Values, `FISHING_MANAGER` Does Not Exist, & `GameCameraInteractStart` Is `@private` (`v1.2.0`–`v1.2.1` Fixes)
+- **Found via FlatBadger [`.shared/eso-api/library/api.lua`](../.shared/eso-api/library/api.lua), ESOUI source (`.shared/tools/esoui/esoui/ingame/`), and `v1.2.0` live login:**
   1. `GetGameCameraInteractableActionInfo()` returns **8** values (`action, name, interactBlocked, isOwned, additionalInteractInfo, contextualInfo, contextualLink, isCriminalInteract`). The 9th local (`interactionType`) in `CaptureInteractTarget()` / `OnReticleTargetChanged()` was always `nil`, while `isOwned` (4th), `additionalInteractInfo` (5th), and `isCriminalInteract` (8th) were unused.
   2. `FISHING_MANAGER` does **not** exist in ESO (`esoui/ingame/fishing/keyboard/fishing_keyboard.lua` uses `FISHING_KEYBOARD`, and `bindings.xml` executes `if not INTERACTIVE_WHEEL_MANAGER:StartInteraction(ZO_INTERACTIVE_WHEEL_TYPE_FISHING) then GameCameraInteractStart() end`). Hooking `FISHING_MANAGER` silently did nothing.
-  3. `GetLootTargetInfo()` returns a 4th value `isOwned` (`esoui/ingame/zo_loot/loot_shared.lua`).
-  4. `GetCleanName()`'s truncated-link regex `gsub("|[Hh]%d?:?[a-zA-Z0-9:]*", "")` matched lowercase `|h` and consumed the first word after `|h` on truncated links (`|H1:item:123:0:0|hTruncated Item` -> `Item`).
-- **Fixed in `v1.2.0`:** Hooked `GameCameraInteractStart` + `INTERACTIVE_WHEEL_MANAGER:StartInteraction` (filtered strictly to `ZO_INTERACTIVE_WHEEL_TYPE_FISHING`), updated `GetGameCameraInteractableActionInfo()` and `GetLootTargetInfo()` unpacks, added `FISHING` / `PICKPOCKET` handling, fixed `GetCleanName()` link stripping, and added 13 offline/in-game Taneth unit tests (`LootTrackTest/tests/LootTrackLib_spec.lua`).
+  3. `GameCameraInteractStart` is **`@private`** in ESO (`api.lua` line 11281); even checking `type(GameCameraInteractStart)` or passing `"GameCameraInteractStart"` to `ZO_PreHook` in `v1.2.0` threw `Attempt to access a private function 'GameCameraInteractStart' from insecure code` on login. Because `GAME_CAMERA_INTERACT` and `GAMEPAD_JUMP_OR_INTERACT` both call the public `INTERACTIVE_WHEEL_MANAGER:StartInteraction(ZO_INTERACTIVE_WHEEL_TYPE_FISHING)` on `<Down>` right before `GameCameraInteractStart()`, hooking `INTERACTIVE_WHEEL_MANAGER.StartInteraction` handles every world interact safely without touching private APIs.
+  4. `GetLootTargetInfo()` returns a 4th value `isOwned` (`esoui/ingame/zo_loot/loot_shared.lua`).
+  5. `GetCleanName()`'s truncated-link regex `gsub("|[Hh]%d?:?[a-zA-Z0-9:]*", "")` matched lowercase `|h` and consumed the first word after `|h` on truncated links (`|H1:item:123:0:0|hTruncated Item` -> `Item`).
+- **Fixed in `v1.2.0`–`v1.2.1`:** Hooked `INTERACTIVE_WHEEL_MANAGER:StartInteraction` (filtered strictly to `ZO_INTERACTIVE_WHEEL_TYPE_FISHING`, removing the `@private` `GameCameraInteractStart` reference in `v1.2.1`), updated `GetGameCameraInteractableActionInfo()` and `GetLootTargetInfo()` unpacks, added `FISHING` / `PICKPOCKET` handling, fixed `GetCleanName()` link stripping, and added 14 offline/in-game Taneth unit tests (`LootTrackTest/tests/LootTrackLib_spec.lua`).
+
+### 12. `"Meal"` Container Name & Chat `| ` Pipe Stripping (`v1.2.2` Fix)
+- **Live Test `v1.2.1` (`17:50:00`):**
+  - Clean startup verified (`Startup: LootTrackTest v1.2.1 (AddOnVersion 1201, API 101051)` — `INTERACTIVE_WHEEL_MANAGER:StartInteraction` hook fired cleanly with no private API error).
+  - User confirmed ESO names grape baskets **`Meal`** in-world: `[LTT Debug] LootResolved(LockedInteract): item=Jazbay Grapes stolen=false -> [World Loot] Meal`. `LockedInteractTarget` captured `Meal` accurately, but neither `"meal"` nor `lowerAction == "search"` was matched as `World Container`.
+  - Chat screenshot showed `cFFFF00[World Loot] Meal Item: c00FF003x Jazbay Grapes`: the bare literal `|` separators (`" | Source: "` and `" | Item: "`) in `LootTrackUI.lua`'s `chatMsg` corrupted the immediately following `|cFFFF00` / `|c00FF00` color sequences in ESO's chat renderer.
+- **Fixed in `v1.2.2`:**
+  1. Added `"meal"` to `LTT.WorldSourceRules` and `if lowerAction == "search"` fallback (`WORLD_CONTAINER`) in `ClassifyWorldSource()` (still returning `OWNED_CONTAINER` first when `isStealing` is true).
+  2. Replaced `" | "` separators in `LootTrackUI.lua` `chatMsg` with `" - "`, added `EscapePipes()` on formatted plain fields (`||`), and combined quantity + item name into one `Colorize(..., "00FF00")` tag (`plainMsg` in `/ltt` Raw Text Log remains `" | "` since the EditBox renders it verbatim).
+  3. Added Taneth specs (`15` total in `LootTrackTest` suite) covering `"Meal"` / `"Search"` classification and chat tag escaping.
+
+### 13. `LockedInteractTarget` Hijacking `LWC` Auto-Opened Inventory Coffers (`v1.2.3` Fix)
+- **Live Test `v1.2.1` (`22:43:18`–`22:43:38`):**
+  - While turning in daily writs and looting a world `Sack`, Dolgubon's Lazy Writ Crafter (`LWC`) auto-opened writ reward coffers (`Shipment of Ounces V`, `Shipment of Ingots X`, `Enchanter's Coffer X`, `Alchemist's Vessel VII`, `Provisioner's Pack VII`).
+  - Because `LTT.LockedInteractTarget` (`6000ms` window) was checked before `LTT.LastLootTarget` (`3000ms` window) in `OnLootReceived`, all `LWC` coffer items looted within 6 seconds of interacting with `Woodworker Delivery Crate`, `Blacksmith Delivery Crate`, or `Sack` were falsely attributed to `[World Container] Sack` / `Delivery Crate`. Once `Sack` expired at `22:43:34`, `LastLootTarget` took over and logged the remaining coffers correctly.
+- **Fixed in `v1.2.3`:**
+  1. Extracted `ClassifyInventoryContainer(name)` to unify `DAILY_WRIT_REWARD` / `INVENTORY_COFFER` classification.
+  2. In `UpdateLastLootTarget()`, when `targetType == INTERACT_TARGET_TYPE_ITEM`, `LTT.LockedInteractTarget` is cleared.
+  3. In `OnLootReceived()`, an active `LTT.LastLootTarget` with `type == INTERACT_TARGET_TYPE_ITEM` (`< 3000ms`) is now checked **before** `LTT.LockedInteractTarget`.
+  4. Added Taneth spec (`16` total in `LootTrackTest` suite).
+
+### 14. Stale `LastLootTarget(Item)` Hijacking Newer `LockedInteractTarget` (`v1.2.4` Fix)
+- **Live Test `v1.2.3` (`23:44:09`–`23:44:31`):**
+  - `LWC` auto-opened coffers were now attributed cleanly to `[Daily Writ Reward] <Coffer>`, **except** when turning in `Clothier Delivery Crate` (`23:44:15`) and `Blacksmith Delivery Crate` (`23:44:20`) within `3000ms` of `LastLootTarget(Item)` (`Provisioner's Pack VII`, `Alchemist's Vessel VII`), which attributed `Clothier's Satchel (Cloth) X` and `Blacksmith's Crate X` to the older bag coffer.
+  - Also noted: the Apple Basket and Sack opened during this run produced no `EVENT_LOOT_RECEIVED` items at all (likely empty containers in-world, as `OnLootReceived` logs every `lootedBySelf` item).
+- **Fixed in `v1.2.4`:**
+  1. `CaptureInteractTarget()` now clears `LTT.LastLootTarget = nil` when locking a new world interaction.
+  2. `OnLootReceived()` only prefers `LastLootTarget(Item)` over a fresh `LockedInteractTarget` when `LastLootTarget.time >= LockedInteractTarget.time`.
+  3. Added Taneth spec (`17` total in `LootTrackTest` suite).
+
+### 15. `LootAll` / `LootItem` `ExpectedLoot` Snapshot for In-Flight `LWC` Coffers (`v1.2.5` Fix)
+- **Live Test `v1.2.4` (`00:22:46`–`00:23:04`):**
+  - `Clothier's Satchel (Cloth) X` (`00:22:53`) and `Blacksmith's Crate X` (`00:22:59`) were now attributed accurately to their `Delivery Crate`s, and `Sack` (`Rose`), `Apple Basket` (`Apples`), and `Meal` (`Jazbay Grapes`) all logged as `[World Container]`.
+  - However, at `00:22:57`, `Superb Glyph of Poison` and `Soul Gem (Empty)` from `Enchanter's Coffer X` arrived after `Apple Basket` was interacted with (`CaptureInteractTarget()` cleared `LastLootTarget` before the server delivered `EVENT_LOOT_RECEIVED` for `Enchanter's Coffer X`), attributing those two items to `Apple Basket`.
+  - Also confirmed `EVENT_LOOT_UPDATED` does not fire with `numItems > 0` during `LWC` auto-looting, so `ExpectedLoot` was empty.
+- **Fixed in `v1.2.5`:**
+  1. Extracted `SnapshotCurrentLootWindow(caller)` (deduped by `lootId` within `5000ms`) and called it from `ZO_PreHook("LootAll", ...)`, `ZO_PreHook("LootItem", ...)`, and `OnLootUpdated()` so in-flight coffer items are queued into `LTT.ExpectedLoot` before `LootAll` closes the window.
+  2. Added Taneth spec (`18` total in `LootTrackTest` suite).
+- **Verified in `v1.2.5` Live Stress Test (2026-11-15):**
+  - Stress-tested across 3 different characters interleaving daily writ turn-ins (`LWC` auto-opening) with single and back-to-back world container loots; every item and source was captured and attributed accurately.
+  - Key architectural lesson: in ESO with Auto-Loot or add-on auto-openers (`LWC`), `EVENT_LOOT_UPDATED` may not fire with `numItems > 0`, whereas `LootAll()` / `LootItem()` pre-hooks see the open loot window (`GetLootTargetInfo()` + `GetNumLootItems()`), making `SnapshotCurrentLootWindow` essential alongside timestamp-ordered `LockedInteractTarget` / `LastLootTarget(Item)` fallbacks.
 
 ---
 

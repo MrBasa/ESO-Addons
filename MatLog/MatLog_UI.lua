@@ -7,7 +7,8 @@ C.HEADER_SPECS = {
     { child = "Qty", key = "qty", label = "Qty", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_UP },
     { child = "Category", key = "category", label = "Category", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "Character", key = "character", label = "Character", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
-    { child = "Value", key = "value", label = "Gold", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Unit", key = "unit", label = "Unit", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Total", key = "value", label = "Total", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
 }
 
 function MatLog.GetList()
@@ -136,9 +137,8 @@ function MatLog.SetupMatLogRow(control, data)
     local qty = MatLog.Child(control, "Qty")
     local category = MatLog.Child(control, "Category")
     local character = MatLog.Child(control, "Character")
-    local value = MatLog.Child(control, "Value")
-    local valueTotal = value and MatLog.Child(value, "Total")
-    local valueUnit = value and MatLog.Child(value, "Unit")
+    local valueUnit = MatLog.Child(control, "Unit")
+    local valueTotal = MatLog.Child(control, "Total")
     local divider = MatLog.Child(control, "RowDivider")
     if divider then
         if divider.SetColor then
@@ -177,9 +177,6 @@ function MatLog.SetupMatLogRow(control, data)
         character:SetHidden(data.hideCharacter and true or false)
     end
     local hideValue = data.hideValue and true or false
-    if value then
-        value:SetHidden(hideValue)
-    end
     if valueTotal then
         local totalText = MatLog.ColorGoldText(data.valueTotal, C.COL_GOLD_TOTAL)
         valueTotal:SetText(totalText)
@@ -219,7 +216,7 @@ function MatLog.EnsureListTypes()
     if not list or type(ZO_ScrollList_AddDataType) ~= "function" then
         return
     end
-    ZO_ScrollList_AddDataType(list, 1, "MatLogRow", 42, MatLog.SetupMatLogRow)
+    ZO_ScrollList_AddDataType(list, 1, "MatLogRow", 28, MatLog.SetupMatLogRow)
     ZO_ScrollList_AddDataType(list, 2, "BasaToolsOutputLineRow", 22, MatLog.SetupLineRow)
     S.listTypesReady = true
 end
@@ -324,6 +321,7 @@ function MatLog.CollectRows()
                 character = charName,
                 valueTotal = unit and MatLog.FormatGold(lineValue) or "",
                 valueUnit = unit and MatLog.FormatGold(unit) or "",
+                unitNum = unit or 0,
                 valueNum = lineValue or 0,
                 icon = MatLog.ItemIcon(link),
                 link = link,
@@ -383,6 +381,7 @@ function MatLog.CollectRows()
                 character = "",
                 valueTotal = unit and MatLog.FormatGold(lineValue) or "",
                 valueUnit = unit and MatLog.FormatGold(unit) or "",
+                unitNum = unit or 0,
                 valueNum = lineValue or 0,
                 icon = entry.icon,
                 link = entry.link,
@@ -398,6 +397,8 @@ function MatLog.CollectRows()
         local ka, kb
         if S.sortKey == "qty" then
             ka, kb = a.qtyNum or 0, b.qtyNum or 0
+        elseif S.sortKey == "unit" then
+            ka, kb = a.unitNum or 0, b.unitNum or 0
         elseif S.sortKey == "value" then
             ka, kb = a.valueNum or 0, b.valueNum or 0
         elseif S.sortKey == "category" then

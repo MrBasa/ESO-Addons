@@ -1,0 +1,6 @@
+## Title: LibLootTracker Tests
+## IsLibrary: true
+## DependsOn: LibLootTracker
+
+test_stubs.lua
+LibLootTracker_spec.lua

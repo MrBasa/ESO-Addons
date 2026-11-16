@@ -983,6 +983,12 @@ local function Initialize()
         BasaTools.Toggle()
     end
 
+    ZO_CreateStringId(
+        "SI_BINDING_CATEGORY_BASATOOLS",
+        string.format("|c%sBasaTools|r", BasaTools.BRAND_COLOR_HEX or "FF69B4")
+    )
+    ZO_CreateStringId("SI_BINDING_NAME_BASATOOLS_TOGGLE", "Toggle BasaTools")
+
     ReportMissingOptionals()
     GetLogger():Info("loaded")
 end

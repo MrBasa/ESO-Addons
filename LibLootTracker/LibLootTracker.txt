@@ -1,0 +1,12 @@
+## Title: LibLootTracker
+## Author: mrbasa
+## Version: 1.2.4
+## AddOnVersion: 10204
+## APIVersion: 101050 101051
+## Description: Deterministic loot and mail attachment tracking library.
+## IsLibrary: true
+## OptionalDependsOn: DolgubonsLazyWritCreator
+
+LibLootTracker.lua
+lang/en.lua
+lang/$(language).lua

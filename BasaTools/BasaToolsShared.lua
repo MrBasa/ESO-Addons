@@ -1,6 +1,9 @@
 -- Shared helpers for BasaTools suite tools (WritMatch, LibScanner, MatLog).
 BasaTools = BasaTools or {}
 
+-- Keep in sync with ## Title: |cFF69B4BasaTools|r in BasaTools.txt (manifests are static).
+BasaTools.BRAND_COLOR_HEX = "FF69B4"
+
 local loggers = {}
 local boundChecks = {}
 

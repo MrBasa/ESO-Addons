@@ -1,13 +1,13 @@
-# ESO Loot Scenarios & Coverage Matrix (`LootTrackTest`)
+# ESO Loot Scenarios & Coverage Matrix (`LibLootTracker` / `LootTrackTest`)
 
-This document tracks every Elder Scrolls Online (ESO) loot acquisition scenario, its implementation state in [`LootTrackLib.lua`](../LootTrackTest/LootTrackLib.lua), its live verification status, and the `LootTrackTest` version it was last tested against.
+This document tracks every Elder Scrolls Online (ESO) loot acquisition scenario, its implementation state in [`LibLootTracker.lua`](../LibLootTracker/LibLootTracker.lua), its live verification status, and the `LootTrackTest` version it was last tested against.
 
 See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed live test logs, event traces, and rejected approaches.
 
 ## Status Legend
 
 - **Implementation Status**
-  - `Implemented` — Explicit source rule/handler implemented end-to-end in `LootTrackLib.lua`.
+  - `Implemented` — Explicit source rule/handler implemented end-to-end in `LibLootTracker.lua`.
   - `Partial` — Handled via generic fallback or incomplete edge-case coverage (e.g., missing event/API specialization).
   - `Not Implemented` — No dedicated handler yet (falls back to `World Loot` / `Unknown` or is not captured).
 - **Test Status**
@@ -21,19 +21,20 @@ See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed liv
 
 | # | Scenario | Target `SourceCategory` | Implementation Status | Test Status | Tested Version | Notes / Key APIs & Events |
 |---|---|---|---|---|---|---|
-| 1 | **Resource Nodes** (Ore, Wood, Cloth, Alchemy, Runestones, Jewelry, Psijic Portals, Water) | `Resource Node` | Implemented | Not Tested | — | `GameCameraInteractStart`, `EVENT_RETICLE_TARGET_CHANGED`, `EVENT_LOOT_UPDATED` (`INTERACTION_HARVEST` / Mine / Collect / Cut / Harvest). |
+| 1 | **Resource Nodes** (Ore, Wood, Cloth, Alchemy, Runestones, Jewelry, Psijic Portals, Giant Clams, Insects, Water) | `Resource Node` | Implemented | Not Tested | — | `INTERACTIVE_WHEEL_MANAGER:StartInteraction` (`ZO_INTERACTIVE_WHEEL_TYPE_FISHING`), `EVENT_RETICLE_TARGET_CHANGED`, `EVENT_LOOT_UPDATED` (`INTERACTION_HARVEST` / `SI_GAMECAMERAACTIONTYPE3` / Mine / Collect / Cut / Harvest); `"giant clam"` & `"psijic portal"` rules + `WORLD_LOOT` `ITEMTYPE_REAGENT`/`ITEMTYPE_LURE` promotion for insects (`Torchbug`, `Butterfly`, etc.) in `LibLootTracker v1.2.4`. |
 | 2 | **Survey Nodes** (`Rich ...`, `Lush ...` harvest nodes) | `Survey Node` | Implemented | Not Tested | — | `ClassifyWorldSource` checks `"rich "` / `"lush "` on harvest nodes. |
-| 3 | **Heavy Sacks** | `Heavy Sack` | Implemented | Not Tested | — | `LTT.WorldSourceRules` matches `"heavy sack"`. |
-| 4 | **Treasure Chests** (Unlocked & Lockpicked) | `Chest` | Implemented | Not Tested | — | `LTT.WorldSourceRules` (`"chest"`), `EVENT_BEGIN_LOCKPICK`, `EVENT_LOCKPICK_SUCCESS` timestamp refresh. |
-| 5 | **Thieves Troves** | `Chest` (or dedicated?) | Implemented | Not Tested | — | Currently mapped to `CHEST` in `LTT.WorldSourceRules` (`"thieves trove"`). |
-| 6 | **Safeboxes & Strongboxes** (Lockpicked / Stolen) | `Owned Container` (if stealing) / `Chest` | Implemented | Tested - Open Bug | `1.0` (pre-v1.1.0) | Live Test #1 (`1.0`) logged `[World Loot] Unknown` + `Unclassified`. Fixed in `1.2.0`: `GameCameraInteractStart` hook, 8-return `GetGameCameraInteractableActionInfo()` (`isOwned`/`isCriminalInteract`), `isStolen` propagation, `EVENT_BEGIN_LOCKPICK`/`LOCKPICK_SUCCESS`, `ITEMTYPE_TREASURE`. Needs re-test in `1.2.0`. |
-| 7 | **World Containers** (Unowned: Barrel, Crate, Basket, Urn, Trunk, Sack, etc.) | `World Container` | Implemented | Tested - Open Bug | `1.0` (pre-v1.1.0) | Live Test #1 (`1.0`) Grape Basket logged `[World Loot] Meal`. Fixed `GameCameraInteractStart` + `LockedInteractTarget` priority in `OnLootUpdated` in `1.2.0`; needs re-test in `1.2.0`. |
+| 3 | **Heavy Sacks** | `Treasure` | Implemented | Not Tested | — | Consolidated into `SOURCE_CATEGORY.TREASURE` in `LibLootTracker v1.2.2` (`SourceName = "Heavy Sack"`). |
+| 4 | **Treasure Chests** (Unlocked & Lockpicked) | `Treasure` | Implemented | Not Tested | — | Consolidated into `SOURCE_CATEGORY.TREASURE` in `LibLootTracker v1.2.2` (`EVENT_BEGIN_LOCKPICK` / `EVENT_LOCKPICK_SUCCESS` timestamp refresh). |
+| 5 | **Thieves Troves** | `Treasure` | Implemented | Not Tested | — | Consolidated into `SOURCE_CATEGORY.TREASURE` in `LibLootTracker v1.2.2`. |
+| 6 | **Safeboxes & Strongboxes** (Lockpicked / Stolen) | `Treasure` (`isStolen = true`) | Implemented | Tested - Pass | `1.2.4` | Verified in `1.2.4`; consolidated into `SOURCE_CATEGORY.TREASURE` with `isStolen = true` in `LibLootTracker v1.2.2` (`LootTrackTest v1.4.5` `Stolen` column + stolen-treasure red highlight). |
+| 7 | **World Containers** (Unowned: Barrel, Crate, Basket, Urn, Trunk, Sack, Meal, etc.) | `World Container` | Implemented | Tested - Pass | `1.2.4` | Verified in-game (`23:58:28`–`23:59:46`): `Sack`, `Barrel`, `Jewelry Box`, `Meal` (`Jazbay Grapes`), and `Millet Sack` all logged as `[World Container]` with `Material`. |
 | 8 | **Owned Containers** (Stolen: Cupboard, Nightstand, Drawers, Wardrobe, Desk, Cabinet, etc.) | `Owned Container` | Implemented | Not Tested | — | Uses `isOwned`/`isCriminalInteract` (reticle), `isOwned` (`GetLootTargetInfo`), `isStolen` (`EVENT_LOOT_RECEIVED`), plus `"steal"` / `"steal from"`. |
-| 9 | **Treasure Maps** (Dirt Mound / Buried Treasure) | `Treasure Map` | Implemented | Not Tested | — | `LTT.WorldSourceRules` matches `"dirt mound"`, `"buried treasure"`. |
-| 10 | **Corpses / Mobs / Bosses** (Single & AoE Loot) | `Corpse` | Implemented | Not Tested | — | `ClassifyWorldSource` checks `lowerAction == "loot"`; AoE loot (`INTERACT_TARGET_TYPE_AOE_LOOT`) needs live verification when multiple corpse names are collapsed. |
+| 9 | **Treasure Maps** (Dirt Mound / Buried Treasure) | `Treasure` | Implemented | Not Tested | — | Consolidated into `SOURCE_CATEGORY.TREASURE` (`"dirt mound"`, `"buried treasure"`) in `LibLootTracker v1.2.2`. |
+| 10 | **Corpses / Mobs / Bosses** (Single & AoE Loot) | `Corpse` | Implemented | Not Tested | — | `DoesUnitExist("reticleover") and IsUnitDead("reticleover")` (`isDeadUnit`) + `INTERACT_TARGET_TYPE_AOE_LOOT` in `LibLootTracker v1.2.4` (language-independent, handles ESO's `"Search"` corpse action without colliding with World Containers). |
 | 11 | **Fishing** (Fishing Holes, Fish, Wet Gunny Sacks) | `Fishing` | Implemented | Not Tested | — | Added `SourceCategory.FISHING`, `INTERACTIVE_WHEEL_MANAGER.StartInteraction` (`ZO_INTERACTIVE_WHEEL_TYPE_FISHING`), `ADDITIONAL_INTERACT_INFO_FISHING_NODE`, and `INTERACTION_FISH` in `1.2.0`. Needs live verification. |
 | 12 | **Pickpocketing / Blade of Woe** | `Pickpocket` | Implemented | Not Tested | — | Added `SourceCategory.PICKPOCKET` in `1.2.0` via `OnLootReceived` `isPickpocket` flag. Needs live verification. |
 | 13 | **Antiquity Excavation** (Leads & Bonus Treasure) | Dedicated / `Treasure Map`? | Not Implemented | Not Tested | — | `INTERACTION_ANTIQUITY_DIG_SPOT` and antiquity lead notifications are not yet handled. |
+| 13b | **World Currency / Pile of Coins** (Unowned & Stolen Gold) | `World Loot` / `Owned Container` | Implemented | Not Tested | — | Added in `LibLootTracker v1.1.0`: `EVENT_CURRENCY_UPDATE` (`CURRENCY_LOCATION_CHARACTER` / `CURRENCY_LOCATION_ACCOUNT`, loot reasons `LOOT`, `LOOT_STOLEN`, `PICKPOCKET`, `LOOT_CURRENCY_CONTAINER`, `KILL`) resolved via `ResolveLootSource`. Needs live verification. |
 
 ---
 
@@ -42,10 +43,11 @@ See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed liv
 | # | Scenario | Target `SourceCategory` | Implementation Status | Test Status | Tested Version | Notes / Key APIs & Events |
 |---|---|---|---|---|---|---|
 | 14 | **Daily Writ Reward Coffers — Manual Open** (`Blacksmith's Crate`, `Shipment of Ounces`, etc.) | `Daily Writ Reward` | Implemented | Not Tested | — | `INTERACT_TARGET_TYPE_ITEM` + keyword check (`crate`, `coffer`, `satchel`, `case`, `vessel`, `pack`, `shipment`, `reward`). |
-| 15 | **Daily Writ Reward Coffers — Auto-Opened by Lazy Writ Crafter (`LWC`)** | `Daily Writ Reward` | Partial | Not Tested | — | `LootAll` / `LootItem` pre-hooks capture `LastLootTarget` (`3000ms` window); needs live verification under rapid LWC auto-open chains. |
+| 15 | **Daily Writ Reward Coffers — Auto-Opened by Lazy Writ Crafter (`LWC`)** | `Daily Writ Reward` | Implemented | Tested - Pass | `1.2.5` | Verified in `1.2.5` across 3 characters with interleaved writ turn-ins, `LWC` auto-open chains, and world container loots; `SnapshotCurrentLootWindow` (`LootAll`/`LootItem`/`LootUpdated`, deduped by `lootId`) + `CaptureInteractTarget`/`LastLootTarget(Item)` timestamp ordering attributed all items accurately. |
 | 16 | **Inventory Coffers / Geodes / Event Boxes** (`Undaunted Coffer`, `Transmute Geode`, `Jubilee Box`, etc.) | `Inventory Coffer` | Implemented | Not Tested | — | `INTERACT_TARGET_TYPE_ITEM` when name doesn't match Daily Writ keywords (note: many event/pvp coffers also contain `"coffer"`/`"box"`/`"satchel"` and may collide with Daily Writ heuristic!). |
-| 17 | **Quest Turn-In Rewards** | Dedicated `Quest Reward`? | Not Implemented | Not Tested | — | Quest rewards may fire `EVENT_LOOT_RECEIVED` without `EVENT_LOOT_UPDATED` or reticle target (falls back to `World Loot`). |
+| 17 | **Quest Turn-In Rewards** (Items & Quest Gold) | `Quest Reward` | Implemented | Not Tested | — | Added in `LibLootTracker v1.2.2`: `EVENT_QUEST_COMPLETE_DIALOG`, `CompleteQuest` pre-hook, `EVENT_QUEST_COMPLETE`, and `CURRENCY_CHANGE_REASON_QUESTREWARD` (`[Quest Reward] <Quest Name>`). Needs live verification. |
 | 18 | **Crafting Deconstruction / Extraction / Refining** | Dedicated `Deconstruction` / `Refining`? | Not Implemented | Not Tested | — | Returns may arrive via `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` / `EVENT_LOOT_RECEIVED` outside interaction flow. |
+| 18b | **Fish Filleting** (Inventory `Use` & Provisioning Station `Fillet` / `Fillet All`) | `Fishing` | Implemented | Tested - Pass | `1.4.3` | Added in `LibLootTracker v1.2.0`: inventory `Use` via `EVENT_INVENTORY_ITEM_USED(ITEM_SOUND_CATEGORY_FISH)` + `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` (`[Fishing] Fillet (Inventory)`), and station `Fillet` / `Fillet All` via `PrepareDeconstructMessage` / `AddItemToDeconstructMessage(ITEMTYPE_FISH)` / `SendDeconstructMessage` + `EVENT_CRAFT_COMPLETED` (`GetLastCraftingResultItemInfo` / `GetLastCraftingResultItemLink`, `[Fishing] Fillet (N Fish)`). Verified in-game in both `LootTrackTest` and `MatLog` (2026-11-15). |
 | 19 | **Vendor / Fence / Guild Trader (Direct) / Player Trade** | Dedicated / Excluded? | Not Implemented | Not Tested | — | Need policy decision on whether purchases/trades are tracked or excluded from loot logs. |
 | 20 | **Daily Login / Level-Up / Endeavor / Crown Crates** | Dedicated / Excluded? | Not Implemented | Not Tested | — | Direct inventory grants outside `EVENT_LOOT_RECEIVED`. |
 
@@ -75,15 +77,16 @@ See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed liv
 | `Master Writ` | Implemented (Not Tested) | `ITEMTYPE_MASTER_WRIT` |
 | `Survey Report` | Implemented (Not Tested) | `ITEMTYPE_TROPHY` + `SPECIALIZED_ITEMTYPE_TROPHY_SURVEY_REPORT` |
 | `Trophy` | Implemented (Not Tested) | `ITEMTYPE_TROPHY` (non-survey) |
-| `Container` | Implemented (Not Tested) | `ITEMTYPE_CONTAINER`, `ITEMTYPE_CONTAINER_STACKABLE`, `ITEMTYPE_CONTAINER_CURRENCY` |
-| `Glyph` | Implemented (Not Tested) | `ITEMTYPE_GLYPH_ARMOR`, `ITEMTYPE_GLYPH_JEWELRY`, `ITEMTYPE_GLYPH_WEAPON` |
-| `Gear` | Implemented (Not Tested) | `ITEMTYPE_ARMOR`, `ITEMTYPE_WEAPON` |
+| `Container` | Implemented (Tested - Pass in `1.2.4`) | `ITEMTYPE_CONTAINER`, `ITEMTYPE_CONTAINER_STACKABLE`, `ITEMTYPE_CONTAINER_CURRENCY` |
+| `Glyph` | Implemented (Tested - Pass in `1.2.4`) | `ITEMTYPE_GLYPH_ARMOR`, `ITEMTYPE_GLYPH_JEWELRY`, `ITEMTYPE_GLYPH_WEAPON` |
+| `Gear` | Implemented (Tested - Pass in `1.2.4`) | `ITEMTYPE_ARMOR`, `ITEMTYPE_WEAPON` |
 | `Consumable` | Implemented (Not Tested) | `ITEMTYPE_POTION`, `ITEMTYPE_POISON`, `ITEMTYPE_FOOD`, `ITEMTYPE_DRINK` |
-| `Recipe` | Implemented (Not Tested) | `ITEMTYPE_RECIPE` |
+| `Recipe` | Implemented (Tested - Pass in `1.2.4`) | `ITEMTYPE_RECIPE` |
 | `Furnishing` | Implemented (Not Tested) | `ITEMTYPE_FURNISHING` |
-| `Treasure` | Implemented (Needs re-test in `1.1.0`) | `ITEMTYPE_TREASURE` (added after Safebox test logged `Unclassified`) |
+| `Treasure` | Implemented (Tested - Pass in `1.2.4`) | `ITEMTYPE_TREASURE` (verified on Safebox loot) |
 | `Trash` | Implemented (Not Tested) | `ITEMTYPE_TRASH` |
 | `Motif` | Implemented (Not Tested) | `ITEMTYPE_RACIAL_STYLE_MOTIF` |
-| `Misc` | Implemented (Not Tested) | `LOCKPICK`, `TOOL`, `SOUL_GEM`, `LURE`, `FISH`, `SIEGE`, `*_REPAIR` |
-| `Style Page` / `Collectible` / `Currency` / `Dye Stamp` / `Crown` | Not Implemented | Will currently log as `Unclassified (ID: ...)` with itemType/specType debug trace so we can map them accurately from live logs. |
+| `Misc` | Implemented (Tested - Pass in `1.2.4`) | `LOCKPICK`, `TOOL`, `SOUL_GEM`, `LURE`, `FISH`, `SIEGE`, `*_REPAIR` |
+| `Currency` | Implemented (Not Tested) | Added in `LibLootTracker v1.1.0` (`ITEM_CATEGORY.CURRENCY`) via `EVENT_CURRENCY_UPDATE` for loot/stolen/pickpocket/kill/currency-container gains. |
+| `Style Page` / `Collectible` / `Dye Stamp` / `Crown` | Not Implemented | Will currently log as `Unclassified (ID: ...)` with itemType/specType debug trace so we can map them accurately from live logs. |
 

@@ -1,49 +1,42 @@
 <GuiXml>
     <Controls>
         <Control name="MatLogRow" virtual="true" mouseEnabled="true">
-            <Dimensions y="42" />
+            <Dimensions y="28" />
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
                 <Texture name="$(parent)BG" inherits="ZO_ThinListBgStrip" />
                 <Texture name="$(parent)Icon" layer="OVERLAY">
                     <Anchor point="LEFT" offsetX="4" />
-                    <Dimensions x="26" y="26" />
+                    <Dimensions x="22" y="22" />
                 </Texture>
-                <Label name="$(parent)Item" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="8" />
-                    <Dimensions x="260" y="40" />
+                <Label name="$(parent)Total" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
+                    <Anchor point="RIGHT" offsetX="-18" />
+                    <Dimensions x="95" y="26" />
                 </Label>
-                <Label name="$(parent)Qty" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Item" relativePoint="RIGHT" offsetX="12" />
-                    <Dimensions x="56" y="40" />
-                </Label>
-                <Label name="$(parent)Category" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Qty" relativePoint="RIGHT" offsetX="20" />
-                    <Dimensions x="90" y="40" />
+                <Label name="$(parent)Unit" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Total" relativePoint="LEFT" offsetX="-10" />
+                    <Dimensions x="90" y="26" />
                 </Label>
                 <Label name="$(parent)Character" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Category" relativePoint="RIGHT" offsetX="8" />
-                    <Dimensions x="130" y="40" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Unit" relativePoint="LEFT" offsetX="-8" />
+                    <Dimensions x="125" y="26" />
                 </Label>
-                <Control name="$(parent)Value">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Character" relativePoint="TOPRIGHT" offsetX="8" offsetY="2" />
-                    <Anchor point="BOTTOMRIGHT" offsetX="-8" offsetY="-2" />
-                    <Controls>
-                        <Label name="$(parent)Total" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT">
-                            <Anchor point="TOPLEFT" />
-                            <Anchor point="TOPRIGHT" />
-                            <Dimensions y="18" />
-                        </Label>
-                        <Label name="$(parent)Unit" font="ZoFontGameSmall" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT">
-                            <Anchor point="BOTTOMLEFT" />
-                            <Anchor point="BOTTOMRIGHT" />
-                            <Dimensions y="16" />
-                        </Label>
-                    </Controls>
-                </Control>
+                <Label name="$(parent)Category" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Character" relativePoint="LEFT" offsetX="-8" />
+                    <Dimensions x="98" y="26" />
+                </Label>
+                <Label name="$(parent)Qty" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Category" relativePoint="LEFT" offsetX="-10" />
+                    <Dimensions x="48" y="26" />
+                </Label>
+                <Label name="$(parent)Item" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="6" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Qty" relativePoint="LEFT" offsetX="-8" />
+                    <Dimensions y="26" />
+                </Label>
                 <Texture name="$(parent)RowDivider" color="FFFFFF" alpha="0.18">
-                    <Anchor point="BOTTOMLEFT" offsetX="8" />
-                    <Anchor point="BOTTOMRIGHT" offsetX="-8" />
+                    <Anchor point="BOTTOMLEFT" offsetX="6" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-6" />
                     <Dimensions y="1" />
                 </Texture>
             </Controls>
@@ -94,25 +87,29 @@
                             <Anchor point="TOPRIGHT" offsetX="-4" />
                             <Dimensions y="32" />
                             <Controls>
-                                <Control name="$(parent)Item" inherits="ZO_SortHeader">
-                                    <Anchor point="LEFT" offsetX="38" />
-                                    <Dimensions x="260" y="32" />
+                                <Control name="$(parent)Total" inherits="ZO_SortHeader">
+                                    <Anchor point="RIGHT" offsetX="-18" />
+                                    <Dimensions x="95" y="32" />
                                 </Control>
-                                <Control name="$(parent)Qty" inherits="ZO_SortHeader">
-                                    <Anchor point="LEFT" relativeTo="$(parent)Item" relativePoint="RIGHT" offsetX="12" />
-                                    <Dimensions x="56" y="32" />
-                                </Control>
-                                <Control name="$(parent)Category" inherits="ZO_SortHeader">
-                                    <Anchor point="LEFT" relativeTo="$(parent)Qty" relativePoint="RIGHT" offsetX="20" />
+                                <Control name="$(parent)Unit" inherits="ZO_SortHeader">
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Total" relativePoint="LEFT" offsetX="-10" />
                                     <Dimensions x="90" y="32" />
                                 </Control>
                                 <Control name="$(parent)Character" inherits="ZO_SortHeader">
-                                    <Anchor point="LEFT" relativeTo="$(parent)Category" relativePoint="RIGHT" offsetX="8" />
-                                    <Dimensions x="130" y="32" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Unit" relativePoint="LEFT" offsetX="-8" />
+                                    <Dimensions x="125" y="32" />
                                 </Control>
-                                <Control name="$(parent)Value" inherits="ZO_SortHeader">
-                                    <Anchor point="LEFT" relativeTo="$(parent)Character" relativePoint="RIGHT" offsetX="8" />
-                                    <Anchor point="RIGHT" offsetX="-8" />
+                                <Control name="$(parent)Category" inherits="ZO_SortHeader">
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Character" relativePoint="LEFT" offsetX="-8" />
+                                    <Dimensions x="98" y="32" />
+                                </Control>
+                                <Control name="$(parent)Qty" inherits="ZO_SortHeader">
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Category" relativePoint="LEFT" offsetX="-10" />
+                                    <Dimensions x="48" y="32" />
+                                </Control>
+                                <Control name="$(parent)Item" inherits="ZO_SortHeader">
+                                    <Anchor point="LEFT" offsetX="32" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Qty" relativePoint="LEFT" offsetX="-8" />
                                     <Dimensions y="32" />
                                 </Control>
                             </Controls>

@@ -1,66 +1,231 @@
 LTT = LTT or {}
+LTT.name = "LootTrackTest"
+LTT.version = "1.4.5"
+LTT.addOnVersion = 1405
+LTT.Enabled = true
+LTT.ChatOutputEnabled = true
 LTT.SessionLogText = {}
 LTT.TableRows = {}
 
 LTT.SortConfig = {
     column = "time",
-    ascending = false
+    ascending = false,
 }
+
+local SV_VERSION = 1
+local saved = nil
+local boundPanel = nil
+local panelBound = false
+local listTypesReady = false
+local sortHeaderGroup = nil
+local currentView = "log"
+local callbacksRegistered = false
+
+local HEADER_SPECS = {
+    { child = "Time", key = "time", label = "Time", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Cat", key = "cat", label = "Category", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "SourceType", key = "sourceType", label = "Source Type", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "SourceName", key = "sourceName", label = "Source Name", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "Qty", key = "qty", label = "Qty", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Stolen", key = "stolen", label = "Stolen", align = TEXT_ALIGN_CENTER, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Item", key = "item", label = "Item", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+}
+
+local SORT_KEYS = {
+    time = true,
+    cat = true,
+    sourceType = true,
+    sourceName = true,
+    qty = true,
+    stolen = true,
+    item = true,
+}
+
+local SOURCE_COLORS = nil
+local DEFAULT_ROW_COLOR = { 0.88, 0.85, 0.76 }
+local STOLEN_TREASURE_COLOR = { 0.95, 0.30, 0.30 }
+local STOLEN_OWNED_COLOR = { 1.0, 0.45, 0.40 }
+local STOLEN_OTHER_COLOR = { 0.88, 0.35, 0.45 }
+
+local function InitSourceColors()
+    if SOURCE_COLORS then return end
+    local SC = LibLootTracker and LibLootTracker.SOURCE_CATEGORY
+    if not SC then return end
+    SOURCE_COLORS = {
+        [SC.DAILY_WRIT_REWARD] = { 0.93, 0.86, 0.55 },
+        [SC.INVENTORY_COFFER] = { 0.93, 0.86, 0.55 },
+        [SC.QUEST_REWARD] = { 0.93, 0.86, 0.55 },
+        [SC.HIRELING_MAIL] = { 0.55, 0.82, 0.98 },
+        [SC.MAIL] = { 0.72, 0.68, 0.98 },
+        [SC.PLAYER_MAIL] = { 0.72, 0.68, 0.98 },
+        [SC.GUILD_STORE_PURCHASE] = { 0.72, 0.68, 0.98 },
+        [SC.RETURNED_MAIL] = { 0.72, 0.68, 0.98 },
+        [SC.SYSTEM_MAIL] = { 0.72, 0.68, 0.98 },
+        [SC.RESOURCE_NODE] = { 0.35, 0.85, 0.35 },
+        [SC.SURVEY_NODE] = { 0.35, 0.85, 0.35 },
+        [SC.FISHING] = { 0.35, 0.85, 0.35 },
+        [SC.WORLD_CONTAINER] = { 0.88, 0.85, 0.76 },
+        [SC.WORLD_LOOT] = { 0.88, 0.85, 0.76 },
+        [SC.TREASURE] = { 1.0, 0.68, 0.28 },
+        [SC.OWNED_CONTAINER] = STOLEN_OWNED_COLOR,
+        [SC.PICKPOCKET] = STOLEN_OTHER_COLOR,
+        [SC.CORPSE] = { 0.86, 0.58, 0.62 },
+        [SC.UNKNOWN] = { 0.65, 0.65, 0.65 },
+    }
+end
+
+function LTT.GetSourceColor(sourceType, isStolen)
+    InitSourceColors()
+    local SC = LibLootTracker and LibLootTracker.SOURCE_CATEGORY
+    if isStolen then
+        if SC and sourceType == SC.TREASURE then
+            return STOLEN_TREASURE_COLOR[1], STOLEN_TREASURE_COLOR[2], STOLEN_TREASURE_COLOR[3]
+        end
+        if SC and sourceType == SC.OWNED_CONTAINER then
+            return STOLEN_OWNED_COLOR[1], STOLEN_OWNED_COLOR[2], STOLEN_OWNED_COLOR[3]
+        end
+        return STOLEN_OTHER_COLOR[1], STOLEN_OTHER_COLOR[2], STOLEN_OTHER_COLOR[3]
+    end
+    local c = SOURCE_COLORS and SOURCE_COLORS[sourceType]
+    if c then
+        return c[1], c[2], c[3]
+    end
+    return DEFAULT_ROW_COLOR[1], DEFAULT_ROW_COLOR[2], DEFAULT_ROW_COLOR[3]
+end
+
+local function Child(parent, name)
+    if parent and parent.GetNamedChild then
+        return parent:GetNamedChild(name)
+    end
+    return nil
+end
 
 local function Colorize(text, hex)
     return string.format("|c%s%s|r", hex, text)
+end
+
+local function EscapePipes(text)
+    return (tostring(text or ""):gsub("|", "||"))
+end
+
+local function ResolveItemIcon(rawLink, itemCategory)
+    if type(rawLink) == "string" and rawLink ~= "" and type(GetItemLinkIcon) == "function" then
+        local tex = GetItemLinkIcon(rawLink)
+        if type(tex) == "string" and tex ~= "" then
+            return tex
+        end
+    end
+    if LibLootTracker and LibLootTracker.ITEM_CATEGORY and itemCategory == LibLootTracker.ITEM_CATEGORY.CURRENCY then
+        return "EsoUI/Art/Currency/currency_gold.dds"
+    end
+    return "EsoUI/Art/Icons/icon_missing.dds"
+end
+
+local function GetLogEdit()
+    if not boundPanel then return nil end
+    local logPane = Child(boundPanel, "LogPane")
+    local backdrop = Child(logPane, "Backdrop")
+    return Child(backdrop, "Edit")
+end
+
+local function GetTableControls()
+    if not boundPanel then return nil, nil end
+    local tablePane = Child(boundPanel, "TablePane")
+    local backdrop = Child(tablePane, "ListBackdrop")
+    return Child(backdrop, "List"), Child(backdrop, "Headers")
+end
+
+local function HideTooltip()
+    if ItemTooltip and type(ClearTooltip) == "function" then
+        ClearTooltip(ItemTooltip)
+    end
+end
+
+local function ShowItemTooltip(control, link)
+    if not control or type(link) ~= "string" or link == "" or not ItemTooltip then
+        return
+    end
+    if type(InitializeTooltip) == "function" then
+        InitializeTooltip(ItemTooltip, control, LEFT, 0, 0, RIGHT)
+    end
+    if ItemTooltip.SetLink then
+        ItemTooltip:SetLink(link)
+    end
+end
+
+function LTT.Debug(msg)
+    if LTT.ChatOutputEnabled and CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
+        CHAT_ROUTER:AddSystemMessage("|cFF00FF[LTT Debug]|r " .. tostring(msg))
+    end
+    LTT.AddDebugLog(msg)
+end
+
+local MAX_SESSION_LOG_LINES = 2000
+
+local function AppendSessionLogLine(line)
+    table.insert(LTT.SessionLogText, line)
+    if #LTT.SessionLogText > MAX_SESSION_LOG_LINES then
+        table.remove(LTT.SessionLogText, 1)
+    end
 end
 
 function LTT.AddLog(sourceCategory, sourceName, itemName, quantity, itemCategory, isStolen, rawLink)
     local stolenTag = isStolen and "[Stolen] " or ""
     local timestamp = GetTimeString()
 
-    -- Colored Chat Output (Using CHAT_ROUTER exclusively to prevent pipe eating)
-    local chatMsg = string.format("%s %s | Source: %s %s | Item: %s%sx %s",
-        Colorize("[LTT]", "00FFFF"),
-        Colorize(itemCategory, "FFA500"),
-        Colorize("[" .. sourceCategory .. "]", "FFFF00"),
-        sourceName,
-        stolenTag,
-        Colorize(tostring(quantity), "00FF00"),
-        Colorize(itemName, "00FF00")
-    )
-
-    if CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
+    -- Colored Chat Output (avoid bare single '|' separators; unescaped '|' corrupts subsequent |c color codes in chat)
+    if LTT.ChatOutputEnabled and CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
+        local itemText = string.format("%sx %s", tostring(quantity), EscapePipes(itemName))
+        local chatMsg = string.format("%s %s - Source: %s %s - Item: %s%s",
+            Colorize("[LTT]", "00FFFF"),
+            Colorize(EscapePipes(itemCategory), "FFA500"),
+            Colorize("[" .. EscapePipes(sourceCategory) .. "]", "FFFF00"),
+            EscapePipes(sourceName),
+            stolenTag,
+            Colorize(itemText, "00FF00")
+        )
         CHAT_ROUTER:AddSystemMessage(chatMsg)
     end
 
     local plainMsg = string.format("[%s] [LTT] %s | Source: [%s] %s | Item: %s%sx %s | LINK: %s", timestamp, itemCategory,
         sourceCategory, sourceName, stolenTag, quantity, itemName, tostring(rawLink))
-    table.insert(LTT.SessionLogText, plainMsg)
+    AppendSessionLogLine(plainMsg)
 
     table.insert(LTT.TableRows, {
         time = timestamp,
         cat = itemCategory,
         sourceType = sourceCategory,
         sourceName = sourceName,
-        item = string.format("%s%sx %s", stolenTag, quantity, itemName),
-        rawTime = GetGameTimeMilliseconds()
+        qty = tonumber(quantity) or 0,
+        isStolen = isStolen == true,
+        item = string.format("%s%s", stolenTag, tostring(itemName or "")),
+        itemLink = type(rawLink) == "string" and rawLink or "",
+        icon = ResolveItemIcon(rawLink, itemCategory),
+        rawTime = GetGameTimeMilliseconds(),
     })
 
-    if LTT.UI and not LTT.UI:IsHidden() then
-        LTT.RefreshLogView()
-        LTT.RefreshTableView()
+    if boundPanel and not boundPanel:IsHidden() then
+        if currentView == "log" then
+            LTT.RefreshLogView()
+        else
+            LTT.RefreshTableView()
+        end
     end
 end
 
 function LTT.AddDebugLog(msg)
     local timestamp = GetTimeString()
     local line = string.format("[%s] [LTT Debug] %s", timestamp, tostring(msg))
-    table.insert(LTT.SessionLogText, line)
+    AppendSessionLogLine(line)
 
-    if LTT.UI and not LTT.UI:IsHidden() then
+    if boundPanel and not boundPanel:IsHidden() and currentView == "log" then
         LTT.RefreshLogView()
     end
 end
 
 function LTT.RefreshLogView()
-    if not LTT.UI or not LTT.UI.EditBox then return end
+    local editBox = GetLogEdit()
+    if not editBox then return end
     local lines = {}
     local totalBytes = 0
     local maxBytes = 35000
@@ -76,13 +241,12 @@ function LTT.RefreshLogView()
         table.insert(lines, line)
     end
 
-    -- Reverse so lines display chronologically (oldest -> newest)
     local ordered = {}
     for i = #lines, 1, -1 do
         table.insert(ordered, lines[i])
     end
 
-    LTT.UI.EditBox:SetText(table.concat(ordered, "\n"))
+    editBox:SetText(table.concat(ordered, "\n"))
 end
 
 local function SortTableData()
@@ -94,23 +258,85 @@ local function SortTableData()
         local valB = b[col]
 
         if col == "time" then
-            valA = a.rawTime
-            valB = b.rawTime
+            valA = a.rawTime or 0
+            valB = b.rawTime or 0
+        elseif col == "qty" then
+            valA = tonumber(a.qty) or 0
+            valB = tonumber(b.qty) or 0
+        elseif col == "stolen" then
+            valA = a.isStolen and 1 or 0
+            valB = b.isStolen and 1 or 0
+        else
+            valA = string.lower(tostring(valA or ""))
+            valB = string.lower(tostring(valB or ""))
         end
 
-        if valA == valB then return false end
+        if valA == valB then
+            return (a.rawTime or 0) < (b.rawTime or 0)
+        end
         if asc then
             return valA < valB
-        else
-            return valA > valB
         end
+        return valA > valB
     end)
 end
 
-function LTT.RefreshTableView()
-    if not LTT.UI or not LTT.UI.ListControl then return end
-    local list = LTT.UI.ListControl
+local function SetRowLabel(control, childName, text, r, g, b)
+    local lbl = Child(control, childName)
+    if lbl then
+        lbl:SetText(text)
+        lbl:SetColor(r, g, b, 1)
+    end
+end
 
+local function SetupRowCallback(control, data)
+    local icon = Child(control, "Icon")
+    local divider = Child(control, "RowDivider")
+
+    if divider then
+        if divider.SetColor then divider:SetColor(1, 1, 1, 0.18) end
+        if divider.SetAlpha then divider:SetAlpha(0.18) end
+        divider:SetHidden(false)
+    end
+    if icon then
+        if type(data.icon) == "string" and data.icon ~= "" then
+            icon:SetTexture(data.icon)
+            icon:SetHidden(false)
+        else
+            icon:SetHidden(true)
+        end
+    end
+    local r, g, b = LTT.GetSourceColor(data.sourceType, data.isStolen)
+    SetRowLabel(control, "Time", data.time or "", r, g, b)
+    SetRowLabel(control, "Cat", data.cat or "", r, g, b)
+    SetRowLabel(control, "SourceType", data.sourceType or "", r, g, b)
+    SetRowLabel(control, "SourceName", data.sourceName or "", r, g, b)
+    SetRowLabel(control, "Qty", tostring(data.qty or ""), r, g, b)
+    SetRowLabel(control, "Stolen", data.isStolen and "Yes" or "", r, g, b)
+    SetRowLabel(control, "Item", data.item or "", r, g, b)
+
+    if control.SetHandler then
+        control:SetHandler("OnMouseEnter", function(self)
+            ShowItemTooltip(self, data.itemLink)
+        end)
+        control:SetHandler("OnMouseExit", function()
+            HideTooltip()
+        end)
+    end
+end
+
+local function EnsureListTypes(list)
+    if listTypesReady or not list or type(ZO_ScrollList_AddDataType) ~= "function" then
+        return
+    end
+    ZO_ScrollList_AddDataType(list, 1, "LootTrackRow", 28, SetupRowCallback)
+    listTypesReady = true
+end
+
+function LTT.RefreshTableView()
+    local list = GetTableControls()
+    if not list or type(ZO_ScrollList_Clear) ~= "function" then return end
+    EnsureListTypes(list)
     SortTableData()
 
     ZO_ScrollList_Clear(list)
@@ -118,170 +344,250 @@ function LTT.RefreshTableView()
 
     for i = 1, #LTT.TableRows do
         local row = LTT.TableRows[i]
-        row._rowIndex = i
         table.insert(scrollData, ZO_ScrollList_CreateDataEntry(1, row))
     end
 
     ZO_ScrollList_Commit(list)
 end
 
-local function SetupRowCallback(control, data, scrollList)
-    local bg = control:GetNamedChild("BG")
-    local dataIndex = data._rowIndex or (control.dataEntry and control.dataEntry.dataIndex) or 1
-    if bg and bg.SetColor then
-        if dataIndex % 2 == 0 then
-            bg:SetColor(1, 1, 1, 0.05)
-        else
-            bg:SetColor(0, 0, 0, 0)
-        end
+local function OnSortHeaderClicked(key, order)
+    if type(key) ~= "string" or not SORT_KEYS[key] then
+        return
     end
-
-    control:GetNamedChild("Time"):SetText(data.time or "")
-    control:GetNamedChild("Cat"):SetText(data.cat or "")
-    control:GetNamedChild("SourceType"):SetText(data.sourceType or "")
-    control:GetNamedChild("SourceName"):SetText(data.sourceName or "")
-    control:GetNamedChild("Item"):SetText(data.item or "")
+    LTT.SortConfig.column = key
+    LTT.SortConfig.ascending = (order == ZO_SORT_ORDER_UP)
+    if saved then
+        saved.sortKey = LTT.SortConfig.column
+        saved.sortAsc = LTT.SortConfig.ascending
+    end
+    LTT.RefreshTableView()
 end
 
-local function BuildUI()
-    local tlw = WINDOW_MANAGER:CreateTopLevelWindow("LootTrackTestUI")
-    tlw:SetDimensions(900, 550)
-    tlw:SetAnchor(CENTER, GuiRoot, CENTER, 0, 0)
-    tlw:SetHidden(true)
-    tlw:SetMouseEnabled(true)
-    tlw:SetMovable(true)
-    tlw:SetClampedToScreen(true)
-
-    local bg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)BG", tlw, "ZO_DefaultBackdrop")
-    bg:SetAnchorFill()
-
-    local closeBtn = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)Close", tlw, "ZO_CloseButton")
-    closeBtn:SetAnchor(TOPRIGHT, tlw, TOPRIGHT, -10, 10)
-    closeBtn:SetHandler("OnClicked", function() tlw:SetHidden(true) end)
-
-    local title = WINDOW_MANAGER:CreateControl("$(parent)Title", tlw, CT_LABEL)
-    title:SetFont("ZoFontHeader3")
-    title:SetText("LootTrack Debug View")
-    title:SetAnchor(TOPLEFT, tlw, TOPLEFT, 15, 15)
-
-    -- Container assignments
-    local logContainer = WINDOW_MANAGER:CreateControl("$(parent)LogContainer", tlw, CT_CONTROL)
-    logContainer:SetAnchor(TOPLEFT, title, BOTTOMLEFT, 0, 40)
-    logContainer:SetAnchor(BOTTOMRIGHT, tlw, BOTTOMRIGHT, -15, -15)
-
-    local tableContainer = WINDOW_MANAGER:CreateControl("$(parent)TableContainer", tlw, CT_CONTROL)
-    tableContainer:SetAnchor(TOPLEFT, title, BOTTOMLEFT, 0, 40)
-    tableContainer:SetAnchor(BOTTOMRIGHT, tlw, BOTTOMRIGHT, -15, -15)
-    tableContainer:SetHidden(true)
-
-    -- TABS
-    local tabLogBtn = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)TabLog", tlw, "ZO_DefaultButton")
-    tabLogBtn:SetWidth(150)
-    tabLogBtn:SetText("Raw Text Log")
-    tabLogBtn:SetAnchor(TOPLEFT, title, BOTTOMLEFT, 0, 5)
-    tabLogBtn:SetHandler("OnClicked", function()
-        logContainer:SetHidden(false)
-        tableContainer:SetHidden(true)
-    end)
-
-    local tabTableBtn = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)TabTable", tlw, "ZO_DefaultButton")
-    tabTableBtn:SetWidth(150)
-    tabTableBtn:SetText("Data Table")
-    tabTableBtn:SetAnchor(LEFT, tabLogBtn, RIGHT, 10, 0)
-    tabTableBtn:SetHandler("OnClicked", function()
-        logContainer:SetHidden(true)
-        tableContainer:SetHidden(false)
-    end)
-
-    local clearBtn = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)ClearLog", tlw, "ZO_DefaultButton")
-    clearBtn:SetWidth(100)
-    clearBtn:SetText("Clear")
-    clearBtn:SetAnchor(TOPRIGHT, closeBtn, TOPLEFT, -10, 0)
-    clearBtn:SetHandler("OnClicked", function()
-        LTT.SessionLogText = {}
-        LTT.TableRows = {}
-        LTT.RefreshLogView()
-        LTT.RefreshTableView()
-    end)
-
-    -- Log View Setup
-    local scrollBg = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)ScrollBG", logContainer,
-        "ZO_MultiLineEditBackdrop_Keyboard")
-    scrollBg:SetAnchorFill()
-    local editBox = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)Edit", scrollBg,
-        "ZO_DefaultEditMultiLineForBackdrop")
-    editBox:SetMaxInputChars(60000)
-    editBox:SetFont("ZoFontGame")
-
-    -- Table View Setup (True ZO_ScrollList)
-    local tableHeaders = WINDOW_MANAGER:CreateControl("$(parent)Headers", tableContainer, CT_CONTROL)
-    tableHeaders:SetDimensions(850, 25)
-    tableHeaders:SetAnchor(TOPLEFT, tableContainer, TOPLEFT, 0, 0)
-
-    local function CreateSortHeader(name, parent, text, width, sortKey, anchorCtrl, offsetX)
-        local btn = WINDOW_MANAGER:CreateControl(name, parent, CT_BUTTON)
-        btn:SetFont("ZoFontGameBold")
-        btn:SetNormalFontColor(0.7, 0.7, 0.6, 1)
-        btn:SetPressedFontColor(1, 1, 1, 1)
-        btn:SetMouseOverFontColor(0.9, 0.9, 0.8, 1)
-        btn:SetDimensions(width, 25)
-        btn:SetHorizontalAlignment(TEXT_ALIGN_LEFT)
-        btn:SetText(text)
-
-        if anchorCtrl then
-            btn:SetAnchor(LEFT, anchorCtrl, RIGHT, offsetX, 0)
-        else
-            btn:SetAnchor(LEFT, parent, LEFT, offsetX, 0)
-        end
-
-        btn:SetHandler("OnClicked", function()
-            if LTT.SortConfig.column == sortKey then
-                LTT.SortConfig.ascending = not LTT.SortConfig.ascending
-            else
-                LTT.SortConfig.column = sortKey
-                LTT.SortConfig.ascending = true
-            end
-            LTT.RefreshTableView()
-        end)
-
-        return btn
+local function BindSortHeaders()
+    if sortHeaderGroup then return end
+    local _, headers = GetTableControls()
+    if not headers or type(ZO_SortHeader_Initialize) ~= "function" or type(ZO_SortHeaderGroup) ~= "table" then
+        return
     end
-
-    local hTime = CreateSortHeader("$(parent)HTime", tableHeaders, "Time", 80, "time", nil, 5)
-    local hCat = CreateSortHeader("$(parent)HCat", tableHeaders, "Category", 120, "cat", hTime, 5)
-    local hType = CreateSortHeader("$(parent)HType", tableHeaders, "Source Type", 140, "sourceType", hCat, 5)
-    local hName = CreateSortHeader("$(parent)HName", tableHeaders, "Source Name", 200, "sourceName", hType, 5)
-    local hItem = CreateSortHeader("$(parent)HItem", tableHeaders, "Item", 280, "item", hName, 5)
-
-    local headerDivider = WINDOW_MANAGER:CreateControl("$(parent)Divider", tableHeaders, CT_TEXTURE)
-    headerDivider:SetAnchor(BOTTOMLEFT, tableHeaders, BOTTOMLEFT, 0, 0)
-    headerDivider:SetAnchor(BOTTOMRIGHT, tableHeaders, BOTTOMRIGHT, 0, 0)
-    headerDivider:SetHeight(2)
-    headerDivider:SetColor(1, 1, 1, 0.2)
-
-    local listControl = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)List", tableContainer, "ZO_ScrollList")
-    listControl:SetAnchor(TOPLEFT, tableHeaders, BOTTOMLEFT, 0, 5)
-    listControl:SetAnchor(BOTTOMRIGHT, tableContainer, BOTTOMRIGHT, 0, 0)
-
-    ZO_ScrollList_AddDataType(listControl, 1, "LTT_DataRowTemplate", 30, SetupRowCallback)
-
-    LTT.UI = tlw
-    LTT.UI.EditBox = editBox
-    LTT.UI.ListControl = listControl
-end
-
-local function ToggleLogWindow()
-    if not LTT.UI then BuildUI() end
-    if LTT.UI:IsHidden() then
-        LTT.RefreshLogView()
-        LTT.RefreshTableView()
-        LTT.UI:SetHidden(false)
+    for i = 1, #HEADER_SPECS do
+        local spec = HEADER_SPECS[i]
+        local control = Child(headers, spec.child)
+        if control then
+            ZO_SortHeader_Initialize(control, spec.label, spec.key, spec.dir, spec.align, "ZoFontGameBold")
+        end
+    end
+    sortHeaderGroup = ZO_SortHeaderGroup:New(headers, true)
+    local clicked = ZO_SortHeaderGroup.HEADER_CLICKED or "HeaderClicked"
+    sortHeaderGroup:RegisterCallback(clicked, OnSortHeaderClicked)
+    if sortHeaderGroup.AddHeadersFromContainer then
+        sortHeaderGroup:AddHeadersFromContainer()
     else
-        LTT.UI:SetHidden(true)
+        for i = 1, #HEADER_SPECS do
+            local control = Child(headers, HEADER_SPECS[i].child)
+            if control then
+                sortHeaderGroup:AddHeader(control)
+            end
+        end
+    end
+    local suppress = ZO_SortHeaderGroup.SUPPRESS_CALLBACKS
+    if sortHeaderGroup.SelectHeaderByKey then
+        local order = LTT.SortConfig.ascending and ZO_SORT_ORDER_UP or ZO_SORT_ORDER_DOWN
+        sortHeaderGroup:SelectHeaderByKey(LTT.SortConfig.column, suppress, true, order)
+    end
+end
+
+function LTT.SetView(view)
+    currentView = (view == "table") and "table" or "log"
+    if saved then
+        saved.view = currentView
+    end
+    if not boundPanel then return end
+    local logPane = Child(boundPanel, "LogPane")
+    local tablePane = Child(boundPanel, "TablePane")
+    if logPane then logPane:SetHidden(currentView ~= "log") end
+    if tablePane then tablePane:SetHidden(currentView ~= "table") end
+    if currentView == "log" then
+        LTT.RefreshLogView()
+    else
+        LTT.RefreshTableView()
+    end
+end
+
+function LTT.Clear()
+    LTT.SessionLogText = {}
+    LTT.TableRows = {}
+    LTT.RefreshLogView()
+    LTT.RefreshTableView()
+end
+
+function LTT.ShowHelp()
+    LTT.SetView("log")
+    local editBox = GetLogEdit()
+    if not editBox then return end
+    local helpLines = {
+        "LootTrackTest v" .. LTT.version .. " (LibLootTracker v" .. (LibLootTracker and tostring(LibLootTracker.version) or "?") .. ")",
+        "",
+        "Controls:",
+        "  Enable       - Toggle live LibLootTracker event capture on/off.",
+        "  Chat Output  - Mirror [LTT] and [LTT Debug] lines to system chat.",
+        "  Raw Text Log - Copyable chronological trace of all loot & debug lines.",
+        "  Data Table   - Sortable table with item icons and mouse-over tooltips.",
+        "  Clear        - Wipe the current session log and table.",
+        "",
+        "Slash commands: /ltt or /loottrack opens this tab.",
+    }
+    editBox:SetText(table.concat(helpLines, "\n"))
+end
+
+function LTT_SetView(view)
+    LTT.SetView(view)
+end
+
+function LTT_Clear()
+    LTT.Clear()
+end
+
+local function OnLibLootReceived(payload)
+    if not LTT.Enabled or type(payload) ~= "table" then return end
+    LTT.AddLog(
+        payload.sourceCategory,
+        payload.sourceName,
+        payload.itemName,
+        payload.quantity,
+        payload.itemCategory,
+        payload.isStolen,
+        payload.itemLink
+    )
+end
+
+local function OnLibDebug(msg)
+    if not LTT.Enabled then return end
+    LTT.Debug(msg)
+end
+
+function LTT.SetEnabled(enabled)
+    LTT.Enabled = enabled and true or false
+    if saved then
+        saved.enabled = LTT.Enabled
+    end
+    if not LibLootTracker then return end
+    if LTT.Enabled then
+        LibLootTracker:SetDebugMode(true)
+        if not callbacksRegistered then
+            LibLootTracker:RegisterCallback(LibLootTracker.EVENT.LOOT_RECEIVED, OnLibLootReceived)
+            LibLootTracker:RegisterCallback(LibLootTracker.EVENT.DEBUG, OnLibDebug)
+            callbacksRegistered = true
+        end
+    else
+        if callbacksRegistered then
+            LibLootTracker:UnregisterCallback(LibLootTracker.EVENT.LOOT_RECEIVED, OnLibLootReceived)
+            LibLootTracker:UnregisterCallback(LibLootTracker.EVENT.DEBUG, OnLibDebug)
+            callbacksRegistered = false
+        end
+    end
+end
+
+local function BindChecks(panel)
+    if not panel or not BasaTools or type(BasaTools.BindCheck) ~= "function" then
+        return
+    end
+    BasaTools.BindCheck(
+        Child(panel, "CheckEnable"),
+        "Enable",
+        "Capture LibLootTracker loot and debug events into LootTrackTest.",
+        function()
+            return LTT.Enabled
+        end,
+        function(checked)
+            LTT.SetEnabled(checked)
+        end
+    )
+    BasaTools.BindCheck(
+        Child(panel, "CheckChat"),
+        "Chat Output",
+        "Print [LTT] and [LTT Debug] lines to chat.",
+        function()
+            return LTT.ChatOutputEnabled
+        end,
+        function(checked)
+            LTT.ChatOutputEnabled = checked and true or false
+            if saved then
+                saved.chatOutput = LTT.ChatOutputEnabled
+            end
+        end
+    )
+end
+
+function LTT.BindPanel(panel)
+    if panel then
+        boundPanel = panel
+    end
+    if not boundPanel then return end
+    panelBound = true
+    BindChecks(boundPanel)
+    BindSortHeaders()
+    LTT.SetView(currentView)
+end
+
+function LTT.OnPanelShown(panel)
+    if not panelBound then
+        LTT.BindPanel(panel)
+    else
+        BindChecks(panel or boundPanel)
+        LTT.SetView(currentView)
+    end
+end
+
+local function ToggleLootTrackTab()
+    if BasaTools and type(BasaTools.Show) == "function" and type(BasaTools.SetTab) == "function" then
+        BasaTools.Show()
+        BasaTools.SetTab("LootTrackTest")
     end
 end
 
 if SLASH_COMMANDS then
-    SLASH_COMMANDS["/ltt"] = ToggleLogWindow
-    SLASH_COMMANDS["/loottrack"] = ToggleLogWindow
+    SLASH_COMMANDS["/ltt"] = ToggleLootTrackTab
+    SLASH_COMMANDS["/loottrack"] = ToggleLootTrackTab
 end
+
+local function OnAddOnLoaded(eventCode, addonName)
+    if addonName ~= LTT.name then return end
+    EVENT_MANAGER:UnregisterForEvent(LTT.name, EVENT_ADD_ON_LOADED)
+
+    if ZO_SavedVars and type(ZO_SavedVars.NewAccountWide) == "function" and type(GetDisplayName) == "function" then
+        local defaults = {
+            enabled = true,
+            chatOutput = true,
+            view = "log",
+            sortKey = "time",
+            sortAsc = false,
+        }
+        local profile = (type(GetWorldName) == "function" and GetWorldName() ~= "") and GetWorldName() or nil
+        local displayName = (type(GetDisplayName) == "function" and GetDisplayName() ~= "") and GetDisplayName() or nil
+        saved = ZO_SavedVars:NewAccountWide("LootTrackTestSaved", SV_VERSION, nil, defaults, profile, displayName)
+        LTT.Enabled = saved.enabled ~= false
+        LTT.ChatOutputEnabled = saved.chatOutput ~= false
+        currentView = (saved.view == "table") and "table" or "log"
+        if type(saved.sortKey) == "string" and SORT_KEYS[saved.sortKey] then
+            LTT.SortConfig.column = saved.sortKey
+        end
+        if saved.sortAsc ~= nil then
+            LTT.SortConfig.ascending = saved.sortAsc and true or false
+        end
+    end
+
+    LTT.SetEnabled(LTT.Enabled)
+
+    zo_callLater(function()
+        if not LTT.Enabled then return end
+        local apiVer = type(GetAPIVersion) == "function" and tostring(GetAPIVersion()) or "unknown"
+        LTT.Debug(string.format("Startup: %s v%s (AddOnVersion %d, API %s, LibLootTracker v%s)",
+            LTT.name, LTT.version, LTT.addOnVersion, apiVer,
+            LibLootTracker and tostring(LibLootTracker.version) or "missing"))
+        if LTT.ChatOutputEnabled and CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
+            CHAT_ROUTER:AddSystemMessage(string.format("|c00FFFF[LTT]|r v%s Addon Loaded & Router Active.", LTT.version))
+        end
+    end, 2000)
+end
+
+EVENT_MANAGER:RegisterForEvent(LTT.name, EVENT_ADD_ON_LOADED, OnAddOnLoaded)

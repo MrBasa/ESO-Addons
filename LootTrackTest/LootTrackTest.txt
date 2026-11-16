@@ -1,10 +1,10 @@
-## Title: LootTrackTest
-## Description: Verbose loot tracker for identifying specific items and sources.
-## APIVersion: 101050
-## Version: 1.2.0
-## AddOnVersion: 1200
-## OptionalDependsOn: DolgubonsLazyWritCreator
+## Title: |cFF69B4LootTrackTest|r
+## Description: Verbose loot tracker test UI consuming LibLootTracker.
+## APIVersion: 101050 101051
+## Version: 1.4.5
+## AddOnVersion: 1405
+## DependsOn: BasaTools LibLootTracker
+## SavedVariables: LootTrackTestSaved
 
-LootTrackLib.lua
 LootTrackUI.xml
 LootTrackUI.lua
