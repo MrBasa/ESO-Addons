@@ -878,7 +878,7 @@ local function ApplyWindowSize()
         return
     end
     if win.SetResizeHandleSize then
-        win:SetResizeHandleSize(12)
+        win:SetResizeHandleSize(16)
     end
     if win.SetDimensionConstraints then
         win:SetDimensionConstraints(WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H)
@@ -916,6 +916,10 @@ local function BindWindowResize()
             if list and type(ZO_ScrollList_Commit) == "function" then
                 ZO_ScrollList_Commit(list)
             end
+        end
+        local spec = CurrentSpec()
+        if spec and type(spec.onResize) == "function" then
+            spec.onResize(spec.panel)
         end
     end)
 end

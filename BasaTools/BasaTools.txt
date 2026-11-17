@@ -1,7 +1,7 @@
 ## Title: |cFF69B4BasaTools|r
 ## Author: mrbasa
-## Version: 1.5.1
-## AddOnVersion: 1501
+## Version: 1.5.2
+## AddOnVersion: 1502
 ## APIVersion: 101050 101051
 ## Description: Control panel for WritMatch, LibScanner, and MatLog, plus UI Tweaks.
 ## OptionalDependsOn: WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger LibDataEncode

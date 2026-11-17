@@ -20,23 +20,19 @@ function MatLog.MapLibLootKind(payload)
     return nil
 end
 
-function MatLog.MapLibLootSource(sourceCategory)
+function MatLog.MapLibLootSource(sourceType, subSourceType)
     if not LibLootTracker then
         return nil
     end
-    local SC = LibLootTracker.SOURCE_CATEGORY
-    if sourceCategory == SC.HIRELING_MAIL then
+    local ST = LibLootTracker.SOURCE_TYPE
+    local SST = LibLootTracker.SUB_SOURCE_TYPE
+    if subSourceType == SST.HIRELING_MAIL then
         return C.SOURCE_HIRELING
     end
-    if sourceCategory == SC.DAILY_WRIT_REWARD then
+    if subSourceType == SST.DAILY_WRIT_REWARD then
         return C.SOURCE_WRIT
     end
-    if sourceCategory == SC.PLAYER_MAIL
-        or sourceCategory == SC.GUILD_STORE_PURCHASE
-        or sourceCategory == SC.RETURNED_MAIL
-        or sourceCategory == SC.SYSTEM_MAIL
-        or sourceCategory == SC.MAIL
-    then
+    if sourceType == ST.MAIL then
         return nil
     end
     return C.SOURCE_WORLD
@@ -50,7 +46,7 @@ function MatLog.OnLibLootReceived(payload)
     if not kind then
         return
     end
-    local source = MatLog.MapLibLootSource(payload.sourceCategory)
+    local source = MatLog.MapLibLootSource(payload.sourceType, payload.subSourceType)
     if not source then
         return
     end

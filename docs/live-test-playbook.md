@@ -12,7 +12,7 @@ See [`loot-scenarios.md`](loot-scenarios.md) for the overall coverage matrix and
 2. **Reset state before each test:** Type `/reloadui` in chat and wait **2–3 seconds** until chat displays:
 
    ```text
-   [LTT] v1.3.0 Addon Loaded & Router Active.
+   [LTT] v1.5.2 Addon Loaded & Router Active.
    ```
 
    *(If you had `/ltt` open before reloading, `/reloadui` wipes `LTT.SessionLogText` cleanly while keeping the `Startup:` header line for version/API confirmation.)*
@@ -316,7 +316,7 @@ Let me know once you've read the files and whether you want logs for the next pl
 
 ### Test A9 — Treasure Map (Dirt Mound / Buried Treasure)
 
-**Verifies:** `Treasure Map` detection when digging up a Treasure Map mound.
+**Verifies:** `Treasure Map` detection when digging up a Treasure Map mound, and whether `interactType == INTERACTION_TREASURE_MAP` fires reliably so `"buried treasure"` / `"dirt mound"` in `en.lua` can be removed.
 
 **Steps:**
 
@@ -365,7 +365,7 @@ Let me know once you've read the files and whether you want logs for the next pl
 
 ### Test A11 — Corpses: AoE Loot (2+ Close Corpses)
 
-**Verifies:** Behavior when ESO merges multiple corpses under `INTERACT_TARGET_TYPE_AOE_LOOT`.
+**Verifies:** `SOURCE_TYPE.CORPSE` / `SUB_SOURCE_TYPE.CORPSE_AOE` and `"{target} (AoE)"` source naming (e.g., `"Reef Viper (AoE)"`) when ESO merges multiple corpses under `INTERACT_TARGET_TYPE_AOE_LOOT`.
 
 **Steps:**
 
@@ -691,7 +691,7 @@ Let me know once you've read the files and whether you want logs for the next pl
 
 ### Test C5 — Returned / Expired / Cancelled Mail
 
-**Verifies:** `ClassifyMail` `returned == true` or subject matching `"returned"`, `"expired"`, `"canceled"` -> `Returned Mail`.
+**Verifies:** `ClassifyMail` `returned == true` or subject matching `"returned"`, `"expired"`, `"canceled"` -> `Returned Mail`, and whether expired/canceled guild store mails set `returned == true` so `MAIL_RETURNED_KEYWORDS` in `en.lua` can be trimmed/removed.
 
 **Steps:**
 

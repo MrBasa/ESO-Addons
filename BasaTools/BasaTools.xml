@@ -201,7 +201,7 @@
             </Controls>
         </Control>
 
-        <TopLevelControl name="BasaToolsWindow" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true" resizeHandleSize="12">
+        <TopLevelControl name="BasaToolsWindow" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true" resizeHandleSize="16">
             <Dimensions x="820" y="660" />
             <DimensionConstraints minX="820" minY="500" maxX="1600" maxY="1100" />
             <Anchor point="CENTER" />
@@ -263,6 +263,25 @@
                         </Slider>
                     </Controls>
                 </Backdrop>
+
+                <Control name="$(parent)ResizeGrip" mouseEnabled="false">
+                    <Anchor point="BOTTOMRIGHT" offsetX="-5" offsetY="-5" />
+                    <Dimensions x="14" y="14" />
+                    <Controls>
+                        <Texture name="$(parent)Bar1" color="CFDCBD" alpha="0.45">
+                            <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="0" />
+                            <Dimensions x="12" y="2" />
+                        </Texture>
+                        <Texture name="$(parent)Bar2" color="CFDCBD" alpha="0.45">
+                            <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-4" />
+                            <Dimensions x="8" y="2" />
+                        </Texture>
+                        <Texture name="$(parent)Bar3" color="CFDCBD" alpha="0.45">
+                            <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-8" />
+                            <Dimensions x="4" y="2" />
+                        </Texture>
+                    </Controls>
+                </Control>
             </Controls>
         </TopLevelControl>
 

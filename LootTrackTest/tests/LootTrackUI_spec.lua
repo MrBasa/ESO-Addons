@@ -4,7 +4,8 @@ local REAL_G = _G
 
 Taneth("LootTrackTest", function()
     local Lib = LibLootTracker
-    local SC = Lib.SOURCE_CATEGORY
+    local ST = Lib.SOURCE_TYPE
+    local SST = Lib.SUB_SOURCE_TYPE
     local IC = Lib.ITEM_CATEGORY
     local origChatOutput
     local origSessionLog
@@ -43,29 +44,31 @@ Taneth("LootTrackTest", function()
             }
 
             LTT.ChatOutputEnabled = true
-            local ok, err = pcall(LTT.AddLog, SC.WORLD_CONTAINER, "Meal", "Jazbay Grapes", 3,
+            local ok, err = pcall(LTT.AddLog, ST.CONTAINER, SST.WORLD_CONTAINER, "Meal", "Jazbay Grapes", 3,
                 IC.MATERIAL, false, "|H0:item:28610:25:1|h|h")
             assert.is_true(ok, err)
             assert.equals(1, #sent)
             local msg = sent[1]
             assert.is_nil(msg:match("|[^cr|]"), "Found unexpected single pipe escape in chat message: " .. msg)
             assert.is_not_nil(msg:find("|c00FFFF[LTT]|r", 1, true))
-            assert.is_not_nil(msg:find("|cFFFF00[World Container]|r Meal", 1, true))
+            assert.is_not_nil(msg:find("|cFFFF00[Container/WorldContainer]|r Meal", 1, true))
             assert.is_not_nil(msg:find("|c00FF003x Jazbay Grapes|r", 1, true))
 
             LTT.ChatOutputEnabled = false
-            ok, err = pcall(LTT.AddLog, SC.WORLD_CONTAINER, "Meal", "Jazbay Grapes", 1,
+            ok, err = pcall(LTT.AddLog, ST.CONTAINER, SST.WORLD_CONTAINER, "Meal", "Jazbay Grapes", 1,
                 IC.MATERIAL, false, "|H0:item:28610:25:1|h|h")
             REAL_G.CHAT_ROUTER = savedRouter
             assert.is_true(ok, err)
             assert.equals(1, #sent)
             assert.equals(2, #LTT.SessionLogText)
             assert.equals(2, #LTT.TableRows)
+            assert.equals(ST.CONTAINER, LTT.TableRows[1].sourceType)
+            assert.equals(SST.WORLD_CONTAINER, LTT.TableRows[1].subSourceType)
         end)
 
         it("formats stolen items and debug lines in SessionLogText and TableRows", function()
             LTT.ChatOutputEnabled = false
-            LTT.AddLog(SC.OWNED_CONTAINER, "Safebox", "Silver Comb", 1, IC.TREASURE, true, "|H1:item:62714:0:0|h|h")
+            LTT.AddLog(ST.CONTAINER, SST.OWNED_CONTAINER, "Safebox", "Silver Comb", 1, IC.TREASURE, true, "|H1:item:62714:0:0|h|h")
             LTT.AddDebugLog("Sample trace")
 
             assert.equals(2, #LTT.SessionLogText)
@@ -80,11 +83,11 @@ Taneth("LootTrackTest", function()
         end)
 
         it("returns distinct source-type colors and separate red shades for stolen treasure vs owned containers", function()
-            local r1, g1, b1 = LTT.GetSourceColor(SC.OWNED_CONTAINER, true)
-            local r2, g2, b2 = LTT.GetSourceColor(SC.RESOURCE_NODE, false)
-            local r3, g3, b3 = LTT.GetSourceColor(SC.HIRELING_MAIL, false)
-            local r4, g4, b4 = LTT.GetSourceColor(SC.TREASURE, true)
-            local r5, g5, b5 = LTT.GetSourceColor(SC.TREASURE, false)
+            local r1, g1, b1 = LTT.GetSourceColor(ST.CONTAINER, SST.OWNED_CONTAINER, true)
+            local r2, g2, b2 = LTT.GetSourceColor(ST.RESOURCE_NODE, SST.RESOURCE_NODE, false)
+            local r3, g3, b3 = LTT.GetSourceColor(ST.MAIL, SST.HIRELING_MAIL, false)
+            local r4, g4, b4 = LTT.GetSourceColor(ST.TREASURE, SST.SAFEBOX, true)
+            local r5, g5, b5 = LTT.GetSourceColor(ST.TREASURE, SST.CHEST, false)
             assert.is_true(r1 ~= r2 or g1 ~= g2 or b1 ~= b2)
             assert.is_true(r2 ~= r3 or g2 ~= g3 or b2 ~= b3)
             assert.is_true(r4 ~= r1 or g4 ~= g1 or b4 ~= b1)
@@ -100,7 +103,8 @@ Taneth("LootTrackTest", function()
             Lib:SetDebugMode(true)
 
             Lib:FireCallbacks(Lib.EVENT.LOOT_RECEIVED, {
-                sourceCategory = SC.HIRELING_MAIL,
+                sourceType = ST.MAIL,
+                subSourceType = SST.HIRELING_MAIL,
                 sourceName = "Granny Gravius",
                 itemName = "Raw Ancestor Silk",
                 quantity = 6,
@@ -111,6 +115,8 @@ Taneth("LootTrackTest", function()
             Lib:Debug("Consumer debug check")
 
             assert.equals(1, #LTT.TableRows)
+            assert.equals(ST.MAIL, LTT.TableRows[1].sourceType)
+            assert.equals(SST.HIRELING_MAIL, LTT.TableRows[1].subSourceType)
             assert.equals("Granny Gravius", LTT.TableRows[1].sourceName)
             assert.equals(6, LTT.TableRows[1].qty)
             assert.equals("Raw Ancestor Silk", LTT.TableRows[1].item)
@@ -119,7 +125,8 @@ Taneth("LootTrackTest", function()
 
             LTT.SetEnabled(false)
             Lib:FireCallbacks(Lib.EVENT.LOOT_RECEIVED, {
-                sourceCategory = SC.WORLD_CONTAINER,
+                sourceType = ST.CONTAINER,
+                subSourceType = SST.WORLD_CONTAINER,
                 sourceName = "Barrel",
                 itemName = "Jazbay Grapes",
                 quantity = 2,
@@ -144,6 +151,56 @@ Taneth("LootTrackTest", function()
             assert.equals(2000, #LTT.SessionLogText)
             assert.is_not_nil(LTT.SessionLogText[1]:find("Line 6", 1, true))
             assert.is_not_nil(LTT.SessionLogText[2000]:find("Line 2005", 1, true))
+        end)
+
+        it("refreshes the Data Table scroll list on OnPanelResized when in table view", function()
+            local setHeightCalls = 0
+            local commitCalls = 0
+            local savedSetHeight = REAL_G.ZO_ScrollList_SetHeight
+            local savedCommit = REAL_G.ZO_ScrollList_Commit
+            REAL_G.ZO_ScrollList_SetHeight = function(_, h)
+                setHeightCalls = setHeightCalls + 1
+                assert.equals(420, h)
+            end
+            REAL_G.ZO_ScrollList_Commit = function()
+                commitCalls = commitCalls + 1
+            end
+
+            local mockList = {
+                GetHeight = function() return 420 end,
+                GetNamedChild = function() return nil end,
+            }
+            local mockPanel = {
+                GetNamedChild = function(_, name)
+                    if name == "TablePane" then
+                        return {
+                            SetHidden = function() end,
+                            GetNamedChild = function(_, n2)
+                                if n2 == "ListBackdrop" then
+                                    return {
+                                        GetNamedChild = function(_, n3)
+                                            if n3 == "List" then return mockList end
+                                            return nil
+                                        end
+                                    }
+                                end
+                                return nil
+                            end
+                        }
+                    elseif name == "LogPane" then
+                        return { SetHidden = function() end }
+                    end
+                    return nil
+                end
+            }
+
+            LTT.SetView("table")
+            LTT.OnPanelResized(mockPanel)
+            REAL_G.ZO_ScrollList_SetHeight = savedSetHeight
+            REAL_G.ZO_ScrollList_Commit = savedCommit
+
+            assert.equals(1, setHeightCalls)
+            assert.equals(1, commitCalls)
         end)
     end)
 end)

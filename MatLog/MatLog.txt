@@ -1,7 +1,7 @@
 ## Title: |cFF69B4MatLog|r
 ## Author: mrbasa
-## Version: 1.2.2
-## AddOnVersion: 12002
+## Version: 1.2.3
+## AddOnVersion: 12003
 ## APIVersion: 101050 101051
 ## Description: Track gathered materials, surveys, and master writs (hosted in BasaTools).
 ## DependsOn: BasaTools LibDataEncode LibLootTracker

@@ -1,6 +1,6 @@
 local LIB_NAME = "LibLootTracker"
-local LIB_VERSION = "1.2.4"
-local LIB_ADDON_VERSION = 10204
+local LIB_VERSION = "1.3.10"
+local LIB_ADDON_VERSION = 10310
 
 if LibLootTracker and (LibLootTracker.addOnVersion or 0) >= LIB_ADDON_VERSION then
     return
@@ -22,26 +22,51 @@ lib.EVENT = {
     DEBUG = "OnDebug",
 }
 
-lib.SOURCE_CATEGORY = {
+lib.SOURCE_TYPE = {
     CORPSE = "Corpse",
-    WORLD_CONTAINER = "World Container",
-    OWNED_CONTAINER = "Owned Container",
+    CONTAINER = "Container",
     TREASURE = "Treasure",
-    RESOURCE_NODE = "Resource Node",
-    SURVEY_NODE = "Survey Node",
-    QUEST_REWARD = "Quest Reward",
+    RESOURCE_NODE = "ResourceNode",
+    QUEST_REWARD = "QuestReward",
     MAIL = "Mail",
-    HIRELING_MAIL = "Hireling Mail",
-    PLAYER_MAIL = "Player Mail",
-    GUILD_STORE_PURCHASE = "Guild Store Purchase",
-    RETURNED_MAIL = "Returned Mail",
-    SYSTEM_MAIL = "System Mail",
-    DAILY_WRIT_REWARD = "Daily Writ Reward",
-    INVENTORY_COFFER = "Inventory Coffer",
     FISHING = "Fishing",
     PICKPOCKET = "Pickpocket",
-    UNKNOWN = "Unknown Source",
-    WORLD_LOOT = "World Loot",
+    WORLD_LOOT = "WorldLoot",
+    UNKNOWN = "Unknown",
+}
+
+lib.SUB_SOURCE_TYPE = {
+    CORPSE = "Corpse",
+    CORPSE_AOE = "CorpseAoE",
+    WORLD_CONTAINER = "WorldContainer",
+    OWNED_CONTAINER = "OwnedContainer",
+    DAILY_WRIT_REWARD = "DailyWritReward",
+    INVENTORY_COFFER = "InventoryCoffer",
+    TREASURE = "Treasure",
+    CHEST = "Chest",
+    SAFEBOX = "Safebox",
+    HEAVY_SACK = "HeavySack",
+    THIEVES_TROVE = "ThievesTrove",
+    TREASURE_MAP = "TreasureMap",
+    HIDDEN_TREASURE_BAG = "HiddenTreasureBag",
+    RESOURCE_NODE = "ResourceNode",
+    SURVEY_NODE = "SurveyNode",
+    PSIJIC_PORTAL = "PsijicPortal",
+    GIANT_CLAM = "GiantClam",
+    CRITTER = "Critter",
+    QUEST_REWARD = "QuestReward",
+    DELIVERY_CRATE = "DeliveryCrate",
+    MAIL = "Mail",
+    HIRELING_MAIL = "HirelingMail",
+    PLAYER_MAIL = "PlayerMail",
+    GUILD_STORE_PURCHASE = "GuildStorePurchase",
+    RETURNED_MAIL = "ReturnedMail",
+    SYSTEM_MAIL = "SystemMail",
+    FISHING_HOLE = "FishingHole",
+    FISH_FILLET = "FishFillet",
+    PICKPOCKET = "Pickpocket",
+    WORLD_LOOT = "WorldLoot",
+    UNKNOWN = "Unknown",
 }
 
 lib.ITEM_CATEGORY = {
@@ -76,6 +101,7 @@ local state = {
     lockedInteractTarget = nil,
     lastReticleTarget = nil,
     lastLootTarget = nil,
+    recentUnitNames = {},
     pendingFishUse = nil,
     pendingDeconstruct = nil,
     pendingFilletCraft = nil,
@@ -217,19 +243,27 @@ local function GetLocalizedActionLower(stringId)
     return nil
 end
 
-local function MatchesAnyPattern(lowerText, patterns)
+local function MatchesAnyPattern(lowerText, patterns, plain)
     if not lowerText or lowerText == "" or type(patterns) ~= "table" then
         return false
     end
     for _, pat in ipairs(patterns) do
-        if string.find(lowerText, pat) then
+        if string.find(lowerText, pat, 1, plain == true) then
             return true
         end
     end
     return false
 end
 
-local function ClassifyWorldSource(name, interactType, action, isOwnedOrStolen, additionalInteractInfo, isDeadUnit, isLockpick)
+local function FormatAoECorpseName(name)
+    local fmt = (lib.L and lib.L.AOE_CORPSE_FORMAT) or "%s (AoE)"
+    local base = (name and name ~= "") and name or "Corpses"
+    return string.format(fmt, base)
+end
+
+local function ClassifyWorldSource(name, interactType, action, isOwnedOrStolen, additionalInteractInfo, isDeadUnit, isLockpick, isAoELoot, targetType)
+    local ST = lib.SOURCE_TYPE
+    local SST = lib.SUB_SOURCE_TYPE
     local lowerName = string.lower(name or "")
     local lowerAction = string.lower(action or "")
     local sourceName = (name and name ~= "") and name or "Unknown"
@@ -237,50 +271,62 @@ local function ClassifyWorldSource(name, interactType, action, isOwnedOrStolen, 
         or (lowerAction ~= "" and (lowerAction == GetLocalizedActionLower(SI_GAMECAMERAACTIONTYPE19) or lowerAction == GetLocalizedActionLower(SI_GAMECAMERAACTIONTYPE20)))
 
     if interactType == INTERACTION_PICKPOCKET then
-        return lib.SOURCE_CATEGORY.PICKPOCKET, sourceName
+        return ST.PICKPOCKET, SST.PICKPOCKET, sourceName
     end
 
     if additionalInteractInfo == ADDITIONAL_INTERACT_INFO_FISHING_NODE or interactType == INTERACTION_FISH or lowerAction == "fish" then
-        return lib.SOURCE_CATEGORY.FISHING, sourceName
+        return ST.FISHING, SST.FISHING_HOLE, sourceName
     end
 
-    if isDeadUnit == true then
-        return lib.SOURCE_CATEGORY.CORPSE, sourceName
+    if isAoELoot == true or targetType == (INTERACT_TARGET_TYPE_AOE_LOOT or 6) then
+        return ST.CORPSE, SST.CORPSE_AOE, FormatAoECorpseName(sourceName)
     end
 
-    if interactType == INTERACTION_TREASURE_MAP
-        or isLockpick == true
-        or (ADDITIONAL_INTERACT_INFO_LOCKED and additionalInteractInfo == ADDITIONAL_INTERACT_INFO_LOCKED) then
-        return lib.SOURCE_CATEGORY.TREASURE, sourceName
+    if isDeadUnit == true and targetType ~= INTERACT_TARGET_TYPE_FIXTURE then
+        return ST.CORPSE, SST.CORPSE, sourceName
     end
 
     local worldRules = lib.L and lib.L.WORLD_SOURCE_RULES
     if type(worldRules) == "table" then
         for _, rule in ipairs(worldRules) do
             if MatchesAnyPattern(lowerName, rule.match) then
-                if isStealing and rule.stealCat then return rule.stealCat, sourceName end
-                return rule.cat, sourceName
+                local subType = (isStealing and rule.stealSubType) and rule.stealSubType or rule.subType
+                return rule.type, subType, sourceName
             end
         end
+    end
+
+    if interactType == INTERACTION_TREASURE_MAP then
+        return ST.TREASURE, SST.TREASURE_MAP, sourceName
+    end
+
+    if isLockpick == true or (ADDITIONAL_INTERACT_INFO_LOCKED and additionalInteractInfo == ADDITIONAL_INTERACT_INFO_LOCKED) then
+        return ST.TREASURE, SST.TREASURE, sourceName
     end
 
     local harvestAction = GetLocalizedActionLower(SI_GAMECAMERAACTIONTYPE3)
     if interactType == INTERACTION_HARVEST or lowerAction == "mine" or lowerAction == "collect" or lowerAction == "cut"
         or lowerAction == "harvest" or (harvestAction and lowerAction == harvestAction) then
         if string.find(lowerName, "rich ") or string.find(lowerName, "lush ") then
-            return lib.SOURCE_CATEGORY.SURVEY_NODE, sourceName
+            return ST.RESOURCE_NODE, SST.SURVEY_NODE, sourceName
         end
-        return lib.SOURCE_CATEGORY.RESOURCE_NODE, sourceName
+        return ST.RESOURCE_NODE, SST.RESOURCE_NODE, sourceName
     end
-    if isStealing then return lib.SOURCE_CATEGORY.OWNED_CONTAINER, sourceName end
     local searchAction = GetLocalizedActionLower(SI_GAMECAMERAACTIONTYPE1)
-    if lowerAction == "search" or (searchAction and lowerAction == searchAction) then
-        return lib.SOURCE_CATEGORY.WORLD_CONTAINER, sourceName
+    local isSearchAction = (lowerAction == "search") or (searchAction and lowerAction == searchAction)
+    if targetType == INTERACT_TARGET_TYPE_OBJECT and isSearchAction then
+        return ST.CORPSE, SST.CORPSE, sourceName
     end
-    return lib.SOURCE_CATEGORY.WORLD_LOOT, sourceName
+    if isStealing then return ST.CONTAINER, SST.OWNED_CONTAINER, sourceName end
+    if isSearchAction then
+        return ST.CONTAINER, SST.WORLD_CONTAINER, sourceName
+    end
+    return ST.WORLD_LOOT, SST.WORLD_LOOT, sourceName
 end
 
 local function ClassifyMail(mailId)
+    local ST = lib.SOURCE_TYPE
+    local SST = lib.SUB_SOURCE_TYPE
     local sender, _, subject, _, _, fromSystem, _, returned = GetMailItemInfo(mailId)
     local lowerSub = string.lower(subject or "")
     local lowerSender = string.lower(tostring(sender) or "")
@@ -288,22 +334,23 @@ local function ClassifyMail(mailId)
     local L = lib.L or {}
 
     if returned or MatchesAnyPattern(lowerSub, L.MAIL_RETURNED_KEYWORDS) then
-        return lib.SOURCE_CATEGORY.RETURNED_MAIL, sourceName
+        return ST.MAIL, SST.RETURNED_MAIL, sourceName
     elseif not fromSystem then
-        return lib.SOURCE_CATEGORY.PLAYER_MAIL, tostring(sender)
+        return ST.MAIL, SST.PLAYER_MAIL, tostring(sender)
     elseif MatchesAnyPattern(lowerSub, L.MAIL_GUILD_STORE_KEYWORDS) then
-        return lib.SOURCE_CATEGORY.GUILD_STORE_PURCHASE, sourceName
-    elseif MatchesAnyPattern(lowerSub, L.MAIL_HIRELING_SUBJECT_PATTERNS) or MatchesAnyPattern(lowerSender, L.MAIL_HIRELING_SENDERS) then
-        return lib.SOURCE_CATEGORY.HIRELING_MAIL, (sender and sender ~= "" and tostring(sender)) or sourceName
+        return ST.MAIL, SST.GUILD_STORE_PURCHASE, sourceName
+    elseif MatchesAnyPattern(lowerSub, L.MAIL_HIRELING_SUBJECT_PATTERNS) or MatchesAnyPattern(lowerSender, L.MAIL_HIRELING_SENDERS, true) then
+        return ST.MAIL, SST.HIRELING_MAIL, (sender and sender ~= "" and tostring(sender)) or sourceName
     else
-        return lib.SOURCE_CATEGORY.SYSTEM_MAIL, sourceName
+        return ST.MAIL, SST.SYSTEM_MAIL, sourceName
     end
 end
 
-local function EmitLoot(sourceCategory, sourceName, itemName, quantity, itemCategory, isStolen, rawLink, extra)
+local function EmitLoot(sourceType, subSourceType, sourceName, itemName, quantity, itemCategory, isStolen, rawLink, extra)
     if not lib.FireCallbacks then return end
     local payload = {
-        sourceCategory = sourceCategory,
+        sourceType = sourceType,
+        subSourceType = subSourceType or sourceType,
         sourceName = sourceName,
         itemName = itemName,
         itemLink = rawLink,
@@ -321,10 +368,10 @@ local function EmitLoot(sourceCategory, sourceName, itemName, quantity, itemCate
     lib:FireCallbacks(lib.EVENT.LOOT_RECEIVED, payload)
 end
 
-local function EmitResolvedItemLoot(sourceCategory, sourceName, rawLink, quantity, isStolen, bagId, slotIndex)
+local function EmitResolvedItemLoot(sourceType, subSourceType, sourceName, rawLink, quantity, isStolen, bagId, slotIndex)
     local cleanName = GetCleanName(rawLink)
     local category, itemType, specType, itemId = ResolveItemCategory(rawLink, nil, cleanName)
-    EmitLoot(sourceCategory, sourceName, cleanName, quantity, category, isStolen, rawLink, {
+    EmitLoot(sourceType, subSourceType, sourceName, cleanName, quantity, category, isStolen, rawLink, {
         itemType = itemType,
         specializedItemType = specType,
         itemId = itemId,
@@ -343,7 +390,13 @@ local function ReadReticleTarget()
     local cleanName = (interactableName and interactableName ~= "") and zo_strformat("<<t:1>>", interactableName) or ""
     local noneInteraction = INTERACTION_NONE or 0
     local interactType = IsCallable(GetInteractionType) and GetInteractionType() or noneInteraction
-    local isDeadUnit = (IsCallable(DoesUnitExist) and DoesUnitExist("reticleover") and IsCallable(IsUnitDead) and IsUnitDead("reticleover")) == true
+    local isDeadUnit = false
+    if IsCallable(DoesUnitExist) and DoesUnitExist("reticleover") and IsCallable(IsUnitDead) and IsUnitDead("reticleover") then
+        local unitName = (IsCallable(GetUnitName) and zo_strformat("<<t:1>>", GetUnitName("reticleover"))) or ""
+        if cleanName == "" or unitName == "" or string.lower(unitName) == string.lower(cleanName) then
+            isDeadUnit = true
+        end
+    end
     return {
         name = cleanName,
         action = actionName,
@@ -384,6 +437,12 @@ local function CaptureInteractTarget(fallbackName, isLockpick)
 end
 
 local function OnReticleTargetChanged()
+    if IsCallable(DoesUnitExist) and DoesUnitExist("reticleover") and IsCallable(GetUnitName) then
+        local unitName = zo_strformat("<<t:1>>", GetUnitName("reticleover"))
+        if unitName and unitName ~= "" then
+            state.recentUnitNames[string.lower(unitName)] = GetGameTimeMilliseconds()
+        end
+    end
     local t = ReadReticleTarget()
     if t.name ~= "" then
         t.action = t.action or "Loot"
@@ -447,9 +506,10 @@ local function UpdateMailCache(mailId)
             table.insert(attachments, { link = link, icon = icon, qty = qty or 1 })
         end
 
-        local sourceCat, sourceName = ClassifyMail(mailId)
+        local sourceType, subSourceType, sourceName = ClassifyMail(mailId)
         state.mailMetaCache[mailIdKey] = {
-            sourceCat = sourceCat,
+            sourceType = sourceType,
+            subSourceType = subSourceType,
             sourceName = sourceName,
             attachments = attachments,
         }
@@ -480,18 +540,19 @@ local function OnMailTakeSuccess(eventCode, mailId)
     if meta then
         for _, att in ipairs(meta.attachments) do
             if att.link and att.link ~= "" then
-                EmitResolvedItemLoot(meta.sourceCat, meta.sourceName, att.link, att.qty, false)
+                EmitResolvedItemLoot(meta.sourceType, meta.subSourceType, meta.sourceName, att.link, att.qty, false)
             else
                 table.insert(state.pendingMailStrictMatches, {
                     icon = att.icon,
                     qty = att.qty,
-                    sourceCat = meta.sourceCat,
+                    sourceType = meta.sourceType,
+                    subSourceType = meta.subSourceType,
                     sourceName = meta.sourceName,
                     time = GetGameTimeMilliseconds(),
                 })
-                EmitDebug(string.format("Mail strict match queued [#%d]: qty=%s icon=%s src=[%s] %s",
+                EmitDebug(string.format("Mail strict match queued [#%d]: qty=%s icon=%s src=[%s/%s] %s",
                     #state.pendingMailStrictMatches, tostring(att.qty), tostring(att.icon),
-                    tostring(meta.sourceCat), tostring(meta.sourceName)))
+                    tostring(meta.sourceType), tostring(meta.subSourceType), tostring(meta.sourceName)))
             end
         end
         state.mailMetaCache[mailIdKey] = nil
@@ -522,12 +583,12 @@ local function PrepareBulkMailTake(category)
         end
 
         if matchesCategory and numAtt and numAtt > 0 then
-            local sCat, sName = ClassifyMail(mailId)
+            local _, subType, sName = ClassifyMail(mailId)
             mailCount = mailCount + 1
-            catCounts[sCat] = (catCounts[sCat] or 0) + 1
+            catCounts[subType] = (catCounts[subType] or 0) + 1
             if not uniqueCat then
-                uniqueCat = sCat
-            elseif uniqueCat ~= sCat then
+                uniqueCat = subType
+            elseif uniqueCat ~= subType then
                 uniqueCat = "MIXED"
             end
 
@@ -547,12 +608,12 @@ local function PrepareBulkMailTake(category)
         return
     end
 
-    local resolvedCat = uniqueCat
-    if resolvedCat == "MIXED" or not resolvedCat then
+    local resolvedSubType = uniqueCat
+    if resolvedSubType == "MIXED" or not resolvedSubType then
         if category == MAIL_CATEGORY_PLAYER_MAIL then
-            resolvedCat = lib.SOURCE_CATEGORY.PLAYER_MAIL
+            resolvedSubType = lib.SUB_SOURCE_TYPE.PLAYER_MAIL
         else
-            resolvedCat = lib.SOURCE_CATEGORY.MAIL
+            resolvedSubType = lib.SUB_SOURCE_TYPE.MAIL
         end
     end
 
@@ -574,15 +635,16 @@ local function PrepareBulkMailTake(category)
 
     state.pendingBulkMailTake = {
         category = category,
-        sourceCat = resolvedCat,
+        sourceType = lib.SOURCE_TYPE.MAIL,
+        subSourceType = resolvedSubType,
         sourceName = resolvedName,
         mailCount = mailCount,
         loggedCount = 0,
         active = true,
         time = GetGameTimeMilliseconds(),
     }
-    EmitDebug(string.format("PrepareBulkMailTake(cat=%s): active -> [%s] %s (mails=%d)",
-        tostring(category), tostring(resolvedCat), tostring(resolvedName), mailCount))
+    EmitDebug(string.format("PrepareBulkMailTake(cat=%s): active -> [%s/%s] %s (mails=%d)",
+        tostring(category), tostring(lib.SOURCE_TYPE.MAIL), tostring(resolvedSubType), tostring(resolvedName), mailCount))
 end
 
 local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSoundCategory, inventoryUpdateReason,
@@ -598,9 +660,9 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
         local age = now - state.pendingMailStrictMatches[i].time
         if age > 10000 then
             local expired = state.pendingMailStrictMatches[i]
-            EmitDebug(string.format("Expired strict mail match (age=%dms): qty=%s icon=%s src=[%s] %s",
+            EmitDebug(string.format("Expired strict mail match (age=%dms): qty=%s icon=%s src=[%s/%s] %s",
                 age, tostring(expired.qty), tostring(expired.icon),
-                tostring(expired.sourceCat), tostring(expired.sourceName)))
+                tostring(expired.sourceType), tostring(expired.subSourceType), tostring(expired.sourceName)))
             table.remove(state.pendingMailStrictMatches, i)
         end
     end
@@ -628,8 +690,8 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
                 if link and link ~= "" then
                     state.pendingBulkMailTake.time = now
                     state.pendingBulkMailTake.loggedCount = state.pendingBulkMailTake.loggedCount + 1
-                    EmitResolvedItemLoot(state.pendingBulkMailTake.sourceCat, state.pendingBulkMailTake.sourceName,
-                        link, qty, false, bagId, slotIndex)
+                    EmitResolvedItemLoot(state.pendingBulkMailTake.sourceType, state.pendingBulkMailTake.subSourceType,
+                        state.pendingBulkMailTake.sourceName, link, qty, false, bagId, slotIndex)
                     return
                 else
                     EmitDebug(string.format("BulkMail InvUpdate empty link: bag=%s slot=%s qty=%s",
@@ -654,10 +716,10 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
         then
             local link = GetItemLink(bagId, slotIndex, linkStyle)
             if link and link ~= "" then
-                local cleanName = EmitResolvedItemLoot(lib.SOURCE_CATEGORY.FISHING, "Fillet (Inventory)",
-                    link, stackCountChange, false, bagId, slotIndex)
-                EmitDebug(string.format("FilletUse: %dx %s -> [%s] Fillet (Inventory)",
-                    stackCountChange, tostring(cleanName), tostring(lib.SOURCE_CATEGORY.FISHING)))
+                local cleanName = EmitResolvedItemLoot(lib.SOURCE_TYPE.FISHING, lib.SUB_SOURCE_TYPE.FISH_FILLET,
+                    "Fillet (Inventory)", link, stackCountChange, false, bagId, slotIndex)
+                EmitDebug(string.format("FilletUse: %dx %s -> [%s/%s] Fillet (Inventory)",
+                    stackCountChange, tostring(cleanName), tostring(lib.SOURCE_TYPE.FISHING), tostring(lib.SUB_SOURCE_TYPE.FISH_FILLET)))
             end
         end
         return
@@ -678,7 +740,7 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
             if pending.icon == icon and pending.qty == qty then
                 EmitDebug(string.format("Strict mail match HIT [#%d]: qty=%s icon=%s link=%s (remaining=%d)",
                     i, tostring(qty), tostring(icon), link, #state.pendingMailStrictMatches - 1))
-                EmitResolvedItemLoot(pending.sourceCat, pending.sourceName, link, qty, false, bagId, slotIndex)
+                EmitResolvedItemLoot(pending.sourceType, pending.subSourceType, pending.sourceName, link, qty, false, bagId, slotIndex)
                 table.remove(state.pendingMailStrictMatches, i)
                 return
             end
@@ -687,8 +749,9 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
         EmitDebug(string.format("Strict mail match MISS: inv(bag=%s slot=%s qty=%s icon=%s link=%s) vs %d pending:",
             tostring(bagId), tostring(slotIndex), tostring(qty), tostring(icon), link, #state.pendingMailStrictMatches))
         for i, pending in ipairs(state.pendingMailStrictMatches) do
-            EmitDebug(string.format("  pending[%d]: qty=%s icon=%s src=[%s] %s",
-                i, tostring(pending.qty), tostring(pending.icon), tostring(pending.sourceCat), tostring(pending.sourceName)))
+            EmitDebug(string.format("  pending[%d]: qty=%s icon=%s src=[%s/%s] %s",
+                i, tostring(pending.qty), tostring(pending.icon),
+                tostring(pending.sourceType), tostring(pending.subSourceType), tostring(pending.sourceName)))
         end
     elseif (stackCountChange and stackCountChange ~= 0) or isNewItem then
         EmitDebug(string.format("InvUpdate ignored w/ %d pending: bag=%s slot=%s isNew=%s delta=%s reason=%s",
@@ -699,21 +762,23 @@ end
 
 local function ClassifyInventoryContainer(name)
     local lowerName = string.lower(name or "")
-    local L = lib.L or {}
-    if MatchesAnyPattern(lowerName, L.INVENTORY_CONTAINER_TREASURE_KEYWORDS) then
-        return lib.SOURCE_CATEGORY.TREASURE
+    local rules = lib.L and lib.L.INVENTORY_CONTAINER_RULES
+    if type(rules) == "table" then
+        for _, rule in ipairs(rules) do
+            if MatchesAnyPattern(lowerName, rule.match) then
+                return rule.type, rule.subType
+            end
+        end
     end
-    if MatchesAnyPattern(lowerName, L.INVENTORY_CONTAINER_WRIT_KEYWORDS) then
-        return lib.SOURCE_CATEGORY.DAILY_WRIT_REWARD
-    end
-    return lib.SOURCE_CATEGORY.INVENTORY_COFFER
+    return lib.SOURCE_TYPE.CONTAINER, lib.SUB_SOURCE_TYPE.INVENTORY_COFFER
 end
 
 local function UpdateLastLootTarget()
     local targetName, targetType, actionName, isOwned = GetLootTargetInfo()
     if targetName and targetName ~= "" then
         local noneInteraction = INTERACTION_NONE or 0
-        local isDeadUnit = (targetType == INTERACT_TARGET_TYPE_AOE_LOOT)
+        local isAoE = (targetType == INTERACT_TARGET_TYPE_AOE_LOOT)
+        local isDeadUnit = isAoE
             or (state.lockedInteractTarget and state.lockedInteractTarget.isDeadUnit == true)
             or false
         state.lastLootTarget = {
@@ -723,6 +788,7 @@ local function UpdateLastLootTarget()
             isOwned = (isOwned == true),
             interactType = IsCallable(GetInteractionType) and GetInteractionType() or noneInteraction,
             isDeadUnit = isDeadUnit,
+            isAoELoot = isAoE,
             time = GetGameTimeMilliseconds(),
         }
         if targetType == INTERACT_TARGET_TYPE_ITEM then
@@ -742,11 +808,13 @@ local function SnapshotCurrentLootWindow(caller)
     local interactType = IsCallable(GetInteractionType) and GetInteractionType() or noneInteraction
     local additionalInteractInfo = 0
     local ownedFlag = (isOwned == true)
-    local isDeadUnit = (targetType == INTERACT_TARGET_TYPE_AOE_LOOT)
+    local isAoE = (targetType == INTERACT_TARGET_TYPE_AOE_LOOT)
+    local isDeadUnit = isAoE
         or (state.lockedInteractTarget and (GetGameTimeMilliseconds() - state.lockedInteractTarget.time < 6000) and state.lockedInteractTarget.isDeadUnit == true)
         or false
     local isLockpick = (state.lockedInteractTarget and (GetGameTimeMilliseconds() - state.lockedInteractTarget.time < 6000) and state.lockedInteractTarget.isLockpick == true) or false
-    local sourceCat = lib.SOURCE_CATEGORY.UNKNOWN
+    local sourceType = lib.SOURCE_TYPE.UNKNOWN
+    local subSourceType = lib.SUB_SOURCE_TYPE.UNKNOWN
     local sourceName = cleanTarget
     local now = GetGameTimeMilliseconds()
 
@@ -769,14 +837,14 @@ local function SnapshotCurrentLootWindow(caller)
     end
 
     if targetType == INTERACT_TARGET_TYPE_ITEM then
-        sourceCat = ClassifyInventoryContainer(cleanTarget)
-    elseif targetType == INTERACT_TARGET_TYPE_OBJECT or targetType == INTERACT_TARGET_TYPE_FIXTURE or targetType == INTERACT_TARGET_TYPE_AOE_LOOT or cleanTarget ~= "" then
-        sourceCat, sourceName = ClassifyWorldSource(cleanTarget, interactType, actionName, ownedFlag, additionalInteractInfo, isDeadUnit, isLockpick)
+        sourceType, subSourceType = ClassifyInventoryContainer(cleanTarget)
+    elseif targetType == INTERACT_TARGET_TYPE_OBJECT or targetType == INTERACT_TARGET_TYPE_FIXTURE or isAoE or cleanTarget ~= "" then
+        sourceType, subSourceType, sourceName = ClassifyWorldSource(cleanTarget, interactType, actionName, ownedFlag, additionalInteractInfo, isDeadUnit, isLockpick, isAoE, targetType)
     end
 
-    EmitDebug(string.format("%s: target=%s type=%s action=%s owned=%s interact=%s items=%d -> [%s] %s",
+    EmitDebug(string.format("%s: target=%s type=%s action=%s owned=%s interact=%s items=%d -> [%s/%s] %s",
         tostring(caller or "LootSnapshot"), tostring(cleanTarget), tostring(targetType), tostring(actionName),
-        tostring(ownedFlag), tostring(interactType), numItems, tostring(sourceCat), tostring(sourceName)))
+        tostring(ownedFlag), tostring(interactType), numItems, tostring(sourceType), tostring(subSourceType), tostring(sourceName)))
 
     local linkStyle = LINK_STYLE_DEFAULT or 0
     for i = 1, numItems do
@@ -796,7 +864,8 @@ local function SnapshotCurrentLootWindow(caller)
         if not alreadyQueued then
             table.insert(state.expectedLoot[cleanName], {
                 lootId = lootId,
-                sourceCat = sourceCat,
+                sourceType = sourceType,
+                subSourceType = subSourceType,
                 sourceName = sourceName,
                 category = category,
                 itemType = itemType,
@@ -929,9 +998,9 @@ local function OnCraftCompleted(eventCode, craftSkill)
         local itemLink = IsCallable(GetLastCraftingResultItemLink) and GetLastCraftingResultItemLink(i, linkStyle) or ""
         local keySource = (itemLink and itemLink ~= "") and itemLink or name
         local qty = (type(stack) == "number" and stack > 0) and stack or 1
-        local cleanName = EmitResolvedItemLoot(lib.SOURCE_CATEGORY.FISHING, sourceName, keySource, qty, false)
-        EmitDebug(string.format("FilletCraft: %dx %s -> [%s] %s",
-            qty, tostring(cleanName), tostring(lib.SOURCE_CATEGORY.FISHING), sourceName))
+        local cleanName = EmitResolvedItemLoot(lib.SOURCE_TYPE.FISHING, lib.SUB_SOURCE_TYPE.FISH_FILLET, sourceName, keySource, qty, false)
+        EmitDebug(string.format("FilletCraft: %dx %s -> [%s/%s] %s",
+            qty, tostring(cleanName), tostring(lib.SOURCE_TYPE.FISHING), tostring(lib.SUB_SOURCE_TYPE.FISH_FILLET), sourceName))
     end
 end
 
@@ -992,69 +1061,92 @@ local function InitLootCurrencyReasons()
 end
 InitLootCurrencyReasons()
 
-local function ApplyPickpocketOverride(sourceCat, sourceName, sourceBranch)
+local function ApplyPickpocketOverride(sourceType, subSourceType, sourceName, sourceBranch)
     if not sourceName or sourceName == "" then
         sourceName = (state.lastReticleTarget and state.lastReticleTarget.name) or "Unknown"
     end
-    return lib.SOURCE_CATEGORY.PICKPOCKET, sourceName, (sourceBranch or "Direct") .. "+Pickpocket"
+    return lib.SOURCE_TYPE.PICKPOCKET, lib.SUB_SOURCE_TYPE.PICKPOCKET, sourceName, (sourceBranch or "Direct") .. "+Pickpocket"
 end
 
 local function ResolveLootSource(isStolen, isPickpocket)
     local now = GetGameTimeMilliseconds()
-    local sourceCat = nil
+    local sourceType = nil
+    local subSourceType = nil
     local sourceName = nil
     local sourceBranch = nil
 
     local hasFreshLocked = state.lockedInteractTarget and (now - state.lockedInteractTarget.time < 6000)
     if state.lastLootTarget and state.lastLootTarget.type == INTERACT_TARGET_TYPE_ITEM and (now - state.lastLootTarget.time < 3000) and (not hasFreshLocked or state.lastLootTarget.time >= state.lockedInteractTarget.time) then
         sourceName = state.lastLootTarget.name
-        sourceCat = ClassifyInventoryContainer(sourceName)
+        sourceType, subSourceType = ClassifyInventoryContainer(sourceName)
         sourceBranch = "LastLootTarget(Item)"
     end
 
-    if not sourceCat and not isStolen and not isPickpocket and state.pendingQuestReward and (now - state.pendingQuestReward.time < 5000) then
-        sourceCat = lib.SOURCE_CATEGORY.QUEST_REWARD
+    if not sourceType and not isStolen and not isPickpocket and state.pendingQuestReward and (now - state.pendingQuestReward.time < 5000) then
+        sourceType = lib.SOURCE_TYPE.QUEST_REWARD
+        subSourceType = lib.SUB_SOURCE_TYPE.QUEST_REWARD
         sourceName = state.pendingQuestReward.sourceName or "Quest"
         sourceBranch = "QuestReward"
     end
 
-    if not sourceCat and hasFreshLocked then
-        sourceCat, sourceName = ClassifyWorldSource(state.lockedInteractTarget.name, state.lockedInteractTarget.interactType,
+    if not sourceType and hasFreshLocked then
+        local lockedTargetType = (state.lastLootTarget and (now - state.lastLootTarget.time < 3000) and state.lastLootTarget.type) or nil
+        if not lockedTargetType and IsCallable(GetLootTargetInfo) then
+            local _, liveTargetType = GetLootTargetInfo()
+            if liveTargetType and liveTargetType ~= (INTERACT_TARGET_TYPE_NONE or 0) then
+                lockedTargetType = liveTargetType
+            end
+        end
+        if not lockedTargetType and state.lockedInteractTarget.name and state.lockedInteractTarget.name ~= "" then
+            local seenAt = state.recentUnitNames[string.lower(state.lockedInteractTarget.name)]
+            if seenAt and (now - seenAt < 30000) then
+                lockedTargetType = INTERACT_TARGET_TYPE_OBJECT or 1
+            end
+        end
+        local lockedIsAoE = (lockedTargetType == (INTERACT_TARGET_TYPE_AOE_LOOT or 6))
+        sourceType, subSourceType, sourceName = ClassifyWorldSource(state.lockedInteractTarget.name, state.lockedInteractTarget.interactType,
             state.lockedInteractTarget.action, state.lockedInteractTarget.isOwned or isStolen,
             state.lockedInteractTarget.additionalInteractInfo, state.lockedInteractTarget.isDeadUnit,
-            state.lockedInteractTarget.isLockpick)
+            state.lockedInteractTarget.isLockpick, lockedIsAoE, lockedTargetType)
         sourceBranch = "LockedInteract"
     end
 
-    if not sourceCat and state.lastLootTarget and (now - state.lastLootTarget.time < 3000) then
+    if not sourceType and state.lastLootTarget and (now - state.lastLootTarget.time < 3000) then
         sourceName = state.lastLootTarget.name
         if state.lastLootTarget.type == INTERACT_TARGET_TYPE_ITEM then
-            sourceCat = ClassifyInventoryContainer(sourceName)
+            sourceType, subSourceType = ClassifyInventoryContainer(sourceName)
         else
-            sourceCat, sourceName = ClassifyWorldSource(sourceName, state.lastLootTarget.interactType or (INTERACTION_NONE or 0),
-                state.lastLootTarget.action, state.lastLootTarget.isOwned or isStolen, nil, state.lastLootTarget.isDeadUnit)
+            sourceType, subSourceType, sourceName = ClassifyWorldSource(sourceName, state.lastLootTarget.interactType or (INTERACTION_NONE or 0),
+                state.lastLootTarget.action, state.lastLootTarget.isOwned or isStolen, nil,
+                state.lastLootTarget.isDeadUnit, false, state.lastLootTarget.isAoELoot, state.lastLootTarget.type)
         end
         sourceBranch = "LastLootTarget"
     end
 
-    if not sourceCat and state.lastReticleTarget and (now - state.lastReticleTarget.time < 3000) then
-        sourceCat, sourceName = ClassifyWorldSource(state.lastReticleTarget.name, state.lastReticleTarget.interactType,
+    if not sourceType and state.lastReticleTarget and (now - state.lastReticleTarget.time < 3000) then
+        sourceType, subSourceType, sourceName = ClassifyWorldSource(state.lastReticleTarget.name, state.lastReticleTarget.interactType,
             state.lastReticleTarget.action, state.lastReticleTarget.isOwned or isStolen,
-            state.lastReticleTarget.additionalInteractInfo, state.lastReticleTarget.isDeadUnit)
+            state.lastReticleTarget.additionalInteractInfo, state.lastReticleTarget.isDeadUnit, false, false)
         sourceBranch = "LastReticle"
     end
 
     if isPickpocket then
-        sourceCat, sourceName, sourceBranch = ApplyPickpocketOverride(sourceCat, sourceName, sourceBranch)
+        sourceType, subSourceType, sourceName, sourceBranch = ApplyPickpocketOverride(sourceType, subSourceType, sourceName, sourceBranch)
     end
 
-    if not sourceCat then
-        sourceCat = isStolen and lib.SOURCE_CATEGORY.OWNED_CONTAINER or lib.SOURCE_CATEGORY.UNKNOWN
+    if not sourceType then
+        if isStolen then
+            sourceType = lib.SOURCE_TYPE.CONTAINER
+            subSourceType = lib.SUB_SOURCE_TYPE.OWNED_CONTAINER
+        else
+            sourceType = lib.SOURCE_TYPE.UNKNOWN
+            subSourceType = lib.SUB_SOURCE_TYPE.UNKNOWN
+        end
         sourceName = "Unknown"
         sourceBranch = "Fallback"
     end
 
-    return sourceCat, sourceName, sourceBranch
+    return sourceType, subSourceType, sourceName, sourceBranch
 end
 
 local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAmount, oldAmount, reason,
@@ -1079,22 +1171,23 @@ local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAm
     local isPickpocket = (reason == pickpocketReason)
     local currencyName = IsCallable(GetCurrencyName) and GetCurrencyName(currencyType, delta == 1, false) or nil
     local cleanName = (currencyName and currencyName ~= "") and zo_strformat("<<t:1>>", currencyName) or "Gold"
-    local sourceCat, sourceName, sourceBranch
+    local sourceType, subSourceType, sourceName, sourceBranch
     if reason == questReason then
-        sourceCat = lib.SOURCE_CATEGORY.QUEST_REWARD
+        sourceType = lib.SOURCE_TYPE.QUEST_REWARD
+        subSourceType = lib.SUB_SOURCE_TYPE.QUEST_REWARD
         sourceName = (state.pendingQuestReward and (GetGameTimeMilliseconds() - state.pendingQuestReward.time < 5000) and state.pendingQuestReward.sourceName)
             or (state.pendingQuestDialog and state.pendingQuestDialog.questName)
             or "Quest"
         sourceBranch = "QuestReward"
     else
-        sourceCat, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
+        sourceType, subSourceType, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
     end
 
-    EmitDebug(string.format("CurrencyLoot(%s): type=%s reason=%s delta=%d stolen=%s -> [%s] %s",
+    EmitDebug(string.format("CurrencyLoot(%s): type=%s reason=%s delta=%d stolen=%s -> [%s/%s] %s",
         tostring(sourceBranch), tostring(currencyType), tostring(reason), delta, tostring(isStolen),
-        tostring(sourceCat), tostring(sourceName)))
+        tostring(sourceType), tostring(subSourceType), tostring(sourceName)))
 
-    EmitLoot(sourceCat, sourceName, cleanName, delta, lib.ITEM_CATEGORY.CURRENCY, isStolen, "", {
+    EmitLoot(sourceType, subSourceType, sourceName, cleanName, delta, lib.ITEM_CATEGORY.CURRENCY, isStolen, "", {
         lootType = LOOT_TYPE_CURRENCY or 3,
     })
 end
@@ -1110,7 +1203,8 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
 
     local cleanItemName = GetCleanName(itemName)
     local rawItemLink = itemName
-    local sourceCat = nil
+    local sourceType = nil
+    local subSourceType = nil
     local sourceName = nil
     local sourceBranch = nil
     local itemCategory = nil
@@ -1128,23 +1222,24 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
         end
         if #expectedQueue > 0 then
             local expected = table.remove(expectedQueue, 1)
-            sourceCat = expected.sourceCat
+            sourceType = expected.sourceType
+            subSourceType = expected.subSourceType
             sourceName = expected.sourceName
             itemCategory = expected.category
             itemType = expected.itemType
             specType = expected.specializedItemType
             sourceBranch = "ExpectedLoot"
             if not rawItemLink or rawItemLink == "" then rawItemLink = expected.rawLink end
-            if isStolen and sourceCat == lib.SOURCE_CATEGORY.WORLD_CONTAINER then
-                sourceCat = lib.SOURCE_CATEGORY.OWNED_CONTAINER
+            if isStolen and subSourceType == lib.SUB_SOURCE_TYPE.WORLD_CONTAINER then
+                subSourceType = lib.SUB_SOURCE_TYPE.OWNED_CONTAINER
             end
         end
     end
 
-    if not sourceCat then
-        sourceCat, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
+    if not sourceType then
+        sourceType, subSourceType, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
     elseif isPickpocket then
-        sourceCat, sourceName, sourceBranch = ApplyPickpocketOverride(sourceCat, sourceName, sourceBranch)
+        sourceType, subSourceType, sourceName, sourceBranch = ApplyPickpocketOverride(sourceType, subSourceType, sourceName, sourceBranch)
     end
 
     if not itemCategory then
@@ -1153,16 +1248,34 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
         resolvedId = GetItemLinkItemId(rawItemLink)
     end
 
-    -- Promote overland gathering insects/critters (Torchbug, Butterfly, Fleshfly, etc.) from World Loot to Resource Node.
-    if sourceCat == lib.SOURCE_CATEGORY.WORLD_LOOT and sourceName ~= "Unknown" and not isStolen
-        and (itemType == ITEMTYPE_REAGENT or itemType == ITEMTYPE_LURE) then
-        sourceCat = lib.SOURCE_CATEGORY.RESOURCE_NODE
+    -- Promote overland gathering insects/critters (Torchbug, Butterfly, Frog, Spider, Snake, etc.) to ResourceNode / Critter.
+    if sourceName ~= "Unknown" and not isStolen and (itemType == ITEMTYPE_REAGENT or itemType == ITEMTYPE_LURE) then
+        local promote = (sourceType == lib.SOURCE_TYPE.WORLD_LOOT)
+        if not promote and sourceType == lib.SOURCE_TYPE.CONTAINER and subSourceType == lib.SUB_SOURCE_TYPE.WORLD_CONTAINER then
+            local lowerSource = string.lower(sourceName or "")
+            local matchedRule = false
+            local worldRules = lib.L and lib.L.WORLD_SOURCE_RULES
+            if type(worldRules) == "table" then
+                for _, rule in ipairs(worldRules) do
+                    if MatchesAnyPattern(lowerSource, rule.match) then
+                        matchedRule = true
+                        break
+                    end
+                end
+            end
+            promote = not matchedRule
+        end
+        if promote then
+            sourceType = lib.SOURCE_TYPE.RESOURCE_NODE
+            subSourceType = lib.SUB_SOURCE_TYPE.CRITTER
+        end
     end
 
-    EmitDebug(string.format("LootResolved(%s): item=%s stolen=%s -> [%s] %s",
-        tostring(sourceBranch), tostring(cleanItemName), tostring(isStolen), tostring(sourceCat), tostring(sourceName)))
+    EmitDebug(string.format("LootResolved(%s): item=%s stolen=%s -> [%s/%s] %s",
+        tostring(sourceBranch), tostring(cleanItemName), tostring(isStolen),
+        tostring(sourceType), tostring(subSourceType), tostring(sourceName)))
 
-    EmitLoot(sourceCat, sourceName, cleanItemName, quantity, itemCategory, isStolen, rawItemLink, {
+    EmitLoot(sourceType, subSourceType, sourceName, cleanItemName, quantity, itemCategory, isStolen, rawItemLink, {
         itemType = itemType,
         specializedItemType = specType,
         itemId = resolvedId,
@@ -1237,6 +1350,7 @@ function lib.ResetState()
     state.lockedInteractTarget = nil
     state.lastReticleTarget = nil
     state.lastLootTarget = nil
+    state.recentUnitNames = {}
     state.pendingFishUse = nil
     state.pendingDeconstruct = nil
     state.pendingFilletCraft = nil

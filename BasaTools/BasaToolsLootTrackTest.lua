@@ -22,6 +22,11 @@ BasaTools.RegisterTab({
             LTT.OnPanelShown(panel)
         end
     end,
+    onResize = function(panel)
+        if LTT and type(LTT.OnPanelResized) == "function" then
+            LTT.OnPanelResized(panel)
+        end
+    end,
     onHelp = function()
         if LTT and type(LTT.ShowHelp) == "function" then
             LTT.ShowHelp()

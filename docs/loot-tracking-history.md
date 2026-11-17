@@ -4,6 +4,74 @@ This document tracks architectural decisions, failed approaches (so we do not re
 
 For the full scenario-by-scenario status and test-version matrix, see [`docs/loot-scenarios.md`](loot-scenarios.md).
 
+### 31. Treat Killed Critters/Livestock as `Corpse` (`Search` + `OBJECT`), Keep `Critter` for Gathered Insects (`LibLootTracker v1.3.10`)
+- **Live Log & `/tbe` Trace (2026-11-16 17:28:08–17:50:12):**
+  - `Shadowsilk Ravager` (`17:28:08`) classified as `ResourceNode / Critter` when `recentUnitNames` supplied `INTERACT_TARGET_TYPE_OBJECT` while `isDeadUnit` was false.
+  - Killed critters (`Snake`, `Scuttler`, `Spider`, `Sheep`) can also be AoE-looted alongside enemies, so classifying `Search` + `INTERACT_TARGET_TYPE_OBJECT` as `Corpse / Corpse` is cleaner and avoids misclassifying real enemies as `Critter`, while gathered flying insects (`Torchbug`, `Butterfly`, `Fleshfly`, etc., using `"Take"` + `ITEMTYPE_REAGENT`/`ITEMTYPE_LURE`) remain `ResourceNode / Critter`.
+  - `/tbe` on AoE corpse loot (`17:50:12`) confirmed that with **Auto-Loot enabled**, ESO skips `EVENT_LOOT_UPDATED` completely (`EVENT_CLIENT_INTERACT_RESULT` -> `EVENT_LOOT_RECEIVED` -> `EVENT_CURRENCY_UPDATE` -> `EVENT_LOOT_CLOSED`), so `GetLootTargetInfo()` never returns `INTERACT_TARGET_TYPE_AOE_LOOT` (`6`). `(AoE)` / `CorpseAoE` therefore only applies when the loot window opens (`EVENT_LOOT_UPDATED` with Auto-Loot off or unlooted items).
+- **Offline Verification:** `LibLootTracker` **36/36** and `LootTrackTest` **7/7** Taneth specs passing.
+
+### 30. `LockedInteract` AoE Corpse Flag (`CorpseAoE` / `"{target} (AoE)"`) (`LibLootTracker v1.3.9`)
+- **Live Report (2026-11-16):** Multi-corpse AoE looting showed `[Corpse/Corpse] <Targeted Corpse>` without `(AoE)`.
+- **Root Cause:** In `ResolveLootSource()`'s `LockedInteract` branch, `ClassifyWorldSource()` was called with `isAoELoot` hardcoded to `false`, even when `lockedTargetType == INTERACT_TARGET_TYPE_AOE_LOOT`.
+- **Fixed in `LibLootTracker v1.3.9`:** Passed `lockedIsAoE = (lockedTargetType == INTERACT_TARGET_TYPE_AOE_LOOT)` in `ResolveLootSource()` and checked `targetType == INTERACT_TARGET_TYPE_AOE_LOOT` in `ClassifyWorldSource()`.
+- **Offline Verification:** `LibLootTracker` **36/36** and `LootTrackTest` **7/7** Taneth specs passing.
+
+### 29. 1-HP Critter `Search` Timing (`Scuttler` / `Snake` -> `ResourceNode / Critter`) (`LibLootTracker v1.3.8`)
+- **Live Log (2026-11-16 17:00:13 & 17:01:21):** Looting dead `Snake` (`Small Game`) and `Scuttler` (`Poultry`) logged `[Container/WorldContainer]` when `EVENT_LOOT_RECEIVED` fired in the same tick as `ClientInteractResult` before `EVENT_LOOT_UPDATED` populated `state.lastLootTarget` (and with `GetLootTargetInfo()` returning `NONE`), whereas `Spider` (`Crawlers, Foul Bait`) was promoted via `ITEMTYPE_LURE`.
+- **Fixed in `LibLootTracker v1.3.8`:** `OnReticleTargetChanged()` now records `state.recentUnitNames[lowerUnitName]` (`30000ms` TTL) whenever `DoesUnitExist("reticleover")` is `true` (even on living critters with no interact prompt). `ResolveLootSource()` uses that as a fallback for `lockedTargetType = INTERACT_TARGET_TYPE_OBJECT` when `lastLootTarget` and `GetLootTargetInfo()` are unavailable.
+- **Offline Verification:** `LibLootTracker` **35/35** and `LootTrackTest` **7/7** Taneth specs passing.
+
+### 28. Dead `reticleover` Unit Hijacking Nearby Containers (`LibLootTracker v1.3.7`)
+- **Live Log (2026-11-16 16:31:49–16:32:04):** After looting dead enemy `Spider` corpses, interacting with a nearby `Heavy Sack` (`16:31:52`) and `Desk` (`16:31:58`) resolved as `[Corpse/Corpse] Heavy Sack` and `[Corpse/Corpse] Desk`.
+- **Root Cause:** In ESO, `DoesUnitExist("reticleover")` / `IsUnitDead("reticleover")` can still point to a dead enemy corpse near/behind a world container while `GetGameCameraInteractableActionInfo()` targets the container (`Heavy Sack` / `Desk`), causing `ReadReticleTarget()` to set `isDeadUnit = true` on the container.
+- **Fixed in `LibLootTracker v1.3.7`:**
+  1. In `ReadReticleTarget()`, `isDeadUnit` now verifies `GetUnitName("reticleover")` matches `cleanName` (when both are non-empty) so a dead mob under/near the reticle does not taint an unrelated container.
+  2. In `ClassifyWorldSource()`, `isDeadUnit` no longer overrides `INTERACT_TARGET_TYPE_FIXTURE` targets as `Corpse`.
+- **Offline Verification:** `LibLootTracker` **34/34** and `LootTrackTest` **7/7** Taneth specs passing.
+
+### 27. Alphabetical `en.lua` & Evaluating Removal of Generic World Container Keywords (`LibLootTracker v1.3.4`–`v1.3.5`)
+- **Implemented in `LibLootTracker v1.3.4`–`v1.3.5`:**
+  1. Sorted all keyword/pattern arrays in [`LibLootTracker/lang/en.lua`](../LibLootTracker/lang/en.lua) alphabetically (preserving outer `WORLD_SOURCE_RULES` priority order).
+  2. Commented out the generic world container noun list (`backpack`..`wardrobe`) in `WORLD_SOURCE_RULES` while evaluating whether it is needed at all, since `ClassifyWorldSource()` already classifies `isStealing` as `OwnedContainer` and `isSearchAction` (`SI_GAMECAMERAACTIONTYPE1` `"Search"`) as `WorldContainer`.
+- **Offline Verification:** `LibLootTracker` **33/33** and `LootTrackTest` **7/7** Taneth specs passing.
+
+### 26. Full UESP Hireling Senders + `BasaTools` Visible Resize Grip & `LootTrackTest` Table Resize Refresh (`LibLootTracker v1.3.3` / `LootTrackTest v1.5.2` / `BasaTools v1.5.2`)
+- **Implemented in `LibLootTracker v1.3.3`:**
+  1. Populated `lib.L.MAIL_HIRELING_SENDERS` in [`LibLootTracker/lang/en.lua`](../LibLootTracker/lang/en.lua) with all 25+ ESO hireling NPCs (including `Abnab`/`Ezdab`, `Aksel Rockbiter`, `Eron Salt`, `Farrokh`, `Gaereleth Surefoot`, `Gavin Gavonne`, `Granny Gravius`, `Karamel Little-Leaf`, `Low-Neck`, `Ludovic Laumont`, `Madam Firilanya`/`Madame Firilanya`, `Margog the Hammer`, `Melina Cassel`, `Nonette Gavonne`, `Orbinor`, `Pacrooti`, `Sixul the Thorough`, `Uraviin Dres`, `Urbek`, `Valgus the Barrow-breaker`, `Valinka Stoneheaver`, `Valyne Hlan`, `Veesk-Olan`, `Velothril Sisters`, and `Zukki-dar`). Note: ESO's `GetMailItemInfo()` only provides `MAIL_CATEGORY_PLAYER_MAIL`, `MAIL_CATEGORY_SYSTEM_MAIL`, and `MAIL_CATEGORY_INFO_ONLY_SYSTEM_MAIL` with no dedicated hireling flag, so subject + sender matching remains required.
+  2. Updated `MatchesAnyPattern(lowerText, patterns, plain)` in [`LibLootTracker/LibLootTracker.lua`](../LibLootTracker/LibLootTracker.lua) so `MAIL_HIRELING_SENDERS` uses plain substring matching (`plain = true`) instead of Lua patterns, preventing `-` in hyphenated names (`Karamel Little-Leaf`, `Low-Neck`, `Valgus the Barrow-breaker`, `Veesk-Olan`, `Zukki-dar`) from being treated as a non-greedy quantifier.
+- **Implemented in `BasaTools v1.5.2` / `LootTrackTest v1.5.2`:**
+  1. Increased `BasaToolsWindow` `resizeHandleSize` from `12` to `16` in [`BasaTools/BasaTools.xml`](../BasaTools/BasaTools.xml) / [`BasaTools/BasaTools.lua`](../BasaTools/BasaTools.lua), added a visible bottom-right `ResizeGrip` indicator (`mouseEnabled="false"`), and wired `spec.onResize` in `OnResizeStop` so active tabs refresh on resize.
+  2. Added `LTT.OnPanelResized(panel)` in [`LootTrackTest/LootTrackUI.lua`](../LootTrackTest/LootTrackUI.lua) (wired via [`BasaTools/BasaToolsLootTrackTest.lua`](../BasaTools/BasaToolsLootTrackTest.lua)) to update `ZO_ScrollList` height and re-commit visible rows when `Data Table` is resized.
+- **Offline Verification:** `LibLootTracker` **33/33** and `LootTrackTest` **7/7** Taneth specs passing.
+
+### 26. 1-HP Critters (`Frog`, `Spider`, `Snake`) `Search` + `Reagent`/`Lure` Promotion (`LibLootTracker v1.3.5`)
+- **Live Log (2026-11-16 16:08:09):** `ClientInteractResult(0): target=Frog locked=Frog action=Search` -> `LootResolved(LockedInteract): item=Guts, Lake Bait -> [Container/WorldContainer] Frog` (under Auto-Loot, `GetLootTargetInfo()` had already cleared by the time `EVENT_LOOT_RECEIVED` fired).
+- **Fixed in `LibLootTracker v1.3.5`:** Extended `OnLootReceived()`'s `ITEMTYPE_REAGENT` / `ITEMTYPE_LURE` `ResourceNode / Critter` promotion to also cover unlisted `Container / WorldContainer` targets (when `sourceName` doesn't match `WORLD_SOURCE_RULES`), so 1-HP critters (`Frog`, `Spider`, `Snake`) classify as `ResourceNode / Critter` even when `GetLootTargetInfo()` clears before `EVENT_LOOT_RECEIVED`.
+- **Offline Verification:** `LibLootTracker` **32/32** and `LootTrackTest` **6/6** Taneth specs passing.
+
+### 25. Livestock & 1-HP Critters (`ResourceNode / Critter`) + Live `GetLootTargetInfo()` Fallback (`LibLootTracker v1.3.2`)
+- **Live Log (2026-11-16 15:04:58):** `ClientInteractResult(0): target=Sheep locked=Sheep action=Search` -> `LootResolved(LockedInteract)` ran before `EVENT_LOOT_UPDATED` populated `state.lastLootTarget`, leaving `lockedTargetType = nil`.
+- **Fixed in `LibLootTracker v1.3.2`:**
+  1. In `ResolveLootSource()`, when `state.lastLootTarget` is `nil`, fall back to `GetLootTargetInfo()` to read `liveTargetType` (`INTERACT_TARGET_TYPE_OBJECT` vs `FIXTURE`).
+  2. Mapped `isDeadUnit == false` + `INTERACT_TARGET_TYPE_OBJECT` + `Search` (dead livestock like `Sheep`/`Cow` and 1-HP critters like `Spider`/`Snake`) to `SOURCE_TYPE.RESOURCE_NODE` / `SUB_SOURCE_TYPE.CRITTER` alongside live-gathered insects (`Torchbug`, `Butterfly`, `Fleshfly`), while combat enemies (`isDeadUnit == true` or `AOE_LOOT`) remain `Corpse`.
+- **Offline Verification:** `LibLootTracker` **32/32** and `LootTrackTest` **6/6** Taneth specs passing.
+
+### 24. Livestock Corpse (`INTERACT_TARGET_TYPE_OBJECT`) Fix & UI Column Widths (`LibLootTracker v1.3.1` / `LootTrackTest v1.5.1`)
+- **Live Finding (2026-11-16):** Dead livestock (`Cow`, `Sheep`) return `DoesUnitExist("reticleover") == false` and `IsUnitDead("reticleover") == false`, with `GetLootTargetInfo()` reporting `targetType = INTERACT_TARGET_TYPE_OBJECT` (`1`), `action = "Search"`, and `isOwned = true`—which caused them to classify as `Container / WorldContainer`.
+- **Fixed in `LibLootTracker v1.3.1`:** Passed `targetType` into `ClassifyWorldSource()` so `INTERACT_TARGET_TYPE_OBJECT` + `Search` (after `WORLD_SOURCE_RULES` / `Treasure` / `ResourceNode` checks) classifies as `SOURCE_TYPE.CORPSE` / `SUB_SOURCE_TYPE.CORPSE` even when `isDeadUnit == false` and `isOwned == true`.
+- **Fixed in `LootTrackTest v1.5.1`:** Widened `SourceType` (`104` → `114`) and `Stolen` (`44` → `52`) columns in `LootTrackUI.xml` so `"ResourceNode"` and `"Stolen"` no longer truncate.
+- **Offline Verification:** `LibLootTracker` **32/32** and `LootTrackTest` **6/6** Taneth specs passing.
+
+### 23. `SOURCE_TYPE` / `SUB_SOURCE_TYPE` Contract & AoE Corpse Naming (`LibLootTracker v1.3.0` / `LootTrackTest v1.5.0` / `MatLog v1.2.3`)
+- **Implemented in `LibLootTracker v1.3.0`:**
+  1. Replaced `SOURCE_CATEGORY` / `payload.sourceCategory` with a 2-level PascalCase enum hierarchy: `SOURCE_TYPE` (`Corpse`, `Container`, `Treasure`, `ResourceNode`, `QuestReward`, `Mail`, `Fishing`, `Pickpocket`, `WorldLoot`, `Unknown`) and `SUB_SOURCE_TYPE` (`Corpse`, `CorpseAoE`, `WorldContainer`, `OwnedContainer`, `DailyWritReward`, `InventoryCoffer`, `Chest`, `Safebox`, `HeavySack`, `ThievesTrove`, `TreasureMap`, `HiddenTreasureBag`, `SurveyNode`, `PsijicPortal`, `GiantClam`, `Critter`, `DeliveryCrate`, `HirelingMail`, `PlayerMail`, `GuildStorePurchase`, `ReturnedMail`, `SystemMail`, `FishingHole`, `FishFillet`, etc.).
+  2. Formatted `INTERACT_TARGET_TYPE_AOE_LOOT` corpse `sourceName` as `"{target} (AoE)"` (e.g., `"Reef Viper (AoE)"`) via `lib.L.AOE_CORPSE_FORMAT` in `LibLootTracker/lang/en.lua`.
+- **Updated Consumers:**
+  - `LootTrackTest v1.5.0`: Added a sortable **`Sub-Source`** column (`SubSourceType`) to `LootTrackUI.xml` / `LootTrackUI.lua` and updated `LTT.GetSourceColor(sourceType, subSourceType, isStolen)` and `[SourceType/SubSourceType]` chat/log formatting.
+  - `MatLog v1.2.3`: Updated `MatLog.MapLibLootSource(sourceType, subSourceType)` to switch cleanly on `SUB_SOURCE_TYPE.HIRELING_MAIL`, `SUB_SOURCE_TYPE.DAILY_WRIT_REWARD`, and `SOURCE_TYPE.MAIL`.
+- **Offline Verification:** `LibLootTracker` **32/32** and `LootTrackTest` **6/6** Taneth specs passing.
+
 ### 22. Language-Independent `Corpse` Detection, `Hidden Treasure Bag`, `Resource Node` Insects/Clams/Portals & `Unknown` Fallback (`LibLootTracker v1.2.4` / `BasaTools v1.5.1`)
 - **Live Observations (2026-11-16):**
   - Dead enemies (`Salamander`, `Gryphon`, `Coral Crab`) use ESO's `"Search"` action (`SI_GAMECAMERAACTIONTYPE1`), causing `lowerAction == "search"` to misclassify corpses as `World Container`, while `Psijic Portal` uses `"Loot"` and misclassified as `Corpse`.

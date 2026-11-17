@@ -1,7 +1,7 @@
 LTT = LTT or {}
 LTT.name = "LootTrackTest"
-LTT.version = "1.4.5"
-LTT.addOnVersion = 1405
+LTT.version = "1.5.2"
+LTT.addOnVersion = 1502
 LTT.Enabled = true
 LTT.ChatOutputEnabled = true
 LTT.SessionLogText = {}
@@ -25,6 +25,7 @@ local HEADER_SPECS = {
     { child = "Time", key = "time", label = "Time", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_DOWN },
     { child = "Cat", key = "cat", label = "Category", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "SourceType", key = "sourceType", label = "Source Type", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "SubSourceType", key = "subSourceType", label = "Sub-Source", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "SourceName", key = "sourceName", label = "Source Name", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "Qty", key = "qty", label = "Qty", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
     { child = "Stolen", key = "stolen", label = "Stolen", align = TEXT_ALIGN_CENTER, dir = ZO_SORT_ORDER_DOWN },
@@ -35,6 +36,7 @@ local SORT_KEYS = {
     time = true,
     cat = true,
     sourceType = true,
+    subSourceType = true,
     sourceName = true,
     qty = true,
     stolen = true,
@@ -49,42 +51,40 @@ local STOLEN_OTHER_COLOR = { 0.88, 0.35, 0.45 }
 
 local function InitSourceColors()
     if SOURCE_COLORS then return end
-    local SC = LibLootTracker and LibLootTracker.SOURCE_CATEGORY
-    if not SC then return end
+    local ST = LibLootTracker and LibLootTracker.SOURCE_TYPE
+    if not ST then return end
     SOURCE_COLORS = {
-        [SC.DAILY_WRIT_REWARD] = { 0.93, 0.86, 0.55 },
-        [SC.INVENTORY_COFFER] = { 0.93, 0.86, 0.55 },
-        [SC.QUEST_REWARD] = { 0.93, 0.86, 0.55 },
-        [SC.HIRELING_MAIL] = { 0.55, 0.82, 0.98 },
-        [SC.MAIL] = { 0.72, 0.68, 0.98 },
-        [SC.PLAYER_MAIL] = { 0.72, 0.68, 0.98 },
-        [SC.GUILD_STORE_PURCHASE] = { 0.72, 0.68, 0.98 },
-        [SC.RETURNED_MAIL] = { 0.72, 0.68, 0.98 },
-        [SC.SYSTEM_MAIL] = { 0.72, 0.68, 0.98 },
-        [SC.RESOURCE_NODE] = { 0.35, 0.85, 0.35 },
-        [SC.SURVEY_NODE] = { 0.35, 0.85, 0.35 },
-        [SC.FISHING] = { 0.35, 0.85, 0.35 },
-        [SC.WORLD_CONTAINER] = { 0.88, 0.85, 0.76 },
-        [SC.WORLD_LOOT] = { 0.88, 0.85, 0.76 },
-        [SC.TREASURE] = { 1.0, 0.68, 0.28 },
-        [SC.OWNED_CONTAINER] = STOLEN_OWNED_COLOR,
-        [SC.PICKPOCKET] = STOLEN_OTHER_COLOR,
-        [SC.CORPSE] = { 0.86, 0.58, 0.62 },
-        [SC.UNKNOWN] = { 0.65, 0.65, 0.65 },
+        [ST.CONTAINER] = { 0.93, 0.86, 0.55 },
+        [ST.QUEST_REWARD] = { 0.93, 0.86, 0.55 },
+        [ST.MAIL] = { 0.72, 0.68, 0.98 },
+        [ST.RESOURCE_NODE] = { 0.35, 0.85, 0.35 },
+        [ST.FISHING] = { 0.35, 0.85, 0.35 },
+        [ST.WORLD_LOOT] = { 0.88, 0.85, 0.76 },
+        [ST.TREASURE] = { 1.0, 0.68, 0.28 },
+        [ST.PICKPOCKET] = STOLEN_OTHER_COLOR,
+        [ST.CORPSE] = { 0.86, 0.58, 0.62 },
+        [ST.UNKNOWN] = { 0.65, 0.65, 0.65 },
     }
 end
 
-function LTT.GetSourceColor(sourceType, isStolen)
+function LTT.GetSourceColor(sourceType, subSourceType, isStolen)
     InitSourceColors()
-    local SC = LibLootTracker and LibLootTracker.SOURCE_CATEGORY
+    local ST = LibLootTracker and LibLootTracker.SOURCE_TYPE
+    local SST = LibLootTracker and LibLootTracker.SUB_SOURCE_TYPE
     if isStolen then
-        if SC and sourceType == SC.TREASURE then
+        if ST and sourceType == ST.TREASURE then
             return STOLEN_TREASURE_COLOR[1], STOLEN_TREASURE_COLOR[2], STOLEN_TREASURE_COLOR[3]
         end
-        if SC and sourceType == SC.OWNED_CONTAINER then
+        if SST and subSourceType == SST.OWNED_CONTAINER then
             return STOLEN_OWNED_COLOR[1], STOLEN_OWNED_COLOR[2], STOLEN_OWNED_COLOR[3]
         end
         return STOLEN_OTHER_COLOR[1], STOLEN_OTHER_COLOR[2], STOLEN_OTHER_COLOR[3]
+    end
+    if SST and subSourceType == SST.HIRELING_MAIL then
+        return 0.55, 0.82, 0.98
+    end
+    if SST and subSourceType == SST.WORLD_CONTAINER then
+        return 0.88, 0.85, 0.76
     end
     local c = SOURCE_COLORS and SOURCE_COLORS[sourceType]
     if c then
@@ -169,9 +169,11 @@ local function AppendSessionLogLine(line)
     end
 end
 
-function LTT.AddLog(sourceCategory, sourceName, itemName, quantity, itemCategory, isStolen, rawLink)
+function LTT.AddLog(sourceType, subSourceType, sourceName, itemName, quantity, itemCategory, isStolen, rawLink)
     local stolenTag = isStolen and "[Stolen] " or ""
     local timestamp = GetTimeString()
+    local sub = (subSourceType and subSourceType ~= "") and subSourceType or sourceType
+    local sourceLabel = (sub ~= sourceType) and string.format("%s/%s", tostring(sourceType), tostring(sub)) or tostring(sourceType)
 
     -- Colored Chat Output (avoid bare single '|' separators; unescaped '|' corrupts subsequent |c color codes in chat)
     if LTT.ChatOutputEnabled and CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
@@ -179,7 +181,7 @@ function LTT.AddLog(sourceCategory, sourceName, itemName, quantity, itemCategory
         local chatMsg = string.format("%s %s - Source: %s %s - Item: %s%s",
             Colorize("[LTT]", "00FFFF"),
             Colorize(EscapePipes(itemCategory), "FFA500"),
-            Colorize("[" .. EscapePipes(sourceCategory) .. "]", "FFFF00"),
+            Colorize("[" .. EscapePipes(sourceLabel) .. "]", "FFFF00"),
             EscapePipes(sourceName),
             stolenTag,
             Colorize(itemText, "00FF00")
@@ -188,13 +190,14 @@ function LTT.AddLog(sourceCategory, sourceName, itemName, quantity, itemCategory
     end
 
     local plainMsg = string.format("[%s] [LTT] %s | Source: [%s] %s | Item: %s%sx %s | LINK: %s", timestamp, itemCategory,
-        sourceCategory, sourceName, stolenTag, quantity, itemName, tostring(rawLink))
+        sourceLabel, sourceName, stolenTag, quantity, itemName, tostring(rawLink))
     AppendSessionLogLine(plainMsg)
 
     table.insert(LTT.TableRows, {
         time = timestamp,
         cat = itemCategory,
-        sourceType = sourceCategory,
+        sourceType = sourceType,
+        subSourceType = sub,
         sourceName = sourceName,
         qty = tonumber(quantity) or 0,
         isStolen = isStolen == true,
@@ -306,10 +309,11 @@ local function SetupRowCallback(control, data)
             icon:SetHidden(true)
         end
     end
-    local r, g, b = LTT.GetSourceColor(data.sourceType, data.isStolen)
+    local r, g, b = LTT.GetSourceColor(data.sourceType, data.subSourceType, data.isStolen)
     SetRowLabel(control, "Time", data.time or "", r, g, b)
     SetRowLabel(control, "Cat", data.cat or "", r, g, b)
     SetRowLabel(control, "SourceType", data.sourceType or "", r, g, b)
+    SetRowLabel(control, "SubSourceType", data.subSourceType or "", r, g, b)
     SetRowLabel(control, "SourceName", data.sourceName or "", r, g, b)
     SetRowLabel(control, "Qty", tostring(data.qty or ""), r, g, b)
     SetRowLabel(control, "Stolen", data.isStolen and "Yes" or "", r, g, b)
@@ -450,7 +454,8 @@ end
 local function OnLibLootReceived(payload)
     if not LTT.Enabled or type(payload) ~= "table" then return end
     LTT.AddLog(
-        payload.sourceCategory,
+        payload.sourceType,
+        payload.subSourceType,
         payload.sourceName,
         payload.itemName,
         payload.quantity,
@@ -535,6 +540,21 @@ function LTT.OnPanelShown(panel)
     else
         BindChecks(panel or boundPanel)
         LTT.SetView(currentView)
+    end
+end
+
+function LTT.OnPanelResized(panel)
+    if panel then
+        boundPanel = panel
+    end
+    if currentView ~= "table" then return end
+    local list = GetTableControls()
+    if not list then return end
+    if type(ZO_ScrollList_SetHeight) == "function" and list.GetHeight then
+        ZO_ScrollList_SetHeight(list, list:GetHeight())
+    end
+    if type(ZO_ScrollList_Commit) == "function" then
+        ZO_ScrollList_Commit(list)
     end
 end
 

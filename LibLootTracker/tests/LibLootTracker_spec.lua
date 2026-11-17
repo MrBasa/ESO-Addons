@@ -5,7 +5,8 @@ local REAL_G = _G
 Taneth("LibLootTracker", function()
     local Lib = LibLootTracker
     local I = Lib.Internal
-    local SC = Lib.SOURCE_CATEGORY
+    local ST = Lib.SOURCE_TYPE
+    local SST = Lib.SUB_SOURCE_TYPE
     local IC = Lib.ITEM_CATEGORY
     local S = Lib._state
     local capturedLogs
@@ -35,7 +36,8 @@ Taneth("LibLootTracker", function()
         activeStubs = {}
         lootCallback = function(payload)
             table.insert(capturedLogs, {
-                sourceCat = payload.sourceCategory,
+                sourceType = payload.sourceType,
+                subSourceType = payload.subSourceType,
                 sourceName = payload.sourceName,
                 itemName = payload.itemName,
                 qty = payload.quantity,
@@ -236,77 +238,184 @@ Taneth("LibLootTracker", function()
         end)
 
         it("classifies world containers, owned containers, chests, thieves troves, treasure maps, survey nodes, heavy sacks, corpses, pickpocketing, and fishing holes", function()
-            local cat, name
+            local st, sst, name
 
-            cat, name = I.ClassifyWorldSource("Meal", 0, "Search", false, 0)
-            assert.equals(SC.WORLD_CONTAINER, cat)
+            st, sst, name = I.ClassifyWorldSource("Meal", 0, "Search", false, 0)
+            assert.equals(ST.CONTAINER, st)
+            assert.equals(SST.WORLD_CONTAINER, sst)
             assert.equals("Meal", name)
 
-            cat, name = I.ClassifyWorldSource("Meal", 0, "Steal From", true, 0)
-            assert.equals(SC.OWNED_CONTAINER, cat)
+            st, sst, name = I.ClassifyWorldSource("Meal", 0, "Steal From", true, 0)
+            assert.equals(ST.CONTAINER, st)
+            assert.equals(SST.OWNED_CONTAINER, sst)
             assert.equals("Meal", name)
 
-            cat, name = I.ClassifyWorldSource("Wine Rack", 0, "Search", false, 0)
-            assert.equals(SC.WORLD_CONTAINER, cat)
+            st, sst, name = I.ClassifyWorldSource("Wine Rack", 0, "Search", false, 0)
+            assert.equals(ST.CONTAINER, st)
+            assert.equals(SST.WORLD_CONTAINER, sst)
             assert.equals("Wine Rack", name)
 
-            cat, name = I.ClassifyWorldSource("Mystery Vessel", 0, "Steal", false, 0)
-            assert.equals(SC.OWNED_CONTAINER, cat)
+            st, sst, name = I.ClassifyWorldSource("Mystery Vessel", 0, "Steal", false, 0)
+            assert.equals(ST.CONTAINER, st)
+            assert.equals(SST.OWNED_CONTAINER, sst)
             assert.equals("Mystery Vessel", name)
 
-            cat = I.ClassifyWorldSource("Safebox", 0, "Unlock", true, 0)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Safebox", 0, "Unlock", true, 0)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.SAFEBOX, sst)
 
-            cat = I.ClassifyWorldSource("Treasure Chest", 0, "Unlock", false, 0)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Treasure Chest", 0, "Unlock", false, 0)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.CHEST, sst)
 
-            cat = I.ClassifyWorldSource("Thieves Trove", 0, "Open", false, 0)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Thieves Trove", 0, "Open", false, 0)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.THIEVES_TROVE, sst)
 
-            cat = I.ClassifyWorldSource("Dirt Mound", 0, "Dig", false, 0)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Dirt Mound", 0, "Dig", false, 0)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.TREASURE_MAP, sst)
 
-            cat = I.ClassifyWorldSource("Heavy Sack", 0, "Search", false, 0)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Heavy Sack", 0, "Search", false, 0)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.HEAVY_SACK, sst)
 
-            cat = I.ClassifyWorldSource("Rich Rubedite Ore", INTERACTION_HARVEST, "Mine", false, 0)
-            assert.equals(SC.SURVEY_NODE, cat)
+            st, sst = I.ClassifyWorldSource("Rich Rubedite Ore", INTERACTION_HARVEST, "Mine", false, 0)
+            assert.equals(ST.RESOURCE_NODE, st)
+            assert.equals(SST.SURVEY_NODE, sst)
 
-            cat = I.ClassifyWorldSource("Lush Ancestor Silk", INTERACTION_HARVEST, "Collect", false, 0)
-            assert.equals(SC.SURVEY_NODE, cat)
+            st, sst = I.ClassifyWorldSource("Lush Ancestor Silk", INTERACTION_HARVEST, "Collect", false, 0)
+            assert.equals(ST.RESOURCE_NODE, st)
+            assert.equals(SST.SURVEY_NODE, sst)
 
-            cat = I.ClassifyWorldSource("Ancestor Silk", INTERACTION_HARVEST, "Collect", false, 0)
-            assert.equals(SC.RESOURCE_NODE, cat)
+            st, sst = I.ClassifyWorldSource("Ancestor Silk", INTERACTION_HARVEST, "Collect", false, 0)
+            assert.equals(ST.RESOURCE_NODE, st)
+            assert.equals(SST.RESOURCE_NODE, sst)
 
-            cat = I.ClassifyWorldSource("Bandit", 0, "Loot", false, 0, true)
-            assert.equals(SC.CORPSE, cat)
+            st, sst = I.ClassifyWorldSource("Bandit", 0, "Loot", false, 0, true)
+            assert.equals(ST.CORPSE, st)
+            assert.equals(SST.CORPSE, sst)
 
-            cat = I.ClassifyWorldSource("Gryphon", 0, "Search", false, 0, true)
-            assert.equals(SC.CORPSE, cat)
+            st, sst = I.ClassifyWorldSource("Gryphon", 0, "Search", false, 0, true)
+            assert.equals(ST.CORPSE, st)
+            assert.equals(SST.CORPSE, sst)
 
-            cat = I.ClassifyWorldSource("Psijic Portal", 0, "Loot", false, 0, false)
-            assert.equals(SC.RESOURCE_NODE, cat)
+            -- Dead unit behind a fixture container (e.g. Spider corpse behind Heavy Sack / Desk)
+            st, sst = I.ClassifyWorldSource("Heavy Sack", 0, "Search", false, 0, true, false, false, INTERACT_TARGET_TYPE_FIXTURE)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.HEAVY_SACK, sst)
 
-            cat = I.ClassifyWorldSource("Giant Clam", 0, "Open", false, 0, false)
-            assert.equals(SC.RESOURCE_NODE, cat)
+            st, sst = I.ClassifyWorldSource("Desk", 0, "Search", false, 0, true, false, false, INTERACT_TARGET_TYPE_FIXTURE)
+            assert.equals(ST.CONTAINER, st)
+            assert.equals(SST.WORLD_CONTAINER, sst)
 
-            cat = I.ClassifyWorldSource("Versteckte Truhe", 0, "Unlock", false, ADDITIONAL_INTERACT_INFO_LOCKED, false, false)
-            assert.equals(SC.TREASURE, cat)
+            -- Livestock / 1-HP critter (e.g. Sheep/Cow/Spider/Snake): DoesUnitExist("reticleover") is false, targetType is OBJECT -> Corpse
+            st, sst = I.ClassifyWorldSource("Sheep", 2, "Search", true, 0, false, false, false, INTERACT_TARGET_TYPE_OBJECT)
+            assert.equals(ST.CORPSE, st)
+            assert.equals(SST.CORPSE, sst)
 
-            cat = I.ClassifyWorldSource("Erdhaufen", INTERACTION_TREASURE_MAP, "Dig", false, 0, false, false)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Psijic Portal", 0, "Loot", false, 0, false)
+            assert.equals(ST.RESOURCE_NODE, st)
+            assert.equals(SST.PSIJIC_PORTAL, sst)
 
-            cat = I.ClassifyWorldSource("Unknown Locked Object", 0, "Unlock", false, 0, false, true)
-            assert.equals(SC.TREASURE, cat)
+            st, sst = I.ClassifyWorldSource("Giant Clam", 0, "Open", false, 0, false)
+            assert.equals(ST.RESOURCE_NODE, st)
+            assert.equals(SST.GIANT_CLAM, sst)
 
-            cat = I.ClassifyWorldSource("Noble Citizen", INTERACTION_PICKPOCKET, "Pickpocket", true, 0)
-            assert.equals(SC.PICKPOCKET, cat)
+            st, sst = I.ClassifyWorldSource("Versteckte Truhe", 0, "Unlock", false, ADDITIONAL_INTERACT_INFO_LOCKED, false, false)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.TREASURE, sst)
 
-            cat = I.ClassifyWorldSource("Foul Water", 0, "Fish", false, ADDITIONAL_INTERACT_INFO_FISHING_NODE)
-            assert.equals(SC.FISHING, cat)
+            st, sst = I.ClassifyWorldSource("Erdhaufen", INTERACTION_TREASURE_MAP, "Dig", false, 0, false, false)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.TREASURE_MAP, sst)
 
-            cat = I.ClassifyWorldSource("Unknown Object", 0, "Interact", false, 0)
-            assert.equals(SC.WORLD_LOOT, cat)
+            st, sst = I.ClassifyWorldSource("Unknown Locked Object", 0, "Unlock", false, 0, false, true)
+            assert.equals(ST.TREASURE, st)
+            assert.equals(SST.TREASURE, sst)
+
+            st, sst = I.ClassifyWorldSource("Noble Citizen", INTERACTION_PICKPOCKET, "Pickpocket", true, 0)
+            assert.equals(ST.PICKPOCKET, st)
+            assert.equals(SST.PICKPOCKET, sst)
+
+            st, sst = I.ClassifyWorldSource("Foul Water", 0, "Fish", false, ADDITIONAL_INTERACT_INFO_FISHING_NODE)
+            assert.equals(ST.FISHING, st)
+            assert.equals(SST.FISHING_HOLE, sst)
+
+            st, sst = I.ClassifyWorldSource("Unknown Object", 0, "Interact", false, 0)
+            assert.equals(ST.WORLD_LOOT, st)
+            assert.equals(SST.WORLD_LOOT, sst)
+        end)
+
+        it("does not mark containers as isDeadUnit when reticleover is a different dead unit", function()
+            StubGlobal("DoesUnitExist", function(tag) return tag == "reticleover" end)
+            StubGlobal("IsUnitDead", function(tag) return tag == "reticleover" end)
+            StubGlobal("GetUnitName", function() return "Spider" end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Heavy Sack", false, false, 0, nil, nil, false
+            end)
+            assert.is_true(I.CaptureInteractTarget(nil, false))
+            assert.is_false(S.lockedInteractTarget.isDeadUnit)
+
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Spider", false, false, 0, nil, nil, false
+            end)
+            assert.is_true(I.CaptureInteractTarget(nil, false))
+            assert.is_true(S.lockedInteractTarget.isDeadUnit)
+        end)
+
+        it("remembers living unit names from reticleover so Search loot resolves as Corpse even when GetLootTargetInfo is NONE", function()
+            local fakeTime = 20000
+            StubGlobal("GetGameTimeMilliseconds", function() return fakeTime end)
+            StubGlobal("DoesUnitExist", function(tag) return tag == "reticleover" end)
+            StubGlobal("IsUnitDead", function() return false end)
+            StubGlobal("GetUnitName", function() return "Scuttler" end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return nil, nil, false, false, 0, nil, nil, false
+            end)
+            I.OnReticleTargetChanged()
+
+            -- Dead critter: reticleover unit is gone, GetLootTargetInfo is NONE, action is Search
+            fakeTime = 22000
+            StubGlobal("DoesUnitExist", function() return false end)
+            StubGlobal("GetUnitName", function() return "" end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Scuttler", false, false, 0, nil, nil, false
+            end)
+            StubGlobal("GetLootTargetInfo", function()
+                return "", INTERACT_TARGET_TYPE_NONE, "", false
+            end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_INGREDIENT, 0 end)
+            assert.is_true(I.CaptureInteractTarget(nil, false))
+            I.OnLootReceived(0, "Player", MakeLink(34321, "Poultry"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 34321, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.CORPSE, capturedLogs[1].sourceType)
+            assert.equals(SST.CORPSE, capturedLogs[1].subSourceType)
+            assert.equals("Scuttler", capturedLogs[1].sourceName)
+        end)
+
+        it("resolves LockedInteract AoE corpse loot as CorpseAoE with (AoE) suffix when targetType is INTERACT_TARGET_TYPE_AOE_LOOT", function()
+            local fakeTime = 30000
+            StubGlobal("GetGameTimeMilliseconds", function() return fakeTime end)
+            StubGlobal("DoesUnitExist", function(tag) return tag == "reticleover" end)
+            StubGlobal("IsUnitDead", function(tag) return tag == "reticleover" end)
+            StubGlobal("GetUnitName", function() return "Spider" end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Spider", false, false, 0, nil, nil, false
+            end)
+            StubGlobal("GetLootTargetInfo", function()
+                return "Spider", INTERACT_TARGET_TYPE_AOE_LOOT, "Loot", false
+            end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_INGREDIENT, 0 end)
+            assert.is_true(I.CaptureInteractTarget(nil, false))
+
+            I.OnLootReceived(0, "Player", MakeLink(77584, "Spider Egg"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 77584, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.CORPSE, capturedLogs[1].sourceType)
+            assert.equals(SST.CORPSE_AOE, capturedLogs[1].subSourceType)
+            assert.equals("Spider (AoE)", capturedLogs[1].sourceName)
         end)
 
         it("attributes lockpicked stolen safebox loot through OnBeginLockpick -> OnLockpickSuccess -> OnLootUpdated -> OnLootReceived", function()
@@ -337,7 +446,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", tapestryLink, 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, true)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.TREASURE, capturedLogs[1].sourceCat)
+            assert.equals(ST.TREASURE, capturedLogs[1].sourceType)
+            assert.equals(SST.SAFEBOX, capturedLogs[1].subSourceType)
             assert.equals("Safebox", capturedLogs[1].sourceName)
             assert.equals(IC.TREASURE, capturedLogs[1].itemCat)
             assert.is_true(capturedLogs[1].isStolen)
@@ -354,7 +464,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", link, 1, 0, LOOT_TYPE_ITEM, true, false, nil, 135142, false)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.DAILY_WRIT_REWARD, capturedLogs[1].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.DAILY_WRIT_REWARD, capturedLogs[1].subSourceType)
             assert.equals("Blacksmith's Crate", capturedLogs[1].sourceName)
 
             -- Non-writ inventory container (e.g. Transmute Geode / Wet Gunny Sack)
@@ -365,7 +476,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", MakeLink(71198, "Transmute Crystal"), 5, 0, LOOT_TYPE_ITEM, true, false, nil, 71198, false)
 
             assert.equals(2, #capturedLogs)
-            assert.equals(SC.INVENTORY_COFFER, capturedLogs[2].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[2].sourceType)
+            assert.equals(SST.INVENTORY_COFFER, capturedLogs[2].subSourceType)
             assert.equals("Transmute Geode", capturedLogs[2].sourceName)
         end)
 
@@ -380,7 +492,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", link, 1, 0, LOOT_TYPE_ITEM, true, true, nil, 62714, true)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.PICKPOCKET, capturedLogs[1].sourceCat)
+            assert.equals(ST.PICKPOCKET, capturedLogs[1].sourceType)
+            assert.equals(SST.PICKPOCKET, capturedLogs[1].subSourceType)
             assert.equals("Noble Citizen", capturedLogs[1].sourceName)
         end)
     end)
@@ -398,7 +511,7 @@ Taneth("LibLootTracker", function()
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_INGREDIENT, 0 end)
 
             S.expectedLoot["Jazbay Grapes"] = {
-                { lootId = 1, sourceCat = SC.WORLD_CONTAINER, sourceName = "Sack", category = IC.MATERIAL, time = 10000 },
+                { lootId = 1, sourceType = ST.CONTAINER, subSourceType = SST.WORLD_CONTAINER, sourceName = "Sack", category = IC.MATERIAL, time = 10000 },
             }
             S.lockedInteractTarget = {
                 name = "Barrel",
@@ -414,7 +527,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", MakeLink(28610, "Jazbay Grapes"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 28610, false)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.UNKNOWN, capturedLogs[1].sourceCat)
+            assert.equals(ST.UNKNOWN, capturedLogs[1].sourceType)
+            assert.equals(SST.UNKNOWN, capturedLogs[1].subSourceType)
             assert.equals("Unknown", capturedLogs[1].sourceName)
         end)
 
@@ -424,14 +538,15 @@ Taneth("LibLootTracker", function()
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
 
             S.expectedLoot["Silver Comb"] = {
-                { lootId = 1, sourceCat = SC.WORLD_CONTAINER, sourceName = "Nightstand", category = IC.TREASURE, time = 10000 },
+                { lootId = 1, sourceType = ST.CONTAINER, subSourceType = SST.WORLD_CONTAINER, sourceName = "Nightstand", category = IC.TREASURE, time = 10000 },
             }
 
             fakeTime = 10200
             I.OnLootReceived(0, "Player", MakeLink(62714, "Silver Comb"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, true)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.OWNED_CONTAINER, capturedLogs[1].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.OWNED_CONTAINER, capturedLogs[1].subSourceType)
             assert.equals("Nightstand", capturedLogs[1].sourceName)
             assert.is_true(capturedLogs[1].isStolen)
         end)
@@ -449,14 +564,15 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", MakeLink(28610, "Jazbay Grapes"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 28610, false)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.WORLD_CONTAINER, capturedLogs[1].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.WORLD_CONTAINER, capturedLogs[1].subSourceType)
             assert.equals("Crate", capturedLogs[1].sourceName)
         end)
-        it("classifies Hidden Treasure Bag as Treasure, AoE corpse loot as Corpse, and insects as Resource Node", function()
+        it("classifies Hidden Treasure Bag as Treasure, AoE corpse loot as CorpseAoE with (AoE), and insects as Critter", function()
             local fakeTime = 20000
             StubGlobal("GetGameTimeMilliseconds", function() return fakeTime end)
 
-            -- Hidden Treasure Bag (Inventory Coffer -> Treasure)
+            -- Hidden Treasure Bag (Inventory Coffer -> Treasure / HiddenTreasureBag)
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
             StubGlobal("GetLootTargetInfo", function()
                 return "Hidden Treasure Bag", INTERACT_TARGET_TYPE_ITEM, "Use", false
@@ -464,22 +580,25 @@ Taneth("LibLootTracker", function()
             StubGlobal("GetNumLootItems", function() return 0 end)
             I.UpdateLastLootTarget()
             I.OnLootReceived(0, "Player", MakeLink(62714, "Silver Comb"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, false)
-            assert.equals(SC.TREASURE, capturedLogs[1].sourceCat)
+            assert.equals(ST.TREASURE, capturedLogs[1].sourceType)
+            assert.equals(SST.HIDDEN_TREASURE_BAG, capturedLogs[1].subSourceType)
             assert.equals("Hidden Treasure Bag", capturedLogs[1].sourceName)
 
-            -- AoE Loot on corpses -> Corpse
+            -- AoE Loot on corpses -> Corpse / CorpseAoE with "{target} (AoE)"
             Lib.ResetState()
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_ARMOR, 0 end)
             StubGlobal("GetLootTargetInfo", function()
-                return "Coral Crab", INTERACT_TARGET_TYPE_AOE_LOOT, "Search", false
+                return "Reef Viper", INTERACT_TARGET_TYPE_AOE_LOOT, "Search", false
             end)
             I.UpdateLastLootTarget()
             I.OnLootReceived(0, "Player", MakeLink(12345, "Crab Chitin Cuirass"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 12345, false)
-            assert.equals(SC.CORPSE, capturedLogs[2].sourceCat)
-            assert.equals("Coral Crab", capturedLogs[2].sourceName)
+            assert.equals(ST.CORPSE, capturedLogs[2].sourceType)
+            assert.equals(SST.CORPSE_AOE, capturedLogs[2].subSourceType)
+            assert.equals("Reef Viper (AoE)", capturedLogs[2].sourceName)
 
-            -- Overland insects (Torchbug / Butterfly) -> Resource Node via Reagent/Lure promotion
+            -- Overland insects (Torchbug / Butterfly) -> ResourceNode / Critter via Reagent/Lure promotion
             Lib.ResetState()
+            StubGlobal("GetLootTargetInfo", function() return "", INTERACT_TARGET_TYPE_NONE, "", false end)
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_REAGENT, 0 end)
             StubGlobal("GetGameCameraInteractableActionInfo", function()
                 return "Take", "Torchbug", false, false, 0, nil, nil, false
@@ -488,7 +607,8 @@ Taneth("LibLootTracker", function()
             StubGlobal("IsUnitDead", function() return false end)
             I.CaptureInteractTarget(nil, false)
             I.OnLootReceived(0, "Player", MakeLink(42861, "Torchbug Thorax"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 42861, false)
-            assert.equals(SC.RESOURCE_NODE, capturedLogs[3].sourceCat)
+            assert.equals(ST.RESOURCE_NODE, capturedLogs[3].sourceType)
+            assert.equals(SST.CRITTER, capturedLogs[3].subSourceType)
             assert.equals("Torchbug", capturedLogs[3].sourceName)
 
             Lib.ResetState()
@@ -498,8 +618,22 @@ Taneth("LibLootTracker", function()
             end)
             I.CaptureInteractTarget(nil, false)
             I.OnLootReceived(0, "Player", MakeLink(42870, "Insect Parts"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 42870, false)
-            assert.equals(SC.RESOURCE_NODE, capturedLogs[4].sourceCat)
+            assert.equals(ST.RESOURCE_NODE, capturedLogs[4].sourceType)
+            assert.equals(SST.CRITTER, capturedLogs[4].subSourceType)
             assert.equals("Butterfly", capturedLogs[4].sourceName)
+
+            -- 1-HP critter with "Search" action & expired/empty GetLootTargetInfo() (e.g. Frog / Spider / Snake)
+            Lib.ResetState()
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_LURE, 0 end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Frog", false, false, 0, nil, nil, false
+            end)
+            StubGlobal("GetLootTargetInfo", function() return "", 0, "", false end)
+            I.CaptureInteractTarget(nil, false)
+            I.OnLootReceived(0, "Player", MakeLink(42870, "Guts, Lake Bait"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 42870, false)
+            assert.equals(ST.RESOURCE_NODE, capturedLogs[5].sourceType)
+            assert.equals(SST.CRITTER, capturedLogs[5].subSourceType)
+            assert.equals("Frog", capturedLogs[5].sourceName)
         end)
     end)
 
@@ -518,12 +652,47 @@ Taneth("LibLootTracker", function()
                 return m[1], m[2], m[3], m[4], m[5], m[6], m[7], m[8], m[9]
             end)
 
-            assert.equals(SC.HIRELING_MAIL, I.ClassifyMail(1))
-            assert.equals(SC.PLAYER_MAIL, I.ClassifyMail(2))
-            assert.equals(SC.GUILD_STORE_PURCHASE, I.ClassifyMail(3))
-            assert.equals(SC.RETURNED_MAIL, I.ClassifyMail(4))
-            assert.equals(SC.SYSTEM_MAIL, I.ClassifyMail(5))
-            assert.equals(SC.HIRELING_MAIL, I.ClassifyMail(6))
+            local st, sst
+            st, sst = I.ClassifyMail(1)
+            assert.equals(ST.MAIL, st)
+            assert.equals(SST.HIRELING_MAIL, sst)
+            st, sst = I.ClassifyMail(2)
+            assert.equals(ST.MAIL, st)
+            assert.equals(SST.PLAYER_MAIL, sst)
+            st, sst = I.ClassifyMail(3)
+            assert.equals(ST.MAIL, st)
+            assert.equals(SST.GUILD_STORE_PURCHASE, sst)
+            st, sst = I.ClassifyMail(4)
+            assert.equals(ST.MAIL, st)
+            assert.equals(SST.RETURNED_MAIL, sst)
+            st, sst = I.ClassifyMail(5)
+            assert.equals(ST.MAIL, st)
+            assert.equals(SST.SYSTEM_MAIL, sst)
+            st, sst = I.ClassifyMail(6)
+            assert.equals(ST.MAIL, st)
+            assert.equals(SST.HIRELING_MAIL, sst)
+        end)
+
+        it("matches all UESP hireling senders literally (including hyphenated names)", function()
+            local hirelingSenders = {
+                "Abnab", "Aksel Rockbiter", "Eron Salt", "Ezdab", "Farrokh",
+                "Gaereleth Surefoot", "Gavin Gavonne", "Granny Gravius",
+                "Karamel Little-Leaf", "Low-Neck", "Ludovic Laumont",
+                "Madam Firilanya", "Margog the Hammer", "Melina Cassel",
+                "Nonette Gavonne", "Orbinor", "Pacrooti", "Sixul the Thorough",
+                "Uraviin Dres", "Urbek", "Valgus the Barrow-breaker",
+                "Valinka Stoneheaver", "Valyne Hlan", "Veesk-Olan",
+                "Velothril Sisters", "Zukki-dar",
+            }
+            for _, sender in ipairs(hirelingSenders) do
+                StubGlobal("GetMailItemInfo", function()
+                    return sender, sender, "Your shipment", "", false, true, false, false, 1
+                end)
+                local st, sst, name = I.ClassifyMail(100)
+                assert.equals(ST.MAIL, st, "Expected Mail for " .. sender)
+                assert.equals(SST.HIRELING_MAIL, sst, "Expected HirelingMail for " .. sender)
+                assert.equals(sender, name)
+            end
         end)
 
         it("logs pre-loaded single-mail attachment links immediately without queuing strict matches", function()
@@ -540,7 +709,8 @@ Taneth("LibLootTracker", function()
 
             assert.equals(0, #S.pendingMailStrictMatches)
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.HIRELING_MAIL, capturedLogs[1].sourceCat)
+            assert.equals(ST.MAIL, capturedLogs[1].sourceType)
+            assert.equals(SST.HIRELING_MAIL, capturedLogs[1].subSourceType)
             assert.equals(6, capturedLogs[1].qty)
         end)
 
@@ -566,7 +736,8 @@ Taneth("LibLootTracker", function()
             I.OnInventoryUpdate(0, BAG_VIRTUAL, 71198, false, 0, 0, 6)
             assert.equals(0, #S.pendingMailStrictMatches)
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.HIRELING_MAIL, capturedLogs[1].sourceCat)
+            assert.equals(ST.MAIL, capturedLogs[1].sourceType)
+            assert.equals(SST.HIRELING_MAIL, capturedLogs[1].subSourceType)
             assert.equals("Granny Gravius", capturedLogs[1].sourceName)
             assert.equals(6, capturedLogs[1].qty)
             assert.equals(IC.MATERIAL, capturedLogs[1].itemCat)
@@ -616,8 +787,9 @@ Taneth("LibLootTracker", function()
 
             I.PrepareBulkMailTake(MAIL_CATEGORY_SYSTEM_MAIL)
             assert.is_not_nil(S.pendingBulkMailTake)
-            assert.equals(SC.MAIL, S.pendingBulkMailTake.sourceCat)
-            assert.equals("Take All (1 Guild Store Purchase, 1 Hireling Mail)", S.pendingBulkMailTake.sourceName)
+            assert.equals(ST.MAIL, S.pendingBulkMailTake.sourceType)
+            assert.equals(SST.MAIL, S.pendingBulkMailTake.subSourceType)
+            assert.equals("Take All (1 GuildStorePurchase, 1 HirelingMail)", S.pendingBulkMailTake.sourceName)
 
             I.OnInventoryUpdate(0, BAG_VIRTUAL, 71198, false, 0, 0, 12)
             I.OnInventoryUpdate(0, BAG_BACKPACK, 5, true, 0, 0, 0)
@@ -662,7 +834,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", MakeLink(135142, "Silver Ounce"), 3, 0, LOOT_TYPE_ITEM, true, false, nil, 135142)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.DAILY_WRIT_REWARD, capturedLogs[1].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.DAILY_WRIT_REWARD, capturedLogs[1].subSourceType)
             assert.equals("Shipment of Ounces V", capturedLogs[1].sourceName)
             assert.equals("Silver Ounce", capturedLogs[1].itemName)
             assert.equals(3, capturedLogs[1].qty)
@@ -686,7 +859,8 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", MakeLink(121297, "Clothier's Satchel (Cloth) X"), 1, 0, LOOT_TYPE_ITEM, true, false)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.QUEST_REWARD, capturedLogs[1].sourceCat)
+            assert.equals(ST.QUEST_REWARD, capturedLogs[1].sourceType)
+            assert.equals(SST.DELIVERY_CRATE, capturedLogs[1].subSourceType)
             assert.equals("Clothier Delivery Crate", capturedLogs[1].sourceName)
             assert.equals("Clothier's Satchel (Cloth) X", capturedLogs[1].itemName)
         end)
@@ -722,13 +896,16 @@ Taneth("LibLootTracker", function()
             I.OnLootReceived(0, "Player", MakeLink(34311, "Apples"), 2, 0, LOOT_TYPE_ITEM, true, false)
 
             assert.equals(3, #capturedLogs)
-            assert.equals(SC.DAILY_WRIT_REWARD, capturedLogs[1].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.DAILY_WRIT_REWARD, capturedLogs[1].subSourceType)
             assert.equals("Enchanter's Coffer X", capturedLogs[1].sourceName)
             assert.equals("Superb Glyph of Poison", capturedLogs[1].itemName)
-            assert.equals(SC.DAILY_WRIT_REWARD, capturedLogs[2].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[2].sourceType)
+            assert.equals(SST.DAILY_WRIT_REWARD, capturedLogs[2].subSourceType)
             assert.equals("Enchanter's Coffer X", capturedLogs[2].sourceName)
             assert.equals("Soul Gem (Empty)", capturedLogs[2].itemName)
-            assert.equals(SC.WORLD_CONTAINER, capturedLogs[3].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[3].sourceType)
+            assert.equals(SST.WORLD_CONTAINER, capturedLogs[3].subSourceType)
             assert.equals("Apple Basket", capturedLogs[3].sourceName)
             assert.equals("Apples", capturedLogs[3].itemName)
         end)
@@ -757,7 +934,8 @@ Taneth("LibLootTracker", function()
             I.OnCurrencyUpdate(0, curtMoney, locChar, 1045, 1000, reasonStolen)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.OWNED_CONTAINER, capturedLogs[1].sourceCat)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.OWNED_CONTAINER, capturedLogs[1].subSourceType)
             assert.equals("Coins", capturedLogs[1].sourceName)
             assert.equals("Gold", capturedLogs[1].itemName)
             assert.equals(45, capturedLogs[1].qty)
@@ -779,7 +957,8 @@ Taneth("LibLootTracker", function()
             I.OnCurrencyUpdate(0, curtMoney, locChar, 512, 500, reasonLoot)
 
             assert.equals(1, #capturedLogs)
-            assert.equals(SC.WORLD_LOOT, capturedLogs[1].sourceCat)
+            assert.equals(ST.WORLD_LOOT, capturedLogs[1].sourceType)
+            assert.equals(SST.WORLD_LOOT, capturedLogs[1].subSourceType)
             assert.equals("Pile of Coins", capturedLogs[1].sourceName)
             assert.equals(12, capturedLogs[1].qty)
             assert.equals(IC.CURRENCY, capturedLogs[1].itemCat)
@@ -794,7 +973,8 @@ Taneth("LibLootTracker", function()
             I.OnCurrencyUpdate(0, curtMoney, locChar, 550, 512, reasonPickpocket)
 
             assert.equals(2, #capturedLogs)
-            assert.equals(SC.PICKPOCKET, capturedLogs[2].sourceCat)
+            assert.equals(ST.PICKPOCKET, capturedLogs[2].sourceType)
+            assert.equals(SST.PICKPOCKET, capturedLogs[2].subSourceType)
             assert.equals("Noble Citizen", capturedLogs[2].sourceName)
             assert.equals(38, capturedLogs[2].qty)
             assert.is_true(capturedLogs[2].isStolen)
@@ -848,12 +1028,14 @@ Taneth("LibLootTracker", function()
             I.OnInventoryUpdate(0, BAG_VIRTUAL, 64222, false, 0, defaultReason, 1)
 
             assert.equals(2, #capturedLogs)
-            assert.equals(SC.FISHING, capturedLogs[1].sourceCat)
+            assert.equals(ST.FISHING, capturedLogs[1].sourceType)
+            assert.equals(SST.FISH_FILLET, capturedLogs[1].subSourceType)
             assert.equals("Fillet (Inventory)", capturedLogs[1].sourceName)
             assert.equals("Fish", capturedLogs[1].itemName)
             assert.equals(1, capturedLogs[1].qty)
             assert.equals(IC.MATERIAL, capturedLogs[1].itemCat)
-            assert.equals(SC.FISHING, capturedLogs[2].sourceCat)
+            assert.equals(ST.FISHING, capturedLogs[2].sourceType)
+            assert.equals(SST.FISH_FILLET, capturedLogs[2].subSourceType)
             assert.equals("Perfect Roe", capturedLogs[2].itemName)
             assert.equals(1, capturedLogs[2].qty)
 
@@ -914,12 +1096,14 @@ Taneth("LibLootTracker", function()
 
             I.OnCraftCompleted(0, provType)
             assert.equals(2, #capturedLogs)
-            assert.equals(SC.FISHING, capturedLogs[1].sourceCat)
+            assert.equals(ST.FISHING, capturedLogs[1].sourceType)
+            assert.equals(SST.FISH_FILLET, capturedLogs[1].subSourceType)
             assert.equals("Fillet (3 Fish)", capturedLogs[1].sourceName)
             assert.equals("Fish", capturedLogs[1].itemName)
             assert.equals(2, capturedLogs[1].qty)
             assert.equals(IC.MATERIAL, capturedLogs[1].itemCat)
-            assert.equals(SC.FISHING, capturedLogs[2].sourceCat)
+            assert.equals(ST.FISHING, capturedLogs[2].sourceType)
+            assert.equals(SST.FISH_FILLET, capturedLogs[2].subSourceType)
             assert.equals("Fillet (3 Fish)", capturedLogs[2].sourceName)
             assert.equals("Perfect Roe", capturedLogs[2].itemName)
             assert.equals(1, capturedLogs[2].qty)
@@ -976,12 +1160,14 @@ Taneth("LibLootTracker", function()
             I.OnCurrencyUpdate(0, curtMoney, locChar, 1332, 1000, questReason)
 
             assert.equals(2, #capturedLogs)
-            assert.equals(SC.QUEST_REWARD, capturedLogs[1].sourceCat)
+            assert.equals(ST.QUEST_REWARD, capturedLogs[1].sourceType)
+            assert.equals(SST.QUEST_REWARD, capturedLogs[1].subSourceType)
             assert.equals("The Abyssal Cabal", capturedLogs[1].sourceName)
             assert.equals("Summerset Daily Recompense", capturedLogs[1].itemName)
             assert.equals(IC.CONTAINER, capturedLogs[1].itemCat)
 
-            assert.equals(SC.QUEST_REWARD, capturedLogs[2].sourceCat)
+            assert.equals(ST.QUEST_REWARD, capturedLogs[2].sourceType)
+            assert.equals(SST.QUEST_REWARD, capturedLogs[2].subSourceType)
             assert.equals("The Abyssal Cabal", capturedLogs[2].sourceName)
             assert.equals("Gold", capturedLogs[2].itemName)
             assert.equals(332, capturedLogs[2].qty)
