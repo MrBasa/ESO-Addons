@@ -71,8 +71,8 @@ Let me know once you've read the files and whether you want logs for the next pl
   * [x]  A2: World Container — Unowned (Grape Basket / Crate / Barrel)
   * [ ]  A3: Owned Container — Stolen (Cupboard / Nightstand / Drawers)
   * [ ]  A4: Treasure Chest (World Chest)
-  * [ ]  A5: Thieves Trove
-  * [ ]  A6: Resource Node
+  * [x]  A5: Thieves Trove
+  * [x]  A6: Resource Node
   * [ ]  A7: Survey Node (`Rich` / `Lush`)
   * [ ]  A8: Heavy Sack
   * [ ]  A9: Treasure Map (Dirt Mound)
@@ -81,6 +81,7 @@ Let me know once you've read the files and whether you want logs for the next pl
   * [ ]  A12: Fishing (Fishing Hole)
   * [ ]  A13: Pickpocketing
   * [ ]  A14: World Currency / Pile of Coins (Unowned & Stolen Gold)
+  * [x]  A15: Antiquity Excavation (Bonus Gold, Materials & Sellable Treasure)
 * **Part B — Inventory Containers & Lazy Writ Crafter (`LWC`)**
   * [ ]  B1: Daily Writ Reward Coffer — Manual Open
   * [x]  B2: Daily Writ Reward Coffer — Auto-Opened by `LWC`
@@ -463,6 +464,32 @@ Let me know once you've read the files and whether you want logs for the next pl
    Copy the output.
 4. Loot/steal the coins.
 5. Open `/ltt` -> **Raw Text Log** -> copy all lines below. *(If it does not log or logs `Unknown`, also check `/tbe` for `EVENT_CURRENCY_UPDATE` arguments and run `/tbug LibLootTracker._state`.)*
+
+**LTT Raw Text Log (`/ltt`):**
+
+```text
+
+```
+
+**Mer Torchbug Output / Notes:**
+
+```text
+
+```
+
+---
+
+### Test A15 — Antiquity Excavation (Bonus Gold, Materials & Sellable Treasure)
+
+**Verifies:** `LibLootTracker v1.3.11` `Treasure / Antiquity` tracking (`EVENT_ANTIQUITY_DIGGING_READY_TO_PLAY`, `EVENT_ANTIQUITY_DIGGING_BONUS_LOOT_UNEARTHED`, `EVENT_ANTIQUITY_DIGGING_GAME_OVER`, `EVENT_STOP_ANTIQUITY_DIGGING`, `CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD`, and `OnInventoryUpdate` / `OnLootReceived` deduplication).
+
+**Steps:**
+
+1. Scry an antiquity and travel to its **Dig Site**.
+2. Run `/reloadui` and wait for `[LTT] v1.5.2 Addon Loaded & Router Active.` (`LibLootTracker v1.3.11`).
+3. Excavate the antiquity **and** unearth at least 1 bonus loot spot (gold, materials, and/or sellable treasure).
+4. Finish the dig and exit the summary screen.
+5. Open `/ltt` -> **Raw Text Log** -> copy all lines below. *(If any bonus item or gold is missing or misclassified, paste `/tbe` events around `EVENT_ANTIQUITY_DIGGING_GAME_OVER` / `EVENT_CURRENCY_UPDATE` / `EVENT_INVENTORY_SINGLE_SLOT_UPDATE`.)*
 
 **LTT Raw Text Log (`/ltt`):**
 

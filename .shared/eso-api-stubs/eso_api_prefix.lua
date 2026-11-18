@@ -65,7 +65,7 @@ EVENT_MANAGER = {}
 ---@param self EventManager
 ---@param addonName string
 ---@param eventCode integer|string
----@param callback fun(eventCodeOrNil:any, addonNameOrNil:any)
+---@param callback fun(eventCode: integer, ...: any)
 function EVENT_MANAGER.RegisterForEvent(self, addonName, eventCode, callback) end
 
 ---@see https://wiki.esoui.com/wiki/EVENT_MANAGER:UnregisterForEvent

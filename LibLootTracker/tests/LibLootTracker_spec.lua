@@ -689,8 +689,8 @@ Taneth("LibLootTracker", function()
                     return sender, sender, "Your shipment", "", false, true, false, false, 1
                 end)
                 local st, sst, name = I.ClassifyMail(100)
-                assert.equals(ST.MAIL, st, "Expected Mail for " .. sender)
-                assert.equals(SST.HIRELING_MAIL, sst, "Expected HirelingMail for " .. sender)
+                assert.equals(ST.MAIL, st)
+                assert.equals(SST.HIRELING_MAIL, sst)
                 assert.equals(sender, name)
             end
         end)
@@ -704,7 +704,7 @@ Taneth("LibLootTracker", function()
             StubGlobal("GetAttachedItemInfo", function() return "/esoui/art/icons/test.dds", 6 end)
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, 0 end)
 
-            I.UpdateMailCache(5091865686, "MailReadable")
+            I.UpdateMailCache(5091865686)
             I.OnMailTakeSuccess(0, 5091865686)
 
             assert.equals(0, #S.pendingMailStrictMatches)
@@ -728,7 +728,7 @@ Taneth("LibLootTracker", function()
             StubGlobal("GetItemLinkIcon", function() return silkIcon end)
             StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, 0 end)
 
-            I.UpdateMailCache(5091865685, "MailReadable")
+            I.UpdateMailCache(5091865685)
             I.OnMailTakeSuccess(0, 5091865685)
             assert.equals(1, #S.pendingMailStrictMatches)
             assert.equals(0, #capturedLogs)
@@ -743,7 +743,7 @@ Taneth("LibLootTracker", function()
             assert.equals(IC.MATERIAL, capturedLogs[1].itemCat)
 
             -- Queue another and expire after 10001ms
-            I.UpdateMailCache(5091865685, "MailReadable")
+            I.UpdateMailCache(5091865685)
             I.OnMailTakeSuccess(0, 5091865685)
             assert.equals(1, #S.pendingMailStrictMatches)
             fakeTime = 30001
@@ -1172,6 +1172,128 @@ Taneth("LibLootTracker", function()
             assert.equals("Gold", capturedLogs[2].itemName)
             assert.equals(332, capturedLogs[2].qty)
             assert.equals(IC.CURRENCY, capturedLogs[2].itemCat)
+        end)
+    end)
+
+    describe("Antiquity Digging Bonus Loot & Gold", function()
+        it("tracks bonus materials, sellable treasure items, and gold from antiquity digs without double-logging", function()
+            local now = 100000
+            local curtMoney = CURT_MONEY or 1
+            local locChar = CURRENCY_LOCATION_CHARACTER or 0
+            local antiquityReason = CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD or 11
+            local victoryFlag = ANTIQUITY_DIGGING_GAME_OVER_FLAGS_VICTORY or 0
+            local abortFlag = ANTIQUITY_DIGGING_GAME_OVER_FLAGS_ABORTED or 4
+            local defaultReason = INVENTORY_UPDATE_REASON_DEFAULT or 0
+
+            local silkLink = MakeLink(71198, "Raw Ancestor Silk")
+            local treasureLink = MakeLink(62714, "Ancient Bronze Coin")
+
+            StubGlobal("GetGameTimeMilliseconds", function() return now end)
+            StubGlobal("GetDigSpotAntiquityId", function() return 42 end)
+            StubGlobal("GetAntiquityName", function(id)
+                if id == 42 then return "Torc of Tonal Constancy" end
+                return ""
+            end)
+            StubGlobal("GetCurrencyName", function() return "Gold" end)
+            StubGlobal("GetItemLink", function(bagId, slot)
+                if bagId == BAG_VIRTUAL and slot == 71198 then return silkLink end
+                if bagId == BAG_BACKPACK and slot == 9 then return treasureLink end
+                return ""
+            end)
+            StubGlobal("GetSlotStackSize", function(bagId, slot)
+                if bagId == BAG_BACKPACK and slot == 9 then return 1, 1 end
+                return 0, 0
+            end)
+            StubGlobal("GetItemLinkItemType", function(link)
+                local id = tonumber(tostring(link):match("|H%d+:item:(%d+):"))
+                if id == 71198 then return ITEMTYPE_BLACKSMITHING_RAW_MATERIAL, 0 end
+                if id == 62714 then return ITEMTYPE_TREASURE, 0 end
+                return 0, 0
+            end)
+
+            I.OnAntiquityDiggingReady()
+            I.OnAntiquityBonusLootUnearthed()
+            now = 105000
+            I.OnAntiquityDiggingGameOver(0, victoryFlag)
+
+            -- Bonus material via InvUpdate + duplicate LootReceived (must log only once)
+            I.OnInventoryUpdate(0, BAG_VIRTUAL, 71198, false, 0, defaultReason, 4)
+            I.OnLootReceived(0, "Player", silkLink, 4, 0, LOOT_TYPE_ITEM, true, false, nil, 71198, false)
+
+            -- Sellable treasure item in backpack (isNewItem with stackCountChange=0 -> GetSlotStackSize fallback)
+            I.OnInventoryUpdate(0, BAG_BACKPACK, 9, true, 0, defaultReason, 0)
+
+            -- Bonus gold via CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD
+            I.OnCurrencyUpdate(0, curtMoney, locChar, 1500, 1000, antiquityReason)
+
+            I.OnStopAntiquityDigging()
+
+            assert.equals(3, #capturedLogs)
+            assert.equals(ST.TREASURE, capturedLogs[1].sourceType)
+            assert.equals(SST.ANTIQUITY, capturedLogs[1].subSourceType)
+            assert.equals("Torc of Tonal Constancy", capturedLogs[1].sourceName)
+            assert.equals("Raw Ancestor Silk", capturedLogs[1].itemName)
+            assert.equals(4, capturedLogs[1].qty)
+            assert.equals(IC.MATERIAL, capturedLogs[1].itemCat)
+
+            assert.equals(ST.TREASURE, capturedLogs[2].sourceType)
+            assert.equals(SST.ANTIQUITY, capturedLogs[2].subSourceType)
+            assert.equals("Torc of Tonal Constancy", capturedLogs[2].sourceName)
+            assert.equals("Ancient Bronze Coin", capturedLogs[2].itemName)
+            assert.equals(1, capturedLogs[2].qty)
+            assert.equals(IC.TREASURE, capturedLogs[2].itemCat)
+
+            assert.equals(ST.TREASURE, capturedLogs[3].sourceType)
+            assert.equals(SST.ANTIQUITY, capturedLogs[3].subSourceType)
+            assert.equals("Torc of Tonal Constancy", capturedLogs[3].sourceName)
+            assert.equals("Gold", capturedLogs[3].itemName)
+            assert.equals(500, capturedLogs[3].qty)
+            assert.equals(IC.CURRENCY, capturedLogs[3].itemCat)
+
+            -- Post-dig window expires after 10s
+            now = 116000
+            I.OnInventoryUpdate(0, BAG_VIRTUAL, 71198, false, 0, defaultReason, 2)
+            assert.equals(3, #capturedLogs)
+
+            -- Aborted dig clears pendingAntiquityDig immediately
+            I.OnAntiquityDiggingReady()
+            I.OnAntiquityDiggingGameOver(0, abortFlag)
+            assert.is_nil(S.pendingAntiquityDig)
+        end)
+    end)
+
+    describe("Thieves Trove & IsItemLinkStolen Fallback", function()
+        it("flags Thieves Trove items as stolen even when EVENT_LOOT_RECEIVED passes isStolen=false", function()
+            local now = 120000
+            StubGlobal("GetGameTimeMilliseconds", function() return now end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Open", "Thieves Trove", false, false, 0, nil, nil, false
+            end)
+            StubGlobal("GetInteractionType", function() return INTERACTION_NONE end)
+            StubGlobal("GetItemLinkItemType", function(link)
+                local id = tonumber(tostring(link):match("|H%d+:item:(%d+):"))
+                if id == 88011 then return ITEMTYPE_LOCKPICK, 0 end
+                return ITEMTYPE_TREASURE, 0
+            end)
+
+            I.CaptureInteractTarget(nil, false)
+            I.OnLootReceived(0, "Player", MakeLink(88011, "Lockpick"), 7, 0, LOOT_TYPE_ITEM, true, false, nil, 88011, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.TREASURE, capturedLogs[1].sourceType)
+            assert.equals(SST.THIEVES_TROVE, capturedLogs[1].subSourceType)
+            assert.equals("Thieves Trove", capturedLogs[1].sourceName)
+            assert.is_true(capturedLogs[1].isStolen)
+        end)
+
+        it("flags items as stolen when IsItemLinkStolen returns true despite EVENT_LOOT_RECEIVED isStolen=false", function()
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
+            StubGlobal("IsItemLinkStolen", function() return true end)
+
+            I.OnLootReceived(0, "Player", MakeLink(62714, "Silver Comb"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.is_true(capturedLogs[1].isStolen)
         end)
     end)
 end)

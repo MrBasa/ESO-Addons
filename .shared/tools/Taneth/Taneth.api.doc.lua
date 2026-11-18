@@ -55,8 +55,10 @@
 ---@field called fun(): nil Assert the spy was never called
 ---@field called_with fun(...: any): nil Assert the spy was never called with the given arguments
 
+---@alias TanethSpyTarget fun(...: any): any
+
 ---@class TanethSpyFactory
----@field new fun(func?: fun(...: any): any, label?: string): TanethSpy Create a spy that records calls and calls through to func (nil = record only)
+---@field new fun(func?: TanethSpyTarget, label?: string): TanethSpy Create a spy that records calls and calls through to func (nil = record only)
 ---@field on fun(table: table, key: any, label?: string): TanethSpy Replace table[key] with a spy that calls through to the original
 
 ---@class TanethStubFactory
@@ -80,9 +82,10 @@
 
 ---@class TanethItAsync
 ---@field skip fun(label: string, callback?: fun()): nil
+---@overload fun(label: string, callback: fun(done: fun(err?: string)), timeout?: number)
 
 ---Global Taneth testing framework instance.
----@type Taneth
+---@class Taneth
 Taneth = {}
 
 ---Check if running in external (non-ESO) environment.
@@ -133,8 +136,6 @@ function Taneth(id, callback) end
 ---    end)
 ---end)
 ---```
----@param label string The name/label for this test suite
----@param callback fun() Function containing test definitions
 ---@class TanethDescribe
 describe = {}
 
@@ -162,8 +163,6 @@ function describe.skip(label, callback) end
 ---    -- No callback means pending
 ---end)
 ---```
----@param label string The name/label for this test
----@param callback? fun() Optional function containing test code. If omitted, test is marked as pending.
 ---@class TanethIt
 it = {}
 
@@ -190,10 +189,8 @@ function it.skip(label, callback) end
 ---    end)
 ---end)
 ---```
----@param label string The name/label for this test
----@param callback fun(done: fun(err?: string)) Function that receives a done callback
----@param timeout? number Optional timeout in milliseconds (default: 5000)
-function it.async(label, callback, timeout) end
+---@class TanethItAsync
+it.async = {}
 
 ---Skip an asynchronous test case.
 ---@param label string The name/label for this test

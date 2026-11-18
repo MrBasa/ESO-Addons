@@ -1,8 +1,8 @@
 ## Title: |cFF69B4LootTrackTest|r
 ## Description: Verbose loot tracker test UI consuming LibLootTracker.
 ## APIVersion: 101050 101051
-## Version: 1.5.2
-## AddOnVersion: 1502
+## Version: 1.5.3
+## AddOnVersion: 1503
 ## DependsOn: BasaTools LibLootTracker
 ## SavedVariables: LootTrackTestSaved
 

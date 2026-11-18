@@ -63,19 +63,19 @@
                 </Label>
                 <Control name="$(parent)PriceSourceDrop" inherits="ZO_ComboBox">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)PriceSourceLabel" relativePoint="TOPRIGHT" offsetX="8" offsetY="-4" />
-                    <Dimensions x="160" y="28" />
+                    <Dimensions x="205" y="28" />
                 </Control>
                 <Control name="$(parent)DayDrop" inherits="ZO_ComboBox">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)PriceSourceDrop" relativePoint="TOPRIGHT" offsetX="12" />
-                    <Dimensions x="140" y="28" />
+                    <Dimensions x="170" y="28" />
                 </Control>
                 <Control name="$(parent)CharDrop" inherits="ZO_ComboBox">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)DayDrop" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="150" y="28" />
+                    <Dimensions x="165" y="28" />
                 </Control>
                 <Control name="$(parent)CategoryDrop" inherits="ZO_ComboBox">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CharDrop" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="140" y="28" />
+                    <Dimensions x="150" y="28" />
                 </Control>
 
                 <Backdrop name="$(parent)ListBackdrop" inherits="ZO_DefaultBackdrop">

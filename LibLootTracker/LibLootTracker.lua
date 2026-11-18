@@ -1,11 +1,12 @@
 local LIB_NAME = "LibLootTracker"
-local LIB_VERSION = "1.3.10"
-local LIB_ADDON_VERSION = 10310
+local LIB_VERSION = "1.3.12"
+local LIB_ADDON_VERSION = 10312
 
 if LibLootTracker and (LibLootTracker.addOnVersion or 0) >= LIB_ADDON_VERSION then
     return
 end
 
+---@class LibLootTracker : ZO_CallbackObject
 local lib = (ZO_CallbackObject and ZO_CallbackObject.New) and ZO_CallbackObject:New() or {}
 LibLootTracker = lib
 
@@ -49,6 +50,7 @@ lib.SUB_SOURCE_TYPE = {
     THIEVES_TROVE = "ThievesTrove",
     TREASURE_MAP = "TreasureMap",
     HIDDEN_TREASURE_BAG = "HiddenTreasureBag",
+    ANTIQUITY = "Antiquity",
     RESOURCE_NODE = "ResourceNode",
     SURVEY_NODE = "SurveyNode",
     PSIJIC_PORTAL = "PsijicPortal",
@@ -107,6 +109,7 @@ local state = {
     pendingFilletCraft = nil,
     pendingQuestDialog = nil,
     pendingQuestReward = nil,
+    pendingAntiquityDig = nil,
     mailboxOpen = false,
     initialized = false,
 }
@@ -300,6 +303,10 @@ local function ClassifyWorldSource(name, interactType, action, isOwnedOrStolen, 
         return ST.TREASURE, SST.TREASURE_MAP, sourceName
     end
 
+    if INTERACTION_ANTIQUITY_DIG_SPOT and interactType == INTERACTION_ANTIQUITY_DIG_SPOT then
+        return ST.TREASURE, SST.ANTIQUITY, sourceName
+    end
+
     if isLockpick == true or (ADDITIONAL_INTERACT_INFO_LOCKED and additionalInteractInfo == ADDITIONAL_INTERACT_INFO_LOCKED) then
         return ST.TREASURE, SST.TREASURE, sourceName
     end
@@ -431,6 +438,9 @@ local function CaptureInteractTarget(fallbackName, isLockpick)
         t.isLockpick = isLockpick or false
         state.lockedInteractTarget = t
         state.lastLootTarget = nil
+        if state.pendingAntiquityDig and state.pendingAntiquityDig.completedAt then
+            state.pendingAntiquityDig = nil
+        end
         return true
     end
     return false
@@ -647,9 +657,118 @@ local function PrepareBulkMailTake(category)
         tostring(category), tostring(lib.SOURCE_TYPE.MAIL), tostring(resolvedSubType), tostring(resolvedName), mailCount))
 end
 
+local function ResolveAntiquitySourceName()
+    if IsCallable(GetDigSpotAntiquityId) then
+        local antiquityId = GetDigSpotAntiquityId()
+        if type(antiquityId) == "number" and antiquityId > 0 and IsCallable(GetAntiquityName) then
+            local name = GetAntiquityName(antiquityId)
+            if type(name) == "string" and name ~= "" then
+                return zo_strformat("<<t:1>>", name)
+            end
+        end
+    end
+    if state.pendingAntiquityDig and state.pendingAntiquityDig.sourceName and state.pendingAntiquityDig.sourceName ~= "" then
+        return state.pendingAntiquityDig.sourceName
+    end
+    return "Antiquity Dig Site"
+end
+
+local function IsPendingAntiquityDigActive(now)
+    local pending = state.pendingAntiquityDig
+    if not pending then return false end
+    local checkNow = now or GetGameTimeMilliseconds()
+    if pending.completedAt then
+        if checkNow - pending.completedAt > 10000 then
+            state.pendingAntiquityDig = nil
+            return false
+        end
+    elseif checkNow - pending.time > 300000 then
+        state.pendingAntiquityDig = nil
+        return false
+    end
+    return true
+end
+
+local function EnsurePendingAntiquityDig(isCompleted)
+    local now = GetGameTimeMilliseconds()
+    local sourceName = ResolveAntiquitySourceName()
+    local pending = state.pendingAntiquityDig
+    if not pending then
+        pending = {
+            sourceName = sourceName,
+            time = now,
+            completedAt = isCompleted and now or nil,
+            recentItems = {},
+        }
+        state.pendingAntiquityDig = pending
+    else
+        if sourceName and sourceName ~= "" and sourceName ~= "Antiquity Dig Site" then
+            pending.sourceName = sourceName
+        end
+        pending.time = now
+        if isCompleted then
+            pending.completedAt = now
+        end
+    end
+    return pending
+end
+
+local function RecordAntiquityItem(pending, itemId, cleanName, qty, now)
+    if not pending then return end
+    if not pending.recentItems then pending.recentItems = {} end
+    table.insert(pending.recentItems, {
+        itemId = itemId,
+        cleanName = cleanName,
+        qty = qty,
+        time = now,
+    })
+end
+
+local function ConsumeDuplicateAntiquityItem(pending, itemId, cleanName, qty, now)
+    if not pending or not pending.recentItems then return false end
+    for i = #pending.recentItems, 1, -1 do
+        local entry = pending.recentItems[i]
+        if now - entry.time > 5000 then
+            table.remove(pending.recentItems, i)
+        elseif entry.qty == qty and ((itemId and itemId > 0 and entry.itemId == itemId) or (cleanName and entry.cleanName == cleanName)) then
+            table.remove(pending.recentItems, i)
+            return true
+        end
+    end
+    return false
+end
+
+local function OnAntiquityDiggingReady()
+    local pending = EnsurePendingAntiquityDig(false)
+    EmitDebug("AntiquityDiggingReady: armed -> " .. tostring(pending.sourceName))
+end
+
+local function OnAntiquityBonusLootUnearthed()
+    local pending = EnsurePendingAntiquityDig(false)
+    EmitDebug("AntiquityBonusLootUnearthed: refreshed -> " .. tostring(pending.sourceName))
+end
+
+local function OnAntiquityDiggingGameOver(eventCode, gameOverFlags)
+    local victoryFlag = ANTIQUITY_DIGGING_GAME_OVER_FLAGS_VICTORY or 0
+    if gameOverFlags ~= nil and gameOverFlags ~= victoryFlag then
+        state.pendingAntiquityDig = nil
+        EmitDebug("AntiquityDiggingGameOver: aborted/failed flags=" .. tostring(gameOverFlags))
+        return
+    end
+    local pending = EnsurePendingAntiquityDig(true)
+    EmitDebug("AntiquityDiggingGameOver: victory -> " .. tostring(pending.sourceName))
+end
+
+local function OnStopAntiquityDigging()
+    if state.pendingAntiquityDig then
+        state.pendingAntiquityDig.completedAt = GetGameTimeMilliseconds()
+        EmitDebug("StopAntiquityDigging: post-dig window -> " .. tostring(state.pendingAntiquityDig.sourceName))
+    end
+end
+
 local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSoundCategory, inventoryUpdateReason,
                                  stackCountChange)
-    if not state.pendingBulkMailTake and #state.pendingMailStrictMatches == 0 and not state.pendingFishUse then
+    if not state.pendingBulkMailTake and #state.pendingMailStrictMatches == 0 and not state.pendingFishUse and not state.pendingAntiquityDig then
         return
     end
 
@@ -675,6 +794,8 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
     if state.pendingFishUse and (now - state.pendingFishUse.time > 3000) then
         state.pendingFishUse = nil
     end
+
+    IsPendingAntiquityDigActive(now)
 
     -- 1. Bulk Take All (TakeAllMailAttachmentsInCategory) handling
     if state.pendingBulkMailTake and state.pendingBulkMailTake.active then
@@ -706,20 +827,42 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
         return
     end
 
-    -- 2. Single-Mail Strict Match fallback & 3. Single Fish Fillet (Use action in inventory)
+    -- 2. Single-Mail Strict Match fallback, 3. Single Fish Fillet (Use action), & 4. Antiquity Dig Bonus Loot
     local isValidBag = (bagId == BAG_BACKPACK or bagId == BAG_VIRTUAL)
     if #state.pendingMailStrictMatches == 0 then
         local defaultReason = INVENTORY_UPDATE_REASON_DEFAULT or 0
-        if state.pendingFishUse and not state.pendingFilletCraft and isValidBag
-            and type(stackCountChange) == "number" and stackCountChange > 0
-            and (inventoryUpdateReason == nil or inventoryUpdateReason == defaultReason)
-        then
-            local link = GetItemLink(bagId, slotIndex, linkStyle)
-            if link and link ~= "" then
-                local cleanName = EmitResolvedItemLoot(lib.SOURCE_TYPE.FISHING, lib.SUB_SOURCE_TYPE.FISH_FILLET,
-                    "Fillet (Inventory)", link, stackCountChange, false, bagId, slotIndex)
-                EmitDebug(string.format("FilletUse: %dx %s -> [%s/%s] Fillet (Inventory)",
-                    stackCountChange, tostring(cleanName), tostring(lib.SOURCE_TYPE.FISHING), tostring(lib.SUB_SOURCE_TYPE.FISH_FILLET)))
+        if not state.pendingFilletCraft and isValidBag and (inventoryUpdateReason == nil or inventoryUpdateReason == defaultReason) then
+            if state.pendingFishUse and type(stackCountChange) == "number" and stackCountChange > 0 then
+                local link = GetItemLink(bagId, slotIndex, linkStyle)
+                if link and link ~= "" then
+                    local cleanName = EmitResolvedItemLoot(lib.SOURCE_TYPE.FISHING, lib.SUB_SOURCE_TYPE.FISH_FILLET,
+                        "Fillet (Inventory)", link, stackCountChange, false, bagId, slotIndex)
+                    EmitDebug(string.format("FilletUse: %dx %s -> [%s/%s] Fillet (Inventory)",
+                        stackCountChange, tostring(cleanName), tostring(lib.SOURCE_TYPE.FISHING), tostring(lib.SUB_SOURCE_TYPE.FISH_FILLET)))
+                end
+            elseif IsPendingAntiquityDigActive(now) then
+                local qty = (type(stackCountChange) == "number" and stackCountChange > 0) and stackCountChange or nil
+                if not qty and bagId == BAG_BACKPACK and isNewItem and IsCallable(GetSlotStackSize) then
+                    local slotStack = GetSlotStackSize(bagId, slotIndex)
+                    qty = (type(slotStack) == "number" and slotStack > 0) and slotStack or 1
+                end
+                if qty and qty > 0 then
+                    local link = GetItemLink(bagId, slotIndex, linkStyle)
+                    if link and link ~= "" then
+                        local cleanName = GetCleanName(link)
+                        local itemId = GetItemLinkItemId(link)
+                        local pending = state.pendingAntiquityDig
+                        if not ConsumeDuplicateAntiquityItem(pending, itemId, cleanName, qty, now) then
+                            RecordAntiquityItem(pending, itemId, cleanName, qty, now)
+                            local sourceName = pending.sourceName or "Antiquity Dig Site"
+                            EmitResolvedItemLoot(lib.SOURCE_TYPE.TREASURE, lib.SUB_SOURCE_TYPE.ANTIQUITY,
+                                sourceName, link, qty, false, bagId, slotIndex)
+                            EmitDebug(string.format("AntiquityInvUpdate: %dx %s -> [%s/%s] %s",
+                                qty, tostring(cleanName), tostring(lib.SOURCE_TYPE.TREASURE),
+                                tostring(lib.SUB_SOURCE_TYPE.ANTIQUITY), sourceName))
+                        end
+                    end
+                end
             end
         end
         return
@@ -793,6 +936,9 @@ local function UpdateLastLootTarget()
         }
         if targetType == INTERACT_TARGET_TYPE_ITEM then
             state.lockedInteractTarget = nil
+        end
+        if state.pendingAntiquityDig and state.pendingAntiquityDig.completedAt then
+            state.pendingAntiquityDig = nil
         end
     end
 end
@@ -1054,6 +1200,7 @@ local function InitLootCurrencyReasons()
         CURRENCY_CHANGE_REASON_LOOT_CURRENCY_CONTAINER or 76,
         CURRENCY_CHANGE_REASON_KILL or 13,
         CURRENCY_CHANGE_REASON_QUESTREWARD or 4,
+        CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD or 11,
     }
     for i = 1, #reasons do
         lootCurrencyReasons[reasons[i]] = true
@@ -1087,6 +1234,13 @@ local function ResolveLootSource(isStolen, isPickpocket)
         subSourceType = lib.SUB_SOURCE_TYPE.QUEST_REWARD
         sourceName = state.pendingQuestReward.sourceName or "Quest"
         sourceBranch = "QuestReward"
+    end
+
+    if not sourceType and not isStolen and not isPickpocket and IsPendingAntiquityDigActive(now) then
+        sourceType = lib.SOURCE_TYPE.TREASURE
+        subSourceType = lib.SUB_SOURCE_TYPE.ANTIQUITY
+        sourceName = (state.pendingAntiquityDig and state.pendingAntiquityDig.sourceName) or "Antiquity Dig Site"
+        sourceBranch = "AntiquityDig"
     end
 
     if not sourceType and hasFreshLocked then
@@ -1167,6 +1321,7 @@ local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAm
     local stolenReason = CURRENCY_CHANGE_REASON_LOOT_STOLEN or 62
     local pickpocketReason = CURRENCY_CHANGE_REASON_PICKPOCKET or 59
     local questReason = CURRENCY_CHANGE_REASON_QUESTREWARD or 4
+    local antiquityReason = CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD or 11
     local isStolen = (reason == stolenReason) or (reason == pickpocketReason)
     local isPickpocket = (reason == pickpocketReason)
     local currencyName = IsCallable(GetCurrencyName) and GetCurrencyName(currencyType, delta == 1, false) or nil
@@ -1179,6 +1334,11 @@ local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAm
             or (state.pendingQuestDialog and state.pendingQuestDialog.questName)
             or "Quest"
         sourceBranch = "QuestReward"
+    elseif reason == antiquityReason then
+        sourceType = lib.SOURCE_TYPE.TREASURE
+        subSourceType = lib.SUB_SOURCE_TYPE.ANTIQUITY
+        sourceName = ResolveAntiquitySourceName()
+        sourceBranch = "AntiquityDig"
     else
         sourceType, subSourceType, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
     end
@@ -1248,6 +1408,13 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
         resolvedId = GetItemLinkItemId(rawItemLink)
     end
 
+    if sourceBranch == "AntiquityDig" and state.pendingAntiquityDig then
+        if ConsumeDuplicateAntiquityItem(state.pendingAntiquityDig, resolvedId, cleanItemName, quantity, now) then
+            return
+        end
+        RecordAntiquityItem(state.pendingAntiquityDig, resolvedId, cleanItemName, quantity, now)
+    end
+
     -- Promote overland gathering insects/critters (Torchbug, Butterfly, Frog, Spider, Snake, etc.) to ResourceNode / Critter.
     if sourceName ~= "Unknown" and not isStolen and (itemType == ITEMTYPE_REAGENT or itemType == ITEMTYPE_LURE) then
         local promote = (sourceType == lib.SOURCE_TYPE.WORLD_LOOT)
@@ -1271,11 +1438,15 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
         end
     end
 
+    local effectiveStolen = (isStolen == true)
+        or (subSourceType == lib.SUB_SOURCE_TYPE.THIEVES_TROVE)
+        or (type(rawItemLink) == "string" and rawItemLink ~= "" and IsCallable(IsItemLinkStolen) and IsItemLinkStolen(rawItemLink) == true)
+
     EmitDebug(string.format("LootResolved(%s): item=%s stolen=%s -> [%s/%s] %s",
-        tostring(sourceBranch), tostring(cleanItemName), tostring(isStolen),
+        tostring(sourceBranch), tostring(cleanItemName), tostring(effectiveStolen),
         tostring(sourceType), tostring(subSourceType), tostring(sourceName)))
 
-    EmitLoot(sourceType, subSourceType, sourceName, cleanItemName, quantity, itemCategory, isStolen, rawItemLink, {
+    EmitLoot(sourceType, subSourceType, sourceName, cleanItemName, quantity, itemCategory, effectiveStolen, rawItemLink, {
         itemType = itemType,
         specializedItemType = specType,
         itemId = resolvedId,
@@ -1332,6 +1503,18 @@ local function OnAddOnLoaded(eventCode, addonName)
     EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_CraftCompleted", EVENT_CRAFT_COMPLETED, OnCraftCompleted)
     EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_QuestCompleteDialog", EVENT_QUEST_COMPLETE_DIALOG, OnQuestCompleteDialog)
     EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_QuestComplete", EVENT_QUEST_COMPLETE, OnQuestComplete)
+    if EVENT_ANTIQUITY_DIGGING_READY_TO_PLAY then
+        EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_AntiquityReady", EVENT_ANTIQUITY_DIGGING_READY_TO_PLAY, OnAntiquityDiggingReady)
+    end
+    if EVENT_ANTIQUITY_DIGGING_BONUS_LOOT_UNEARTHED then
+        EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_AntiquityBonus", EVENT_ANTIQUITY_DIGGING_BONUS_LOOT_UNEARTHED, OnAntiquityBonusLootUnearthed)
+    end
+    if EVENT_ANTIQUITY_DIGGING_GAME_OVER then
+        EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_AntiquityGameOver", EVENT_ANTIQUITY_DIGGING_GAME_OVER, OnAntiquityDiggingGameOver)
+    end
+    if EVENT_STOP_ANTIQUITY_DIGGING then
+        EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_AntiquityStop", EVENT_STOP_ANTIQUITY_DIGGING, OnStopAntiquityDigging)
+    end
 
     zo_callLater(function()
         CacheInboxMails()
@@ -1356,6 +1539,7 @@ function lib.ResetState()
     state.pendingFilletCraft = nil
     state.pendingQuestDialog = nil
     state.pendingQuestReward = nil
+    state.pendingAntiquityDig = nil
     state.mailboxOpen = false
 end
 
@@ -1388,6 +1572,10 @@ lib.Internal = {
     OnCraftCompleted = OnCraftCompleted,
     OnQuestCompleteDialog = OnQuestCompleteDialog,
     OnQuestComplete = OnQuestComplete,
+    OnAntiquityDiggingReady = OnAntiquityDiggingReady,
+    OnAntiquityBonusLootUnearthed = OnAntiquityBonusLootUnearthed,
+    OnAntiquityDiggingGameOver = OnAntiquityDiggingGameOver,
+    OnStopAntiquityDigging = OnStopAntiquityDigging,
 }
 
 EVENT_MANAGER:RegisterForEvent(LIB_NAME, EVENT_ADD_ON_LOADED, OnAddOnLoaded)

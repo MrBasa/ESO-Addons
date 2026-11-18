@@ -9,7 +9,8 @@
   "workspace.ignoreDir": [
     "dist",
     ".git",
-    ".shared/tools/esoui"
+    ".shared/tools/esoui",
+    ".shared/tools/Taneth"
   ],
   "diagnostics.libraryFiles": "Disable",
   "diagnostics.disable": [

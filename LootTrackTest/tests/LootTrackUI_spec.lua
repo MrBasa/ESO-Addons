@@ -46,10 +46,10 @@ Taneth("LootTrackTest", function()
             LTT.ChatOutputEnabled = true
             local ok, err = pcall(LTT.AddLog, ST.CONTAINER, SST.WORLD_CONTAINER, "Meal", "Jazbay Grapes", 3,
                 IC.MATERIAL, false, "|H0:item:28610:25:1|h|h")
-            assert.is_true(ok, err)
+            assert(ok, err)
             assert.equals(1, #sent)
             local msg = sent[1]
-            assert.is_nil(msg:match("|[^cr|]"), "Found unexpected single pipe escape in chat message: " .. msg)
+            assert(msg:match("|[^cr|]") == nil, "Found unexpected single pipe escape in chat message: " .. msg)
             assert.is_not_nil(msg:find("|c00FFFF[LTT]|r", 1, true))
             assert.is_not_nil(msg:find("|cFFFF00[Container/WorldContainer]|r Meal", 1, true))
             assert.is_not_nil(msg:find("|c00FF003x Jazbay Grapes|r", 1, true))
@@ -58,7 +58,7 @@ Taneth("LootTrackTest", function()
             ok, err = pcall(LTT.AddLog, ST.CONTAINER, SST.WORLD_CONTAINER, "Meal", "Jazbay Grapes", 1,
                 IC.MATERIAL, false, "|H0:item:28610:25:1|h|h")
             REAL_G.CHAT_ROUTER = savedRouter
-            assert.is_true(ok, err)
+            assert(ok, err)
             assert.equals(1, #sent)
             assert.equals(2, #LTT.SessionLogText)
             assert.equals(2, #LTT.TableRows)

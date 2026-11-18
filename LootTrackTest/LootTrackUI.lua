@@ -1,7 +1,7 @@
 LTT = LTT or {}
 LTT.name = "LootTrackTest"
-LTT.version = "1.5.2"
-LTT.addOnVersion = 1502
+LTT.version = "1.5.3"
+LTT.addOnVersion = 1503
 LTT.Enabled = true
 LTT.ChatOutputEnabled = true
 LTT.SessionLogText = {}
@@ -23,12 +23,12 @@ local callbacksRegistered = false
 
 local HEADER_SPECS = {
     { child = "Time", key = "time", label = "Time", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_DOWN },
-    { child = "Cat", key = "cat", label = "Category", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "SourceType", key = "sourceType", label = "Source Type", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "SubSourceType", key = "subSourceType", label = "Sub-Source", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "SourceName", key = "sourceName", label = "Source Name", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "Qty", key = "qty", label = "Qty", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
     { child = "Stolen", key = "stolen", label = "Stolen", align = TEXT_ALIGN_CENTER, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Cat", key = "cat", label = "Category", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "Item", key = "item", label = "Item", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
 }
 

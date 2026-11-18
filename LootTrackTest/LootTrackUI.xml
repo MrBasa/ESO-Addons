@@ -11,34 +11,34 @@
                 </Texture>
                 <Label name="$(parent)Time" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
                     <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="66" y="26" />
-                </Label>
-                <Label name="$(parent)Cat" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="84" y="26" />
+                    <Dimensions x="72" y="26" />
                 </Label>
                 <Label name="$(parent)SourceType" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="114" y="26" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="6" />
+                    <Dimensions x="120" y="26" />
                 </Label>
                 <Label name="$(parent)SubSourceType" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
                     <Anchor point="LEFT" relativeTo="$(parent)SourceType" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="118" y="26" />
+                    <Dimensions x="136" y="26" />
                 </Label>
                 <Label name="$(parent)SourceName" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
                     <Anchor point="LEFT" relativeTo="$(parent)SubSourceType" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="128" y="26" />
+                    <Dimensions x="175" y="26" />
                 </Label>
                 <Label name="$(parent)Qty" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
                     <Anchor point="LEFT" relativeTo="$(parent)SourceName" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="42" y="26" />
+                    <Dimensions x="44" y="26" />
                 </Label>
                 <Label name="$(parent)Stolen" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="CENTER" verticalAlignment="CENTER">
                     <Anchor point="LEFT" relativeTo="$(parent)Qty" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="52" y="26" />
+                    <Dimensions x="66" y="26" />
+                </Label>
+                <Label name="$(parent)Cat" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="LEFT" relativeTo="$(parent)Stolen" relativePoint="RIGHT" offsetX="6" />
+                    <Dimensions x="96" y="26" />
                 </Label>
                 <Label name="$(parent)Item" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="LEFT" relativeTo="$(parent)Stolen" relativePoint="RIGHT" offsetX="6" />
+                    <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="6" />
                     <Anchor point="RIGHT" offsetX="-18" />
                     <Dimensions y="26" />
                 </Label>
@@ -111,34 +111,34 @@
                                     <Controls>
                                         <Control name="$(parent)Time" inherits="ZO_SortHeader">
                                             <Anchor point="LEFT" offsetX="32" />
-                                            <Dimensions x="66" y="32" />
-                                        </Control>
-                                        <Control name="$(parent)Cat" inherits="ZO_SortHeader">
-                                            <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="6" />
-                                            <Dimensions x="84" y="32" />
+                                            <Dimensions x="72" y="32" />
                                         </Control>
                                         <Control name="$(parent)SourceType" inherits="ZO_SortHeader">
-                                            <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="6" />
-                                            <Dimensions x="114" y="32" />
+                                            <Anchor point="LEFT" relativeTo="$(parent)Time" relativePoint="RIGHT" offsetX="6" />
+                                            <Dimensions x="120" y="32" />
                                         </Control>
                                         <Control name="$(parent)SubSourceType" inherits="ZO_SortHeader">
                                             <Anchor point="LEFT" relativeTo="$(parent)SourceType" relativePoint="RIGHT" offsetX="6" />
-                                            <Dimensions x="118" y="32" />
+                                            <Dimensions x="136" y="32" />
                                         </Control>
                                         <Control name="$(parent)SourceName" inherits="ZO_SortHeader">
                                             <Anchor point="LEFT" relativeTo="$(parent)SubSourceType" relativePoint="RIGHT" offsetX="6" />
-                                            <Dimensions x="128" y="32" />
+                                            <Dimensions x="175" y="32" />
                                         </Control>
                                         <Control name="$(parent)Qty" inherits="ZO_SortHeader">
                                             <Anchor point="LEFT" relativeTo="$(parent)SourceName" relativePoint="RIGHT" offsetX="6" />
-                                            <Dimensions x="42" y="32" />
+                                            <Dimensions x="44" y="32" />
                                         </Control>
                                         <Control name="$(parent)Stolen" inherits="ZO_SortHeader">
                                             <Anchor point="LEFT" relativeTo="$(parent)Qty" relativePoint="RIGHT" offsetX="6" />
-                                            <Dimensions x="52" y="32" />
+                                            <Dimensions x="66" y="32" />
+                                        </Control>
+                                        <Control name="$(parent)Cat" inherits="ZO_SortHeader">
+                                            <Anchor point="LEFT" relativeTo="$(parent)Stolen" relativePoint="RIGHT" offsetX="6" />
+                                            <Dimensions x="96" y="32" />
                                         </Control>
                                         <Control name="$(parent)Item" inherits="ZO_SortHeader">
-                                            <Anchor point="LEFT" relativeTo="$(parent)Stolen" relativePoint="RIGHT" offsetX="6" />
+                                            <Anchor point="LEFT" relativeTo="$(parent)Cat" relativePoint="RIGHT" offsetX="6" />
                                             <Anchor point="RIGHT" offsetX="-18" />
                                             <Dimensions y="32" />
                                         </Control>

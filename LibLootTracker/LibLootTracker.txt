@@ -1,7 +1,7 @@
 ## Title: LibLootTracker
 ## Author: mrbasa
-## Version: 1.3.10
-## AddOnVersion: 10310
+## Version: 1.3.12
+## AddOnVersion: 10312
 ## APIVersion: 101050 101051
 ## Description: Deterministic loot and mail attachment tracking library.
 ## IsLibrary: true

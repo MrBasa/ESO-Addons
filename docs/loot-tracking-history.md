@@ -4,6 +4,31 @@ This document tracks architectural decisions, failed approaches (so we do not re
 
 For the full scenario-by-scenario status and test-version matrix, see [`docs/loot-scenarios.md`](loot-scenarios.md).
 
+### 34. Live Verification (Thieves Trove, Antiquity Excavation, Resource Nodes) & `LootTrackTest v1.5.3` Column Layout
+- **Live Verification (2026-11-17):**
+  - **Test A5 (`Thieves Trove`, `LibLootTracker v1.3.12`):** Verified working in-game with `isStolen = true`.
+  - **Test A15 (`Antiquity Excavation`, `LibLootTracker v1.3.11`):** Verified on `Fossil, Mud Hopper` (`Furnishing` + bonus `Indeko` `Material`, `Guar Tallow Candle` `Treasure`, `Dragon Paperweight` `Treasure`), all attributed to `[Treasure/Antiquity] Fossil, Mud Hopper`.
+  - **Test A6 (`Resource Nodes`, `LibLootTracker v1.3.11`):** Verified on `Platinum Seam`, `Rubedite Ore`, `Runestone`, `Ancestor Silk`, `Bugloss`, and `Fleshflies` (`Critter`).
+- **UI Column Adjustments (`LootTrackTest v1.5.3`):**
+  - Moved `Category` (`Cat`) to the left of `Item` (`Time -> SourceType -> SubSourceType -> SourceName -> Qty -> Stolen -> Cat -> Item`).
+  - Widened `Time` (`66` -> `72`), `SourceType` (`114` -> `120`), `SubSourceType` (`118` -> `136`), `SourceName` (`128` -> `175` so `"Fossil, Mud Hopper"` fits without ellipsis), `Qty` (`42` -> `44`), `Stolen` (`52` -> `66` so `"STOLEN"` no longer truncates to `"STOL..."`), and `Cat` (`84` -> `96`).
+
+### 33. Thieves Trove Items Missing `isStolen` Flag (`LibLootTracker v1.3.12`)
+- **Live Report (2026-11-17):** Looting a `Thieves Trove` logged `[Treasure/ThievesTrove] Thieves Trove` with `Gold` flagged `Stolen = Yes` (via `CURRENCY_CHANGE_REASON_LOOT_STOLEN`), but all 4 items (`Wondrous Nowhere Key`, `Coarse Chalk`, `Large Stolen Shipment`, `Lockpick`) had `Stolen` blank because `EVENT_LOOT_RECEIVED` passed `isStolen = false`.
+- **Fixed in `LibLootTracker v1.3.12`:** Added `effectiveStolen` in `OnLootReceived()` checking `isStolen == true`, `subSourceType == SUB_SOURCE_TYPE.THIEVES_TROVE`, or `IsItemLinkStolen(rawItemLink) == true`.
+- **Offline Verification:** `LibLootTracker` **39/39** and `LootTrackTest` **7/7** Taneth specs passing. Pending live re-test (Test A5).
+
+### 32. Antiquity Digging Bonus Loot & Gold (`LibLootTracker v1.3.11`)
+- **Problem:** Bonus loot unearthed during antiquarian digs (gold, materials, and sellable `ITEMTYPE_TREASURE` items) was not tracked or attributed by `LibLootTracker`.
+- **Root Cause:**
+  1. Gold from antiquity digs arrives via `EVENT_CURRENCY_UPDATE` with `CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD` (`11`), which was not in `lootCurrencyReasons`.
+  2. Bonus items from antiquity digs enter `BAG_BACKPACK` / `BAG_VIRTUAL` via `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` (outside `EVENT_LOOT_RECEIVED`), which `OnInventoryUpdate()` fast-exited past.
+- **Implemented in `LibLootTracker v1.3.11`:**
+  1. Added `SUB_SOURCE_TYPE.ANTIQUITY = "Antiquity"` (under `SOURCE_TYPE.TREASURE`), `INTERACTION_ANTIQUITY_DIG_SPOT` support in `ClassifyWorldSource()`, and `CURRENCY_CHANGE_REASON_ANTIQUITY_REWARD` (`11`) in `InitLootCurrencyReasons()` / `OnCurrencyUpdate()`.
+  2. Registered `EVENT_ANTIQUITY_DIGGING_READY_TO_PLAY`, `EVENT_ANTIQUITY_DIGGING_BONUS_LOOT_UNEARTHED`, `EVENT_ANTIQUITY_DIGGING_GAME_OVER` (clearing on non-victory flags, arming 10s post-dig window on victory), and `EVENT_STOP_ANTIQUITY_DIGGING`, resolving the antiquity name via `GetDigSpotAntiquityId()` + `GetAntiquityName()`.
+  3. Handled `pendingAntiquityDig` in `OnInventoryUpdate()` and `ResolveLootSource()` / `OnLootReceived()` with item deduplication (`RecordAntiquityItem` / `ConsumeDuplicateAntiquityItem`).
+- **Offline Verification:** `LibLootTracker` **37/37** and `LootTrackTest` **7/7** Taneth specs passing. Pending live verification.
+
 ### 31. Treat Killed Critters/Livestock as `Corpse` (`Search` + `OBJECT`), Keep `Critter` for Gathered Insects (`LibLootTracker v1.3.10`)
 - **Live Log & `/tbe` Trace (2026-11-16 17:28:08–17:50:12):**
   - `Shadowsilk Ravager` (`17:28:08`) classified as `ResourceNode / Critter` when `recentUnitNames` supplied `INTERACT_TARGET_TYPE_OBJECT` while `isDeadUnit` was false.
