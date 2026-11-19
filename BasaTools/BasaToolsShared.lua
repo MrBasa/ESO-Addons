@@ -195,3 +195,98 @@ function BasaTools.CommitScrollList(list, entries, dataType, resetToTop)
         ZO_ScrollList_ResetToTop(list)
     end
 end
+
+local boundTruncatedTips = {}
+
+--- Show full label text in a tooltip on hover when the label is truncated.
+function BasaTools.BindTruncatedTooltip(label)
+    if not label or boundTruncatedTips[label] or not label.SetHandler then
+        return
+    end
+    if label.SetMouseEnabled then
+        label:SetMouseEnabled(true)
+    end
+    label:SetHandler("OnMouseEnter", function(ctrl)
+        if ctrl.WasTruncated and ctrl:WasTruncated() and ctrl.GetText then
+            local text = ctrl:GetText()
+            if type(text) == "string" and text ~= "" and type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                ZO_Tooltips_ShowTextTooltip(ctrl, TOP, text)
+            end
+        end
+    end)
+    label:SetHandler("OnMouseExit", function()
+        if type(ZO_Tooltips_HideTextTooltip) == "function" then
+            ZO_Tooltips_HideTextTooltip()
+        end
+    end)
+    boundTruncatedTips[label] = true
+end
+
+--- Lay out controls left-to-right within container width, wrapping onto new rows.
+--- items: array of controls or { control, gapX, offsetY, keepWithNext }
+--- opts: { startX, startY, gapX, rowGap, rowHeight, maxWidth }
+--- Returns total height consumed from startY.
+function BasaTools.LayoutFlow(container, items, opts)
+    if not container or type(items) ~= "table" or #items == 0 then
+        return 0
+    end
+    opts = opts or {}
+    local startX = opts.startX or 0
+    local startY = opts.startY or 0
+    local defaultGapX = opts.gapX or 8
+    local rowGap = opts.rowGap or 8
+    local defaultRowH = opts.rowHeight or 28
+    local maxW = opts.maxWidth or (container.GetWidth and container:GetWidth()) or 600
+    if maxW <= 0 then
+        maxW = 600
+    end
+
+    local function EntryCtrl(entry)
+        return type(entry) == "table" and entry.control or entry
+    end
+    local function EntryWidth(entry)
+        local c = EntryCtrl(entry)
+        if not c or not c.GetWidth then
+            return 0
+        end
+        local w = c:GetWidth()
+        if w <= 0 and c.GetTextWidth then
+            w = c:GetTextWidth()
+        end
+        return w
+    end
+
+    local x = startX
+    local y = startY
+    local rowH = defaultRowH
+
+    for i = 1, #items do
+        local entry = items[i]
+        local ctrl = EntryCtrl(entry)
+        if ctrl then
+            local w = EntryWidth(entry)
+            local h = (ctrl.GetHeight and ctrl:GetHeight() > 0) and ctrl:GetHeight() or defaultRowH
+            local gapX = (type(entry) == "table" and entry.gapX) or defaultGapX
+            local offsetY = (type(entry) == "table" and entry.offsetY) or 0
+            local groupW = w
+            if type(entry) == "table" and entry.keepWithNext and items[i + 1] then
+                groupW = w + gapX + EntryWidth(items[i + 1])
+            end
+            if x > startX and (x + groupW) > maxW then
+                x = startX
+                y = y + rowH + rowGap
+                rowH = defaultRowH
+            end
+            if ctrl.ClearAnchors then
+                ctrl:ClearAnchors()
+            end
+            ctrl:SetAnchor(TOPLEFT, container, TOPLEFT, x, y + offsetY)
+            if h > rowH then
+                rowH = h
+            end
+            x = x + w + gapX
+        end
+    end
+
+    return (y - startY) + rowH
+end

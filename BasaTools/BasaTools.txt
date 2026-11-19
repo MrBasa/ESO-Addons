@@ -12,8 +12,10 @@ BasaTools.xml
 Bindings.xml
 BasaToolsShared.lua
 BasaTools.lua
+BasaToolsTweaks.lua
 BasaToolsWritMatch.lua
 BasaToolsLibScanner.lua
-BasaToolsTweaks.lua
+BasaToolsSpeedRunData.lua
+BasaToolsSpeedRun.lua
 BasaToolsMatLog.lua
 BasaToolsLootTrackTest.lua

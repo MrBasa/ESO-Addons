@@ -403,6 +403,158 @@ function Tweaks.BindPanel(panel)
         end
     )
     WidenCheckLabel(Child(panel, "CheckIcon"))
+    BindCheck(
+        Child(panel, "CheckCursor"),
+        "Switch to free cursor when BasaTools opens",
+        "Automatically enter free cursor (UI) mode when BasaTools is shown, and return to targeting/look mode when closed.",
+        function()
+            return tweaks.freeCursorOnShow and true or false
+        end,
+        function(checked)
+            tweaks.freeCursorOnShow = checked and true or false
+        end
+    )
+    WidenCheckLabel(Child(panel, "CheckCursor"))
+    Tweaks.BindSoundTester(panel)
+end
+
+local soundCategories = nil
+local soundCategoryOrder = nil
+local selectedSoundCategory = "Suggested (SpeedRun)"
+local selectedSoundKey = nil
+local soundTesterBound = false
+
+local SUGGESTED_SPEEDRUN_SOUNDS = {
+    "QUEST_OBJECTIVE_STARTED",
+    "BATTLEGROUND_COUNTDOWN_FINISH",
+    "BATTLEGROUND_ONE_MINUTE_WARNING",
+    "BATTLEGROUND_INACTIVITY_WARNING",
+    "QUEST_STEP_FAILED",
+    "BATTLEGROUND_MATCH_LOST",
+}
+
+local function BuildSoundCategories()
+    if soundCategories then
+        return
+    end
+    soundCategories = {}
+    soundCategoryOrder = {}
+    local rawBuckets = {}
+    local soundsTbl = rawget(_G, "SOUNDS")
+    if type(soundsTbl) == "table" then
+        for k, v in pairs(soundsTbl) do
+            if type(k) == "string" and type(v) == "string" and v ~= "" then
+                local prefix = string.match(k, "^([A-Z0-9]+)_") or "OTHER"
+                if not rawBuckets[prefix] then
+                    rawBuckets[prefix] = {}
+                end
+                rawBuckets[prefix][#rawBuckets[prefix] + 1] = k
+            end
+        end
+    end
+
+    local suggested = {}
+    for i = 1, #SUGGESTED_SPEEDRUN_SOUNDS do
+        local key = SUGGESTED_SPEEDRUN_SOUNDS[i]
+        if type(soundsTbl) == "table" and type(soundsTbl[key]) == "string" then
+            suggested[#suggested + 1] = key
+        end
+    end
+    if #suggested > 0 then
+        soundCategories["Suggested (SpeedRun)"] = suggested
+        soundCategoryOrder[#soundCategoryOrder + 1] = "Suggested (SpeedRun)"
+    end
+
+    local other = rawBuckets["OTHER"] or {}
+    local prefixes = {}
+    for prefix, list in pairs(rawBuckets) do
+        if prefix ~= "OTHER" then
+            if #list < 3 then
+                for i = 1, #list do
+                    other[#other + 1] = list[i]
+                end
+            else
+                table.sort(list)
+                soundCategories[prefix] = list
+                prefixes[#prefixes + 1] = prefix
+            end
+        end
+    end
+    table.sort(prefixes)
+    for i = 1, #prefixes do
+        soundCategoryOrder[#soundCategoryOrder + 1] = prefixes[i]
+    end
+    if #other > 0 then
+        table.sort(other)
+        soundCategories["OTHER"] = other
+        soundCategoryOrder[#soundCategoryOrder + 1] = "OTHER"
+    end
+end
+
+local function PopulateSoundDrop(panel, catName)
+    local soundCtrl = Child(panel, "SoundDrop")
+    if not soundCtrl or type(ZO_ComboBox_ObjectFromContainer) ~= "function" then
+        return
+    end
+    local combo = ZO_ComboBox_ObjectFromContainer(soundCtrl)
+    if not combo then
+        return
+    end
+    combo:ClearItems()
+    local list = (soundCategories and soundCategories[catName]) or {}
+    selectedSoundKey = list[1]
+    for i = 1, #list do
+        local key = list[i]
+        local entry = combo:CreateItemEntry(key, function()
+            selectedSoundKey = key
+        end)
+        combo:AddItem(entry, ZO_COMBOBOX_SUPPRESS_UPDATE)
+    end
+    if selectedSoundKey then
+        combo:SetSelectedItem(selectedSoundKey)
+    end
+end
+
+function Tweaks.BindSoundTester(panel)
+    if soundTesterBound or not panel then
+        return
+    end
+    local catCtrl = Child(panel, "SoundCatDrop")
+    if not catCtrl or type(ZO_ComboBox_ObjectFromContainer) ~= "function" then
+        return
+    end
+    BuildSoundCategories()
+    local catCombo = ZO_ComboBox_ObjectFromContainer(catCtrl)
+    if not catCombo then
+        return
+    end
+    if catCombo.SetSortsItems then
+        catCombo:SetSortsItems(false)
+    end
+    catCombo:ClearItems()
+    if not soundCategories[selectedSoundCategory] and soundCategoryOrder[1] then
+        selectedSoundCategory = soundCategoryOrder[1]
+    end
+    for i = 1, #soundCategoryOrder do
+        local cat = soundCategoryOrder[i]
+        local entry = catCombo:CreateItemEntry(cat, function()
+            selectedSoundCategory = cat
+            PopulateSoundDrop(panel, cat)
+        end)
+        catCombo:AddItem(entry, ZO_COMBOBOX_SUPPRESS_UPDATE)
+    end
+    if selectedSoundCategory then
+        catCombo:SetSelectedItem(selectedSoundCategory)
+        PopulateSoundDrop(panel, selectedSoundCategory)
+    end
+    soundTesterBound = true
+end
+
+function BasaTools_TweaksPlaySound()
+    local soundsTbl = rawget(_G, "SOUNDS")
+    if type(soundsTbl) == "table" and selectedSoundKey and soundsTbl[selectedSoundKey] and type(PlaySound) == "function" then
+        PlaySound(soundsTbl[selectedSoundKey])
+    end
 end
 
 function Tweaks.OnPanelShown(panel)
@@ -421,6 +573,9 @@ function Tweaks.Initialize(savedVars)
         tweaks.grannyEelPieWrits = false
         if tweaks.floatingIcon == nil then
             tweaks.floatingIcon = false
+        end
+        if tweaks.freeCursorOnShow == nil then
+            tweaks.freeCursorOnShow = false
         end
     end
     -- ApplyGrannyEelPieWrits() -- disabled; remove when WritWorthy 7.6.2 support is confirmed

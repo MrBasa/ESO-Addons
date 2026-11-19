@@ -24,11 +24,13 @@ local HELP_MIN_WIDTH = HELP_PAD + HELP_ACTION_W + HELP_GAP + HELP_SLASH_W + HELP
 local WIN_MIN_W, WIN_MIN_H = 820, 500
 local WIN_MAX_W, WIN_MAX_H = 1600, 1100
 local WIN_DEFAULT_W, WIN_DEFAULT_H = 820, 660
-local TAB_GAP = 12
+local TAB_GAP = 8
 local TAB_HEIGHT = 32
-local TAB_ROW_Y = 42
-local TAB_ROW_X = 20
-local PANEL_TOP = 88
+local SIDEBAR_X = 16
+local SIDEBAR_Y = 58
+local SIDEBAR_W = 160
+local PANEL_LEFT = 198
+local PANEL_TOP = 58
 local BUTTONS_PANEL_H = 92
 local COMPACT_PANEL_H = 40
 
@@ -528,33 +530,29 @@ end
 local function FitTabWidth(tab, spec)
     local label = Child(tab, "Label")
     local title = (spec and spec.title) or ""
-    local textW = math.max(48, math.ceil(#title * 9.5))
     if label then
         if label.SetText then
             label:SetText(title)
         end
-        if label.GetStringWidth then
-            local measured = label:GetStringWidth(title)
-            if type(measured) == "number" and measured > 0 then
-                textW = math.max(textW, math.ceil(measured))
-            end
-        end
         if label.SetDimensions then
-            label:SetDimensions(textW + 4, 28)
+            label:SetDimensions(SIDEBAR_W - 42, 28)
         end
     end
-    local w = 6 + 28 + 6 + textW + 10
-    if w < 90 then
-        w = 90
-    end
-    tab:SetDimensions(w, TAB_HEIGHT)
-    return w
+    tab:SetDimensions(SIDEBAR_W, TAB_HEIGHT)
+    return SIDEBAR_W
 end
 
 local function RaiseHeaderChrome()
     local win = GetWindow()
     if not win then
         return
+    end
+    local helpIcon = Child(win, "HelpIcon")
+    if helpIcon then
+        helpIcon:SetDrawTier(DT_HIGH)
+        helpIcon:SetDrawLayer(DL_OVERLAY)
+        helpIcon:SetDrawLevel(100)
+        helpIcon:SetMouseEnabled(true)
     end
     local close = Child(win, "Close")
     if close then
@@ -584,19 +582,19 @@ local function LayoutTabs()
     if not win then
         return
     end
-    local x = TAB_ROW_X
+    local y = SIDEBAR_Y
     for i = 1, #registeredTabs do
         local spec = registeredTabs[i]
         local tab = spec.tabControl
         local ready = SpecAvailable(spec)
         SetControlHidden(tab, not ready)
         if ready and tab then
-            local w = FitTabWidth(tab, spec)
+            FitTabWidth(tab, spec)
             if tab.ClearAnchors then
                 tab:ClearAnchors()
             end
-            tab:SetAnchor(TOPLEFT, win, TOPLEFT, x, TAB_ROW_Y)
-            x = x + w + TAB_GAP
+            tab:SetAnchor(TOPLEFT, win, TOPLEFT, SIDEBAR_X, y)
+            y = y + TAB_HEIGHT + TAB_GAP
         end
     end
     RaiseHeaderChrome()
@@ -655,12 +653,12 @@ local function BuildTabs()
                 panel:SetHidden(true)
                 if spec.fillPanel then
                     panel:ClearAnchors()
-                    panel:SetAnchor(TOPLEFT, win, TOPLEFT, 20, PANEL_TOP)
+                    panel:SetAnchor(TOPLEFT, win, TOPLEFT, PANEL_LEFT, PANEL_TOP)
                     panel:SetAnchor(BOTTOMRIGHT, win, BOTTOMRIGHT, -20, -20)
                 else
                     local height = spec.usesOutput and BUTTONS_PANEL_H or COMPACT_PANEL_H
                     panel:ClearAnchors()
-                    panel:SetAnchor(TOPLEFT, win, TOPLEFT, 20, PANEL_TOP)
+                    panel:SetAnchor(TOPLEFT, win, TOPLEFT, PANEL_LEFT, PANEL_TOP)
                     panel:SetAnchor(TOPRIGHT, win, TOPRIGHT, -20, PANEL_TOP)
                     panel:SetHeight(height)
                 end
@@ -755,59 +753,188 @@ function BasaTools.Toggle()
     end
 end
 
-function BasaTools.ShowHelp(tabName)
-    local spec = FindSpec(tabName) or CurrentSpec()
-    if spec and type(spec.onHelp) == "function" then
-        spec.onHelp(spec.panelControl)
-        return
+local SUITE_SLASH_COMMANDS = {
+    { cmd = "/basatools", desc = "Toggle the BasaTools window." },
+    { cmd = "/writmatch [queues, crafts, kick, orphans]", desc = "Reconcile sealed writs or manage LibLazyCrafting queues." },
+    { cmd = "/libscan", desc = "Scan installed add-ons and show library versions." },
+    { cmd = "/libscanexport", desc = "Scan add-ons and export a TSV snapshot to LibScanner SavedVars." },
+    { cmd = "/speedrun <minutes, reset, stop, clear>", desc = "Set/save timer minutes, reset, stop, or clear saved zone limit." },
+}
+
+local function FormatHelpPopupText(spec, tabName)
+    local lines = {}
+    local function AddHeader(text)
+        lines[#lines + 1] = BasaTools.ColorizeLine(text, COL_HEADER[1], COL_HEADER[2], COL_HEADER[3])
     end
-    BasaTools.ClearOutput()
-    ShowOutputChrome(true)
-    local tool = rawget(_G, tabName)
-    if not tool then
-        BasaTools.AppendLine((tabName or "?") .. " is not loaded.", RGB(COL_BAD))
-        return
+    local function AddBody(text)
+        lines[#lines + 1] = BasaTools.ColorizeLine(SanitizeForPanel(text), 0.88, 0.88, 0.84)
     end
-    if type(tool.GetHelpEntries) == "function" then
+    local function AddRow(action, slash, effect)
+        local left = BasaTools.ColorizeLine(SanitizeForPanel(action or ""), COL_INFO[1], COL_INFO[2], COL_INFO[3])
+        local mid = (slash and slash ~= "") and (" (" .. BasaTools.ColorizeLine(SanitizeForPanel(slash), COL_OK[1], COL_OK[2], COL_OK[3]) .. ")") or ""
+        local right = BasaTools.ColorizeLine(SanitizeForPanel(effect or ""), 0.86, 0.86, 0.82)
+        lines[#lines + 1] = left .. mid .. " — " .. right
+    end
+
+    local handled = false
+    if spec and type(spec.getHelp) == "function" then
+        local custom = spec.getHelp()
+        if type(custom) == "string" and custom ~= "" then
+            AddHeader((spec.title or spec.id) .. " Overview")
+            for line in string.gmatch(custom, "[^\n]+") do
+                AddBody(line)
+            end
+            handled = true
+        end
+    end
+
+    local tool = rawget(_G, (spec and spec.id) or tabName or "")
+    if not handled and tool and type(tool.GetHelpEntries) == "function" then
         local entries = tool.GetHelpEntries()
         if type(entries) == "table" then
-            helpEntries = {}
-            local intro = entries.intro
-            if type(intro) == "table" then
-                for i = 1, #intro do
-                    local line = intro[i]
-                    local text = type(line) == "table" and line.text or line
-                    local r, g, b = COL_HEADER[1], COL_HEADER[2], COL_HEADER[3]
-                    if i > 1 then
-                        r, g, b = InterfaceRGB(INTERFACE_TEXT_COLOR_NORMAL, { 0.85, 0.85, 0.8 })
+            if type(entries.intro) == "table" then
+                for i = 1, #entries.intro do
+                    local item = entries.intro[i]
+                    local text = type(item) == "table" and item.text or item
+                    if i == 1 then
+                        AddHeader(SanitizeForPanel(text))
+                    else
+                        AddBody(text)
                     end
-                    helpEntries[#helpEntries + 1] = { kind = "line", text = SanitizeForPanel(text), r = r, g = g, b = b }
                 end
             end
-            local rows = entries.rows
-            if type(rows) == "table" and #rows > 0 then
-                helpEntries[#helpEntries + 1] = { kind = "line", text = "", r = 1, g = 1, b = 1 }
-                AppendHelpRow("Action", "Slash", "Effect", COL_HEADER[1], COL_HEADER[2], COL_HEADER[3])
-                local nr, ng, nb = InterfaceRGB(INTERFACE_TEXT_COLOR_NORMAL, { 0.85, 0.85, 0.8 })
-                for i = 1, #rows do
-                    local row = rows[i]
-                    AppendHelpRow(row.action, row.slash, row.effect, nr, ng, nb)
+            if type(entries.rows) == "table" and #entries.rows > 0 then
+                lines[#lines + 1] = ""
+                AddHeader("Actions")
+                for i = 1, #entries.rows do
+                    local row = entries.rows[i]
+                    AddRow(row.action, row.slash, row.effect)
                 end
             end
-            RefreshHelpList()
-            return
+            handled = true
         end
     end
-    if type(tool.GetHelpText) == "function" then
+
+    if not handled and tool and type(tool.GetHelpText) == "function" then
         local help = tool.GetHelpText()
-        if type(help) == "string" then
+        if type(help) == "string" and help ~= "" then
+            AddHeader((spec and spec.title or tabName or "Help"))
             for line in string.gmatch(help, "[^\n]+") do
-                BasaTools.AppendLine(line)
+                AddBody(line)
             end
-            return
+            handled = true
         end
     end
-    BasaTools.AppendLine((tabName or "?") .. " has no help text.", RGB(COL_WARN))
+
+    if not handled then
+        AddHeader((spec and (spec.title or spec.id)) or "BasaTools")
+        AddBody((spec and spec.tooltip) or "No additional help text available for this tab.")
+    end
+
+    return table.concat(lines, "\n")
+end
+
+local popupSlashListReady = false
+local popupResizeBound = false
+
+local function BindHelpPopupResize(popup)
+    if popupResizeBound or not popup then
+        return
+    end
+    if saved and type(saved.helpPopupWidth) == "number" and type(saved.helpPopupHeight) == "number" and popup.SetDimensions then
+        local w = math.max(500, math.min(1400, saved.helpPopupWidth))
+        local h = math.max(360, math.min(1000, saved.helpPopupHeight))
+        popup:SetDimensions(w, h)
+    end
+    if popup.SetHandler then
+        popup:SetHandler("OnResizeStop", function(control)
+            if saved then
+                saved.helpPopupWidth = control:GetWidth()
+                saved.helpPopupHeight = control:GetHeight()
+            end
+            local list = Child(control, "SlashList")
+            if list and type(ZO_ScrollList_Commit) == "function" then
+                ZO_ScrollList_Commit(list)
+            end
+        end)
+    end
+    popupResizeBound = true
+end
+
+local function RefreshPopupSlashList(popup)
+    local list = Child(popup, "SlashList")
+    if not list then
+        return
+    end
+    if not popupSlashListReady and type(ZO_ScrollList_AddDataType) == "function" then
+        ZO_ScrollList_AddDataType(list, 1, "BasaToolsHelpSlashRow", 24, function(control, data)
+            local cmd = Child(control, "Cmd")
+            local desc = Child(control, "Desc")
+            if cmd then
+                cmd:SetText(data.cmd or "")
+                cmd:SetColor(COL_INFO[1], COL_INFO[2], COL_INFO[3], 1)
+                if BasaTools.BindTruncatedTooltip then
+                    BasaTools.BindTruncatedTooltip(cmd)
+                end
+            end
+            if desc then
+                desc:SetText(data.desc or "")
+                desc:SetColor(0.86, 0.86, 0.82, 1)
+                if BasaTools.BindTruncatedTooltip then
+                    BasaTools.BindTruncatedTooltip(desc)
+                end
+            end
+        end)
+        popupSlashListReady = true
+    end
+    if BasaTools.CommitScrollList then
+        BasaTools.CommitScrollList(list, SUITE_SLASH_COMMANDS, 1, true)
+    end
+end
+
+function BasaTools.ShowHelp(tabName)
+    local spec = FindSpec(tabName) or CurrentSpec()
+    local popup = rawget(_G, "BasaToolsHelpPopup")
+    if popup then
+        BindHelpPopupResize(popup)
+        local title = Child(popup, "Title")
+        if title and title.SetText then
+            local label = (spec and (spec.title or spec.id)) or tabName or "BasaTools"
+            title:SetText(label .. " — Help")
+        end
+        local edit = Child(Child(popup, "BodyBackdrop"), "Edit")
+        if edit then
+            if edit.SetAllowMarkupType and ALLOW_MARKUP_TYPE_COLOR_ONLY then
+                edit:SetAllowMarkupType(ALLOW_MARKUP_TYPE_COLOR_ONLY)
+            end
+            if edit.SetText then
+                edit:SetText(FormatHelpPopupText(spec, tabName))
+            end
+            if edit.SetCursorPosition then
+                edit:SetCursorPosition(0)
+            end
+        end
+        RefreshPopupSlashList(popup)
+        popup:SetHidden(false)
+        if popup.BringWindowToTop then
+            popup:BringWindowToTop()
+        end
+        return
+    end
+    if spec and type(spec.onHelp) == "function" then
+        spec.onHelp(spec.panelControl)
+    end
+end
+
+function BasaTools_HelpIconEnter(ctrl)
+    if not ctrl or type(ZO_Tooltips_ShowTextTooltip) ~= "function" then
+        return
+    end
+    local spec = CurrentSpec()
+    local title = (spec and (spec.title or spec.id)) or "BasaTools"
+    local tip = (spec and spec.tooltip) or ""
+    local msg = title .. (tip ~= "" and (": " .. tip) or "") .. "\nClick to open detailed help & slash commands."
+    ZO_Tooltips_ShowTextTooltip(ctrl, BOTTOM, msg)
 end
 
 function BasaTools.RunWritMatch(op)
@@ -919,7 +1046,7 @@ local function BindWindowResize()
         end
         local spec = CurrentSpec()
         if spec and type(spec.onResize) == "function" then
-            spec.onResize(spec.panel)
+            spec.onResize(spec.panelControl)
         end
     end)
 end
@@ -933,9 +1060,20 @@ local function Initialize()
             writVoucherOverlay = false,
             grannyEelPieWrits = false,
             floatingIcon = false,
+            freeCursorOnShow = false,
         },
         iconPos = { x = 40, y = 200 },
         libScannerTab = "Libs",
+        speedRun = {
+            enabled = true,
+            vetOnly = true,
+            lockHud = false,
+            enableSounds = true,
+            enablePulse = true,
+            hudAlpha = 0.95,
+            hudPos = { x = 400, y = 120 },
+            customDurations = {},
+        },
     }
     local profile = nil
     if type(GetWorldName) == "function" then
@@ -969,6 +1107,9 @@ local function Initialize()
         EnsureListTypes()
         if win.SetHandler then
             win:SetHandler("OnShow", function()
+                if saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow and type(SetGameCameraUIMode) == "function" then
+                    SetGameCameraUIMode(true)
+                end
                 BindSinks()
                 RefreshTabs()
                 BindOutputChrome()
@@ -978,6 +1119,9 @@ local function Initialize()
             end)
             win:SetHandler("OnHide", function()
                 UnbindSinks()
+                if saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow and type(SetGameCameraUIMode) == "function" then
+                    SetGameCameraUIMode(false)
+                end
             end)
         end
         RefreshTabs()

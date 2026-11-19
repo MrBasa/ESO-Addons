@@ -197,6 +197,33 @@ function MatLog.SetupMatLogRow(control, data)
             MatLog.HideTooltip()
         end)
     end
+    local function BindCellTooltip(cell)
+        if not cell or not cell.SetHandler then
+            return
+        end
+        if cell.SetMouseEnabled then
+            cell:SetMouseEnabled(true)
+        end
+        cell:SetHandler("OnMouseEnter", function(self)
+            if self.WasTruncated and self:WasTruncated() and self.GetText then
+                local text = self:GetText()
+                if type(text) == "string" and text ~= "" and type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                    ZO_Tooltips_ShowTextTooltip(self, TOP, text)
+                    return
+                end
+            end
+            MatLog.ShowItemTooltip(control, data.link)
+        end)
+        cell:SetHandler("OnMouseExit", function()
+            if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                ZO_Tooltips_HideTextTooltip()
+            end
+            MatLog.HideTooltip()
+        end)
+    end
+    BindCellTooltip(item)
+    BindCellTooltip(category)
+    BindCellTooltip(character)
 end
 
 function MatLog.SetupLineRow(control, data)
@@ -735,9 +762,42 @@ function MatLog_SortBy(key)
     MatLog.SortBy(key)
 end
 
+function MatLog.LayoutPanel(panel)
+    panel = panel or MatLog.GetPanel()
+    if not panel or not BasaTools or type(BasaTools.LayoutFlow) ~= "function" then
+        return
+    end
+    local items = {
+        { control = MatLog.Child(panel, "PriceSourceLabel"), gapX = 8, offsetY = 4, keepWithNext = true },
+        { control = MatLog.Child(panel, "PriceSourceDrop"), gapX = 12 },
+        { control = MatLog.Child(panel, "DayDrop"), gapX = 8 },
+        { control = MatLog.Child(panel, "CharDrop"), gapX = 8 },
+        { control = MatLog.Child(panel, "CategoryDrop"), gapX = 8 },
+    }
+    local startY = 34
+    local usedH = BasaTools.LayoutFlow(panel, items, {
+        startX = 0,
+        startY = startY,
+        gapX = 8,
+        rowGap = 8,
+        rowHeight = 28,
+    })
+    local backdrop = MatLog.Child(panel, "ListBackdrop")
+    if backdrop and backdrop.ClearAnchors then
+        backdrop:ClearAnchors()
+        backdrop:SetAnchor(TOPLEFT, panel, TOPLEFT, 0, startY + usedH + 8)
+        backdrop:SetAnchor(BOTTOMRIGHT, panel, BOTTOMRIGHT, 0, -28)
+    end
+end
+
+function MatLog.OnPanelResize(panel)
+    MatLog.LayoutPanel(panel)
+end
+
 function MatLog.OnPanelShown(panel)
     S.showingHelp = false
     MatLog.BindPanel(panel)
+    MatLog.LayoutPanel(panel)
     MatLog.RefreshReport()
 end
 

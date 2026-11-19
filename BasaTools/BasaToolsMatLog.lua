@@ -22,9 +22,16 @@ BasaTools.RegisterTab({
             MatLog.OnPanelShown(panel)
         end
     end,
-    onHelp = function()
-        if MatLog and type(MatLog.ShowHelp) == "function" then
-            MatLog.ShowHelp()
+    onResize = function(panel)
+        if MatLog and type(MatLog.OnPanelResize) == "function" then
+            MatLog.OnPanelResize(panel)
         end
+    end,
+    getHelp = function()
+        return table.concat({
+            "MatLog records gathered materials, survey caches, hireling mail, and master writ rewards per day (pruned after 3 days).",
+            "Full view shows each pickup; Summary view stacks identical items by day.",
+            "Use the filter dropdowns to switch price sources, day, character, or category. Hover truncated cells to read the full text.",
+        }, "\n")
     end,
 })

@@ -327,6 +327,37 @@ local function SetupRowCallback(control, data)
             HideTooltip()
         end)
     end
+    local function BindCellTooltip(childName)
+        local cell = Child(control, childName)
+        if not cell or not cell.SetHandler then
+            return
+        end
+        if cell.SetMouseEnabled then
+            cell:SetMouseEnabled(true)
+        end
+        cell:SetHandler("OnMouseEnter", function(self)
+            if self.WasTruncated and self:WasTruncated() and self.GetText then
+                local text = self:GetText()
+                if type(text) == "string" and text ~= "" and type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                    ZO_Tooltips_ShowTextTooltip(self, TOP, text)
+                    return
+                end
+            end
+            ShowItemTooltip(control, data.itemLink)
+        end)
+        cell:SetHandler("OnMouseExit", function()
+            if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                ZO_Tooltips_HideTextTooltip()
+            end
+            HideTooltip()
+        end)
+    end
+    BindCellTooltip("Time")
+    BindCellTooltip("Cat")
+    BindCellTooltip("SourceType")
+    BindCellTooltip("SubSourceType")
+    BindCellTooltip("SourceName")
+    BindCellTooltip("Item")
 end
 
 local function EnsureListTypes(list)

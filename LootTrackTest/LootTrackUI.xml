@@ -52,15 +52,8 @@
 
         <Control name="LootTrackTestPanel" virtual="true">
             <Controls>
-                <Button name="$(parent)Help" inherits="ZO_DefaultButton" text="Help">
-                    <Anchor point="TOPLEFT" />
-                    <Dimensions x="90" y="28" />
-                    <OnClicked>BasaTools_ShowHelp("LootTrackTest")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "What LootTrackTest is for and how to use Raw Text Log / Data Table.")</OnMouseEnter>
-                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
-                </Button>
                 <Button name="$(parent)CheckEnable" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Help" relativePoint="TOPRIGHT" offsetX="14" offsetY="2" />
+                    <Anchor point="TOPLEFT" offsetY="2" />
                 </Button>
                 <Button name="$(parent)CheckChat" inherits="ZO_CheckButton">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="TOPLEFT" offsetX="110" />
@@ -74,7 +67,7 @@
                 </Button>
 
                 <Button name="$(parent)TabLog" inherits="ZO_DefaultButton" text="Raw Text Log">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Help" relativePoint="BOTTOMLEFT" offsetY="10" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="BOTTOMLEFT" offsetY="14" />
                     <Dimensions x="130" y="26" />
                     <OnClicked>LTT_SetView("log")</OnClicked>
                 </Button>

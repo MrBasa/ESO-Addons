@@ -44,22 +44,15 @@
 
         <Control name="MatLogPanel" virtual="true">
             <Controls>
-                <Button name="$(parent)Help" inherits="ZO_DefaultButton" text="Help">
-                    <Anchor point="TOPLEFT" />
-                    <Dimensions x="90" y="28" />
-                    <OnClicked>BasaTools_ShowHelp("MatLog")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "What MatLog tracks and how Full / Summary views work.")</OnMouseEnter>
-                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
-                </Button>
                 <Button name="$(parent)CheckEnable" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Help" relativePoint="TOPRIGHT" offsetX="16" offsetY="2" />
+                    <Anchor point="TOPLEFT" offsetY="2" />
                 </Button>
                 <Button name="$(parent)CheckSummary" inherits="ZO_CheckButton">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="TOPLEFT" offsetX="160" />
                 </Button>
 
                 <Label name="$(parent)PriceSourceLabel" font="ZoFontGame" text="Price source">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Help" relativePoint="BOTTOMLEFT" offsetY="10" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="BOTTOMLEFT" offsetY="14" />
                 </Label>
                 <Control name="$(parent)PriceSourceDrop" inherits="ZO_ComboBox">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)PriceSourceLabel" relativePoint="TOPRIGHT" offsetX="8" offsetY="-4" />
@@ -79,7 +72,7 @@
                 </Control>
 
                 <Backdrop name="$(parent)ListBackdrop" inherits="ZO_DefaultBackdrop">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)PriceSourceLabel" relativePoint="BOTTOMLEFT" offsetY="10" />
+                    <Anchor point="TOPLEFT" offsetY="76" />
                     <Anchor point="BOTTOMRIGHT" offsetY="-28" />
                     <Controls>
                         <Control name="$(parent)Headers">
