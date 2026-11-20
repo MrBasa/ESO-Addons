@@ -1,6 +1,6 @@
 local LIB_NAME = "LibLootTracker"
-local LIB_VERSION = "1.3.12"
-local LIB_ADDON_VERSION = 10312
+local LIB_VERSION = "1.3.13"
+local LIB_ADDON_VERSION = 10313
 
 if LibLootTracker and (LibLootTracker.addOnVersion or 0) >= LIB_ADDON_VERSION then
     return
@@ -87,6 +87,7 @@ lib.ITEM_CATEGORY = {
     TROPHY = "Trophy",
     MISC = "Misc",
     CURRENCY = "Currency",
+    QUEST_ITEM = "Quest Item",
     UNCLASSIFIED = "Unclassified",
 }
 
@@ -104,6 +105,7 @@ local state = {
     lastReticleTarget = nil,
     lastLootTarget = nil,
     recentUnitNames = {},
+    recentStolenItems = {},
     pendingFishUse = nil,
     pendingDeconstruct = nil,
     pendingFilletCraft = nil,
@@ -766,8 +768,62 @@ local function OnStopAntiquityDigging()
     end
 end
 
+local function IsAlwaysStolenSource(sourceType, subSourceType)
+    return sourceType == lib.SOURCE_TYPE.PICKPOCKET
+        or subSourceType == lib.SUB_SOURCE_TYPE.PICKPOCKET
+        or subSourceType == lib.SUB_SOURCE_TYPE.OWNED_CONTAINER
+        or subSourceType == lib.SUB_SOURCE_TYPE.THIEVES_TROVE
+        or subSourceType == lib.SUB_SOURCE_TYPE.SAFEBOX
+end
+
+local function RecordRecentStolenItem(itemId, now)
+    if type(itemId) ~= "number" or itemId <= 0 then return end
+    for id, entry in pairs(state.recentStolenItems) do
+        if now - entry.time >= 2000 then
+            state.recentStolenItems[id] = nil
+        end
+    end
+    local existing = state.recentStolenItems[itemId]
+    if existing then
+        existing.count = existing.count + 1
+        existing.time = now
+    else
+        state.recentStolenItems[itemId] = { count = 1, time = now }
+    end
+end
+
+local function ConsumeRecentStolenItem(itemId, now)
+    if type(itemId) ~= "number" or itemId <= 0 then return false end
+    local entry = state.recentStolenItems[itemId]
+    if not entry then return false end
+    if now - entry.time >= 2000 then
+        state.recentStolenItems[itemId] = nil
+        return false
+    end
+    entry.count = entry.count - 1
+    if entry.count <= 0 then
+        state.recentStolenItems[itemId] = nil
+    end
+    return true
+end
+
 local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSoundCategory, inventoryUpdateReason,
                                  stackCountChange)
+    local defaultReason = INVENTORY_UPDATE_REASON_DEFAULT or 0
+    if bagId == BAG_BACKPACK
+        and (inventoryUpdateReason == nil or inventoryUpdateReason == defaultReason)
+        and ((type(stackCountChange) == "number" and stackCountChange > 0) or isNewItem)
+        and IsCallable(IsItemStolen) and IsItemStolen(bagId, slotIndex) == true then
+        local stolenItemId = IsCallable(GetItemId) and GetItemId(bagId, slotIndex) or nil
+        if (not stolenItemId or stolenItemId == 0) and IsCallable(GetItemLink) then
+            local stolenLink = GetItemLink(bagId, slotIndex, LINK_STYLE_DEFAULT or 0)
+            if type(stolenLink) == "string" and stolenLink ~= "" and IsCallable(GetItemLinkItemId) then
+                stolenItemId = GetItemLinkItemId(stolenLink)
+            end
+        end
+        RecordRecentStolenItem(stolenItemId, GetGameTimeMilliseconds())
+    end
+
     if not state.pendingBulkMailTake and #state.pendingMailStrictMatches == 0 and not state.pendingFishUse and not state.pendingAntiquityDig then
         return
     end
@@ -830,7 +886,6 @@ local function OnInventoryUpdate(eventCode, bagId, slotIndex, isNewItem, itemSou
     -- 2. Single-Mail Strict Match fallback, 3. Single Fish Fillet (Use action), & 4. Antiquity Dig Bonus Loot
     local isValidBag = (bagId == BAG_BACKPACK or bagId == BAG_VIRTUAL)
     if #state.pendingMailStrictMatches == 0 then
-        local defaultReason = INVENTORY_UPDATE_REASON_DEFAULT or 0
         if not state.pendingFilletCraft and isValidBag and (inventoryUpdateReason == nil or inventoryUpdateReason == defaultReason) then
             if state.pendingFishUse and type(stackCountChange) == "number" and stackCountChange > 0 then
                 local link = GetItemLink(bagId, slotIndex, linkStyle)
@@ -994,11 +1049,13 @@ local function SnapshotCurrentLootWindow(caller)
 
     local linkStyle = LINK_STYLE_DEFAULT or 0
     for i = 1, numItems do
-        local lootId, itemName = GetLootItemInfo(i)
+        local lootId, itemName, _, _, _, _, _, lootIsStolen = GetLootItemInfo(i)
         local itemLink = GetLootItemLink(lootId, linkStyle)
         local keySource = (itemLink and itemLink ~= "") and itemLink or itemName
         local cleanName = GetCleanName(keySource)
         local category, itemType, specType = ClassifyItem(itemLink)
+        local itemStolen = (lootIsStolen == true)
+            or (type(itemLink) == "string" and itemLink ~= "" and IsCallable(IsItemLinkStolen) and IsItemLinkStolen(itemLink) == true)
         if not state.expectedLoot[cleanName] then state.expectedLoot[cleanName] = {} end
         local alreadyQueued = false
         for _, entry in ipairs(state.expectedLoot[cleanName]) do
@@ -1017,6 +1074,7 @@ local function SnapshotCurrentLootWindow(caller)
                 itemType = itemType,
                 specializedItemType = specType,
                 rawLink = itemLink,
+                isStolen = itemStolen,
                 time = now,
             })
         end
@@ -1343,11 +1401,13 @@ local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAm
         sourceType, subSourceType, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
     end
 
+    local effectiveStolen = isStolen or IsAlwaysStolenSource(sourceType, subSourceType)
+
     EmitDebug(string.format("CurrencyLoot(%s): type=%s reason=%s delta=%d stolen=%s -> [%s/%s] %s",
-        tostring(sourceBranch), tostring(currencyType), tostring(reason), delta, tostring(isStolen),
+        tostring(sourceBranch), tostring(currencyType), tostring(reason), delta, tostring(effectiveStolen),
         tostring(sourceType), tostring(subSourceType), tostring(sourceName)))
 
-    EmitLoot(sourceType, subSourceType, sourceName, cleanName, delta, lib.ITEM_CATEGORY.CURRENCY, isStolen, "", {
+    EmitLoot(sourceType, subSourceType, sourceName, cleanName, delta, lib.ITEM_CATEGORY.CURRENCY, effectiveStolen, "", {
         lootType = LOOT_TYPE_CURRENCY or 3,
     })
 end
@@ -1371,6 +1431,7 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
     local itemType = nil
     local specType = nil
     local resolvedId = itemId
+    local expectedStolen = false
     local now = GetGameTimeMilliseconds()
 
     local expectedQueue = state.expectedLoot[cleanItemName]
@@ -1388,24 +1449,48 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
             itemCategory = expected.category
             itemType = expected.itemType
             specType = expected.specializedItemType
+            expectedStolen = (expected.isStolen == true)
             sourceBranch = "ExpectedLoot"
             if not rawItemLink or rawItemLink == "" then rawItemLink = expected.rawLink end
-            if isStolen and subSourceType == lib.SUB_SOURCE_TYPE.WORLD_CONTAINER then
-                subSourceType = lib.SUB_SOURCE_TYPE.OWNED_CONTAINER
-            end
         end
     end
 
+    local prelimId = (type(resolvedId) == "number" and resolvedId > 0) and resolvedId or nil
+    if not prelimId and type(rawItemLink) == "string" and rawItemLink ~= "" and IsCallable(GetItemLinkItemId) then
+        prelimId = GetItemLinkItemId(rawItemLink)
+    end
+    local invStolen = ConsumeRecentStolenItem(prelimId, now)
+    local linkStolen = (type(rawItemLink) == "string" and rawItemLink ~= "" and IsCallable(IsItemLinkStolen) and IsItemLinkStolen(rawItemLink) == true)
+    local knownStolen = (isStolen == true) or (isPickpocket == true) or expectedStolen or linkStolen or invStolen
+
+    if sourceType and knownStolen and subSourceType == lib.SUB_SOURCE_TYPE.WORLD_CONTAINER then
+        subSourceType = lib.SUB_SOURCE_TYPE.OWNED_CONTAINER
+    end
+
     if not sourceType then
-        sourceType, subSourceType, sourceName, sourceBranch = ResolveLootSource(isStolen, isPickpocket)
+        sourceType, subSourceType, sourceName, sourceBranch = ResolveLootSource(knownStolen, isPickpocket)
     elseif isPickpocket then
         sourceType, subSourceType, sourceName, sourceBranch = ApplyPickpocketOverride(sourceType, subSourceType, sourceName, sourceBranch)
     end
 
     if not itemCategory then
-        itemCategory, itemType, specType, resolvedId = ResolveItemCategory(rawItemLink, itemId, cleanItemName)
+        if lootType == (LOOT_TYPE_QUEST_ITEM or 2) then
+            itemCategory = lib.ITEM_CATEGORY.QUEST_ITEM
+            if type(rawItemLink) ~= "string" or not rawItemLink:match("^|H%d+:[^|]+|h") then
+                rawItemLink = ""
+            end
+        else
+            itemCategory, itemType, specType, resolvedId = ResolveItemCategory(rawItemLink, itemId, cleanItemName)
+        end
     elseif (not resolvedId or resolvedId == 0) and type(rawItemLink) == "string" and rawItemLink ~= "" then
         resolvedId = GetItemLinkItemId(rawItemLink)
+    end
+
+    if not invStolen and type(resolvedId) == "number" and resolvedId > 0 and resolvedId ~= prelimId then
+        if ConsumeRecentStolenItem(resolvedId, now) then
+            invStolen = true
+            knownStolen = true
+        end
     end
 
     if sourceBranch == "AntiquityDig" and state.pendingAntiquityDig then
@@ -1416,7 +1501,8 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
     end
 
     -- Promote overland gathering insects/critters (Torchbug, Butterfly, Frog, Spider, Snake, etc.) to ResourceNode / Critter.
-    if sourceName ~= "Unknown" and not isStolen and (itemType == ITEMTYPE_REAGENT or itemType == ITEMTYPE_LURE) then
+    if sourceName ~= "Unknown" and not knownStolen and itemType
+        and ((ITEMTYPE_REAGENT and itemType == ITEMTYPE_REAGENT) or (ITEMTYPE_LURE and itemType == ITEMTYPE_LURE)) then
         local promote = (sourceType == lib.SOURCE_TYPE.WORLD_LOOT)
         if not promote and sourceType == lib.SOURCE_TYPE.CONTAINER and subSourceType == lib.SUB_SOURCE_TYPE.WORLD_CONTAINER then
             local lowerSource = string.lower(sourceName or "")
@@ -1438,12 +1524,11 @@ local function OnLootReceived(eventCode, receivedBy, itemName, quantity, itemSou
         end
     end
 
-    local effectiveStolen = (isStolen == true)
-        or (subSourceType == lib.SUB_SOURCE_TYPE.THIEVES_TROVE)
-        or (type(rawItemLink) == "string" and rawItemLink ~= "" and IsCallable(IsItemLinkStolen) and IsItemLinkStolen(rawItemLink) == true)
+    local effectiveStolen = knownStolen or IsAlwaysStolenSource(sourceType, subSourceType)
 
-    EmitDebug(string.format("LootResolved(%s): item=%s stolen=%s -> [%s/%s] %s",
+    EmitDebug(string.format("LootResolved(%s): item=%s stolen=%s (evt=%s inv=%s) -> [%s/%s] %s",
         tostring(sourceBranch), tostring(cleanItemName), tostring(effectiveStolen),
+        tostring(isStolen == true), tostring(invStolen),
         tostring(sourceType), tostring(subSourceType), tostring(sourceName)))
 
     EmitLoot(sourceType, subSourceType, sourceName, cleanItemName, quantity, itemCategory, effectiveStolen, rawItemLink, {
@@ -1534,6 +1619,7 @@ function lib.ResetState()
     state.lastReticleTarget = nil
     state.lastLootTarget = nil
     state.recentUnitNames = {}
+    state.recentStolenItems = {}
     state.pendingFishUse = nil
     state.pendingDeconstruct = nil
     state.pendingFilletCraft = nil

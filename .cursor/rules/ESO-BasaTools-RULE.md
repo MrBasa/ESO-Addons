@@ -6,7 +6,7 @@ alwaysApply: false
 
 ## Purpose
 
-[`BasaTools/`](../../BasaTools/) is an **Elder Scrolls Online (ESO)** add-on. It is the control panel for **our** custom tools ([`WritMatch`](../../WritMatch/), [`LibScanner`](../../LibScanner/), [`MatLog`](../../MatLog/)) plus native **Tweaks** (inventory overlay, HUD icon).
+[`BasaTools/`](../../BasaTools/) is an **Elder Scrolls Online (ESO)** add-on. It is the control panel for **our** custom tools ([`WritMatch`](../../WritMatch/), [`LibScanner`](../../LibScanner/), [`MatLog`](../../MatLog/), [`SpeedRun`](../../SpeedRun/)) plus native **Tweaks** (inventory overlay, HUD icon).
 
 **ESO** means *Elder Scrolls Online*.
 

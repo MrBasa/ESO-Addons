@@ -171,6 +171,7 @@ Taneth("LootTrackTest", function()
                 GetNamedChild = function() return nil end,
             }
             local mockPanel = {
+                IsHidden = function() return true end,
                 GetNamedChild = function(_, name)
                     if name == "TablePane" then
                         return {
@@ -201,6 +202,88 @@ Taneth("LootTrackTest", function()
 
             assert.equals(1, setHeightCalls)
             assert.equals(1, commitCalls)
+        end)
+
+        it("ignores non-link strings in ShowItemTooltip without calling SetLink", function()
+            local savedTooltip = REAL_G.ItemTooltip
+            local savedInit = REAL_G.InitializeTooltip
+            local setLinkCalls = {}
+            local initCalls = 0
+            REAL_G.InitializeTooltip = function()
+                initCalls = initCalls + 1
+            end
+            REAL_G.ItemTooltip = {
+                SetLink = function(_, link)
+                    table.insert(setLinkCalls, link)
+                end
+            }
+
+            LTT.ShowItemTooltip({}, "Preserved Heart")
+            LTT.ShowItemTooltip({}, "")
+            assert.equals(0, initCalls)
+            assert.equals(0, #setLinkCalls)
+
+            LTT.ShowItemTooltip({}, "|H0:item:114894:30:1:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0:0|h|h")
+            REAL_G.ItemTooltip = savedTooltip
+            REAL_G.InitializeTooltip = savedInit
+
+            assert.equals(1, initCalls)
+            assert.equals(1, #setLinkCalls)
+        end)
+
+        it("renders Stolen='Yes', [Stolen] item prefix, and red row colors in SetupRow", function()
+            local function MakeMockRow()
+                local children = {}
+                local function GetChild(name)
+                    if not children[name] then
+                        local child = {
+                            text = nil,
+                            color = nil,
+                            SetText = function(self, t) self.text = t end,
+                            SetColor = function(self, r, g, b, a) self.color = { r, g, b, a } end,
+                            SetAlpha = function() end,
+                            SetHidden = function() end,
+                            SetTexture = function() end,
+                            SetMouseEnabled = function() end,
+                            SetHandler = function() end,
+                        }
+                        children[name] = child
+                    end
+                    return children[name]
+                end
+                return {
+                    children = children,
+                    GetNamedChild = function(_, name) return GetChild(name) end,
+                    SetHandler = function() end,
+                }
+            end
+
+            LTT.ChatOutputEnabled = false
+            LTT.AddLog(ST.CONTAINER, SST.OWNED_CONTAINER, "Barrel", "Rice", 3, IC.MATERIAL, true, "|H1:item:28610:0:0|h|h")
+            LTT.AddLog(ST.CORPSE, SST.CORPSE, "Goldyn Dalvani", "Argonian Reading Glass", 1, IC.TREASURE, true, "|H1:item:62714:0:0|h|h")
+            LTT.AddLog(ST.CONTAINER, SST.WORLD_CONTAINER, "Crate", "Apples", 2, IC.MATERIAL, false, "|H1:item:34311:0:0|h|h")
+
+            local row1 = MakeMockRow()
+            LTT.SetupRow(row1, LTT.TableRows[1])
+            assert.equals("Yes", row1.children.Stolen.text)
+            assert.equals("[Stolen] Rice", row1.children.Item.text)
+            assert.equals(1.0, row1.children.Stolen.color[1])
+            assert.equals(0.45, row1.children.Stolen.color[2])
+            assert.equals(0.40, row1.children.Stolen.color[3])
+
+            local row2 = MakeMockRow()
+            LTT.SetupRow(row2, LTT.TableRows[2])
+            assert.equals("Yes", row2.children.Stolen.text)
+            assert.equals(0.88, row2.children.Stolen.color[1])
+            assert.equals(0.35, row2.children.Stolen.color[2])
+            assert.equals(0.45, row2.children.Stolen.color[3])
+
+            local row3 = MakeMockRow()
+            LTT.SetupRow(row3, LTT.TableRows[3])
+            assert.equals("", row3.children.Stolen.text)
+            assert.equals(0.88, row3.children.Stolen.color[1])
+            assert.equals(0.85, row3.children.Stolen.color[2])
+            assert.equals(0.76, row3.children.Stolen.color[3])
         end)
     end)
 end)

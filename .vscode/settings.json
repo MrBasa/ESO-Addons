@@ -37,6 +37,8 @@
     "WritWorthyInventoryList",
     "WritCreater",
     "MatLog",
+    "SpeedRun",
+    "SpeedRunHud",
     "LibLootTracker",
     "LTT",
     "LibPrice",

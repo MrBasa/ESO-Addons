@@ -1,7 +1,7 @@
 LTT = LTT or {}
 LTT.name = "LootTrackTest"
-LTT.version = "1.5.3"
-LTT.addOnVersion = 1503
+LTT.version = "1.5.4"
+LTT.addOnVersion = 1504
 LTT.Enabled = true
 LTT.ChatOutputEnabled = true
 LTT.SessionLogText = {}
@@ -141,8 +141,12 @@ local function HideTooltip()
     end
 end
 
+local function IsValidItemLink(link)
+    return type(link) == "string" and link:match("^|H%d+:[^|]+|h") ~= nil
+end
+
 local function ShowItemTooltip(control, link)
-    if not control or type(link) ~= "string" or link == "" or not ItemTooltip then
+    if not control or not IsValidItemLink(link) or not ItemTooltip then
         return
     end
     if type(InitializeTooltip) == "function" then
@@ -152,6 +156,7 @@ local function ShowItemTooltip(control, link)
         ItemTooltip:SetLink(link)
     end
 end
+LTT.ShowItemTooltip = ShowItemTooltip
 
 function LTT.Debug(msg)
     if LTT.ChatOutputEnabled and CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
@@ -359,6 +364,7 @@ local function SetupRowCallback(control, data)
     BindCellTooltip("SourceName")
     BindCellTooltip("Item")
 end
+LTT.SetupRow = SetupRowCallback
 
 local function EnsureListTypes(list)
     if listTypesReady or not list or type(ZO_ScrollList_AddDataType) ~= "function" then

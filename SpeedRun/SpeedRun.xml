@@ -1,0 +1,150 @@
+<GuiXml>
+    <Controls>
+        <Control name="SpeedRunPanel" virtual="true">
+            <Controls>
+                <Button name="$(parent)CheckEnabled" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" />
+                </Button>
+                <Button name="$(parent)CheckVetOnly" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnabled" relativePoint="BOTTOMLEFT" offsetY="12" />
+                </Button>
+                <Button name="$(parent)CheckLockHud" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckVetOnly" relativePoint="BOTTOMLEFT" offsetY="12" />
+                </Button>
+                <Button name="$(parent)CheckSounds" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckLockHud" relativePoint="BOTTOMLEFT" offsetY="12" />
+                </Button>
+                <Button name="$(parent)CheckPulse" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckSounds" relativePoint="BOTTOMLEFT" offsetY="12" />
+                </Button>
+
+                <Label name="$(parent)AlphaLabel" font="ZoFontGame" text="HUD Opacity:" color="CFDCBD">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckPulse" relativePoint="BOTTOMLEFT" offsetY="18" />
+                </Label>
+                <Slider name="$(parent)AlphaSlider" inherits="ZO_Slider" mouseEnabled="true" orientation="HORIZONTAL">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)AlphaLabel" relativePoint="TOPRIGHT" offsetX="12" offsetY="2" />
+                    <Dimensions x="160" y="16" />
+                </Slider>
+                <Label name="$(parent)AlphaValue" font="ZoFontGame" text="95%" color="CFDCBD">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)AlphaSlider" relativePoint="TOPRIGHT" offsetX="10" offsetY="-2" />
+                    <Dimensions x="48" y="22" />
+                </Label>
+
+                <Label name="$(parent)MinutesLabel" font="ZoFontGame" text="Override Minutes:" color="CFDCBD">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)AlphaLabel" relativePoint="BOTTOMLEFT" offsetY="18" />
+                </Label>
+                <Backdrop name="$(parent)MinutesBackdrop" inherits="ZO_SingleLineEditBackdrop_Keyboard">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)MinutesLabel" relativePoint="TOPRIGHT" offsetX="12" offsetY="-4" />
+                    <Dimensions x="80" y="28" />
+                    <Controls>
+                        <EditBox name="$(parent)Edit" inherits="ZO_DefaultEditForBackdrop" maxInputCharacters="8" />
+                    </Controls>
+                </Backdrop>
+                <Button name="$(parent)ApplyMinutes" inherits="ZO_DefaultButton" text="Apply &amp; Save">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)MinutesBackdrop" relativePoint="TOPRIGHT" offsetX="10" offsetY="0" />
+                    <Dimensions x="130" y="28" />
+                    <OnClicked>SpeedRun_ApplyMinutes()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Set and save custom minutes for the current dungeon or Trial. Same as /speedrun &lt;minutes&gt;.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+
+                <Button name="$(parent)Reset" inherits="ZO_DefaultButton" text="Reset Timer">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)MinutesLabel" relativePoint="BOTTOMLEFT" offsetY="20" />
+                    <Dimensions x="130" y="28" />
+                    <OnClicked>SpeedRun_Reset()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Re-arm the timer and wait for first combat. Same as /speedrun reset.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)Stop" inherits="ZO_DefaultButton" text="Stop Timer">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Reset" relativePoint="TOPRIGHT" offsetX="10" />
+                    <Dimensions x="130" y="28" />
+                    <OnClicked>SpeedRun_Stop()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Stop and hide the timer for this run. Same as /speedrun stop.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)ClearSaved" inherits="ZO_DefaultButton" text="Clear Saved">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Stop" relativePoint="TOPRIGHT" offsetX="10" />
+                    <Dimensions x="130" y="28" />
+                    <OnClicked>SpeedRun_Clear()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Remove saved custom minutes for the current zone. Same as /speedrun clear.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+
+                <Button name="$(parent)StartTimer" inherits="ZO_DefaultButton" text="Start Timer" hidden="true">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)MinutesLabel" relativePoint="BOTTOMLEFT" offsetY="20" />
+                    <Dimensions x="130" y="28" />
+                    <OnClicked>SpeedRun_StartGeneral()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Start a general-purpose countdown (if minutes entered) or stopwatch.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)GenReset" inherits="ZO_DefaultButton" text="Reset" hidden="true">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)StartTimer" relativePoint="TOPRIGHT" offsetX="10" />
+                    <Dimensions x="110" y="28" />
+                    <OnClicked>SpeedRun_ResetGeneral()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Reset the general-purpose timer.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)GenStop" inherits="ZO_DefaultButton" text="Stop" hidden="true">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)GenReset" relativePoint="TOPRIGHT" offsetX="10" />
+                    <Dimensions x="110" y="28" />
+                    <OnClicked>SpeedRun_Stop()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Stop and hide the timer HUD.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+
+                <Button name="$(parent)TestGlow" inherits="ZO_DefaultButton" text="Test Glow">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Reset" relativePoint="BOTTOMLEFT" offsetY="18" />
+                    <Dimensions x="110" y="28" />
+                    <OnClicked>SpeedRun_TestGlow()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Preview the warning-window HUD glow for 20 seconds.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+
+                <Label name="$(parent)Status" font="ZoFontGame" color="CFDCBD">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TestGlow" relativePoint="BOTTOMLEFT" offsetY="18" />
+                    <Dimensions x="560" y="60" />
+                </Label>
+            </Controls>
+        </Control>
+
+        <TopLevelControl name="SpeedRunHud" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true">
+            <Dimensions x="210" y="54" />
+            <Anchor point="TOPLEFT" relativeTo="GuiRoot" offsetX="400" offsetY="120" />
+            <Controls>
+                <Backdrop name="$(parent)Glow3" centerColor="00000000" edgeColor="00000000" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="-8" offsetY="-8" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="8" offsetY="8" />
+                    <Edge edgeSize="4" />
+                </Backdrop>
+                <Backdrop name="$(parent)Glow2" centerColor="00000000" edgeColor="00000000" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="-5" offsetY="-5" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="5" offsetY="5" />
+                    <Edge edgeSize="3" />
+                </Backdrop>
+                <Backdrop name="$(parent)Glow1" centerColor="00000000" edgeColor="00000000" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="-2" offsetY="-2" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="2" offsetY="2" />
+                    <Edge edgeSize="2" />
+                </Backdrop>
+                <Backdrop name="$(parent)BG" centerColor="AA080A0E" edgeColor="CC3A4048">
+                    <AnchorFill />
+                    <Edge edgeSize="1" />
+                </Backdrop>
+                <Label name="$(parent)Title" font="ZoFontGameSmall" horizontalAlignment="LEFT" color="CFDCBD" wrapMode="ELLIPSIS">
+                    <Anchor point="TOPLEFT" offsetX="8" offsetY="4" />
+                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="4" />
+                    <Dimensions y="16" />
+                </Label>
+                <Texture name="$(parent)Icon" textureFile="EsoUI/Art/Miscellaneous/timer_32.dds">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Title" relativePoint="BOTTOMLEFT" offsetY="2" />
+                    <Dimensions x="26" y="26" />
+                </Texture>
+                <Label name="$(parent)Timer" font="ZoFontWinH2" horizontalAlignment="LEFT" color="FFFFFF">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="8" offsetY="-3" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Title" relativePoint="BOTTOMRIGHT" offsetY="-1" />
+                    <Dimensions y="26" />
+                </Label>
+            </Controls>
+        </TopLevelControl>
+    </Controls>
+</GuiXml>

@@ -1295,5 +1295,167 @@ Taneth("LibLootTracker", function()
             assert.equals(1, #capturedLogs)
             assert.is_true(capturedLogs[1].isStolen)
         end)
+
+        it("classifies LOOT_TYPE_QUEST_ITEM as Quest Item and clears plain-text item links", function()
+            StubGlobal("GetInteractionType", function() return INTERACTION_NONE end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Canopic Jar", false, false, 0, nil, nil, false
+            end)
+            StubGlobal("GetLootTargetInfo", function() return "Canopic Jar", INTERACT_TARGET_TYPE_FIXTURE, "Search", false end)
+
+            I.CaptureInteractTarget(nil, false)
+            I.OnLootReceived(0, "Player", "Preserved Heart", 1, 0, LOOT_TYPE_QUEST_ITEM, true, false, "/esoui/art/icons/quest.dds", 7357, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(IC.QUEST_ITEM, capturedLogs[1].itemCat)
+            assert.equals("Preserved Heart", capturedLogs[1].itemName)
+            assert.equals("", capturedLogs[1].rawLink)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.WORLD_CONTAINER, capturedLogs[1].subSourceType)
+            assert.equals("Canopic Jar", capturedLogs[1].sourceName)
+        end)
+
+        it("flags OwnedContainer loot as stolen even when EVENT_LOOT_RECEIVED and IsItemLinkStolen return false", function()
+            StubGlobal("GetInteractionType", function() return INTERACTION_NONE end)
+            StubGlobal("IsItemLinkStolen", function() return false end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Steal from", "Barrel", false, true, 0, nil, nil, true
+            end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_INGREDIENT, 0 end)
+
+            I.CaptureInteractTarget(nil, false)
+            I.OnLootReceived(0, "Player", MakeLink(28610, "Rice"), 3, 0, LOOT_TYPE_ITEM, true, false, nil, 28610, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.OWNED_CONTAINER, capturedLogs[1].subSourceType)
+            assert.equals("Barrel", capturedLogs[1].sourceName)
+            assert.equals(3, capturedLogs[1].qty)
+            assert.is_true(capturedLogs[1].isStolen)
+        end)
+
+        it("flags Pickpocket loot as stolen even when EVENT_LOOT_RECEIVED passes isStolen=false", function()
+            StubGlobal("IsItemLinkStolen", function() return false end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Pickpocket", "Goldyn Dalvani", false, false, 6, 80, nil, true
+            end)
+            I.OnReticleTargetChanged()
+
+            I.OnLootReceived(0, "Player", MakeLink(62714, "Blank Leatherbound Journal"), 1, 0, LOOT_TYPE_ITEM, true, true, nil, 62714, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.PICKPOCKET, capturedLogs[1].sourceType)
+            assert.equals(SST.PICKPOCKET, capturedLogs[1].subSourceType)
+            assert.equals("Goldyn Dalvani", capturedLogs[1].sourceName)
+            assert.is_true(capturedLogs[1].isStolen)
+        end)
+
+        it("flags Safebox loot as stolen even when EVENT_LOOT_RECEIVED passes isStolen=false", function()
+            StubGlobal("IsItemLinkStolen", function() return false end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Unlock", "Safebox", false, true, 1, 2, nil, true
+            end)
+
+            I.OnBeginLockpick()
+            I.OnLockpickSuccess()
+            I.OnLootReceived(0, "Player", MakeLink(62714, "Silver Comb"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.TREASURE, capturedLogs[1].sourceType)
+            assert.equals(SST.SAFEBOX, capturedLogs[1].subSourceType)
+            assert.is_true(capturedLogs[1].isStolen)
+        end)
+
+        it("correlates stolen backpack items from murdered citizen corpses via OnInventoryUpdate without leaking to subsequent non-stolen loot", function()
+            local now = 130000
+            StubGlobal("GetGameTimeMilliseconds", function() return now end)
+            StubGlobal("IsItemLinkStolen", function() return false end)
+            StubGlobal("DoesUnitExist", function(tag) return tag == "reticleover" end)
+            StubGlobal("IsUnitDead", function(tag) return tag == "reticleover" end)
+            StubGlobal("GetUnitName", function() return "Goldyn Dalvani" end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Goldyn Dalvani", false, false, 0, nil, nil, false
+            end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
+
+            -- Negative delta and non-default update reason must not record stolen items
+            StubGlobal("IsItemStolen", function() return true end)
+            StubGlobal("GetItemId", function() return 62714 end)
+            I.OnInventoryUpdate(0, BAG_BACKPACK, 10, false, 0, 0, -1)
+            I.OnInventoryUpdate(0, BAG_BACKPACK, 10, false, 0, 1, 1)
+
+            I.CaptureInteractTarget(nil, false)
+            I.OnInventoryUpdate(0, BAG_BACKPACK, 10, true, 0, 0, 1)
+            I.OnLootReceived(0, "Player", MakeLink(62714, "Argonian Reading Glass"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.CORPSE, capturedLogs[1].sourceType)
+            assert.equals(SST.CORPSE, capturedLogs[1].subSourceType)
+            assert.equals("Goldyn Dalvani", capturedLogs[1].sourceName)
+            assert.is_true(capturedLogs[1].isStolen)
+
+            -- Subsequent non-stolen drop of same itemId must not consume a stale stolen entry
+            now = 130100
+            StubGlobal("IsItemStolen", function() return false end)
+            StubGlobal("DoesUnitExist", function() return false end)
+            StubGlobal("IsUnitDead", function() return false end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Search", "Crate", false, false, 0, nil, nil, false
+            end)
+            I.CaptureInteractTarget(nil, false)
+            I.OnInventoryUpdate(0, BAG_BACKPACK, 11, true, 0, 0, 1)
+            I.OnLootReceived(0, "Player", MakeLink(62714, "Argonian Reading Glass"), 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, false)
+
+            assert.equals(2, #capturedLogs)
+            assert.equals(ST.CONTAINER, capturedLogs[2].sourceType)
+            assert.equals(SST.WORLD_CONTAINER, capturedLogs[2].subSourceType)
+            assert.is_false(capturedLogs[2].isStolen)
+        end)
+
+        it("captures GetLootItemInfo 8th return isStolen in SnapshotCurrentLootWindow and upgrades WorldContainer to OwnedContainer", function()
+            local now = 140000
+            StubGlobal("GetGameTimeMilliseconds", function() return now end)
+            StubGlobal("IsItemLinkStolen", function() return false end)
+            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TREASURE, 0 end)
+            StubGlobal("GetLootTargetInfo", function()
+                return "Nightstand", INTERACT_TARGET_TYPE_FIXTURE, "Search", false
+            end)
+            StubGlobal("GetNumLootItems", function() return 1 end)
+            local combLink = MakeLink(62714, "Silver Comb")
+            StubGlobal("GetLootItemInfo", function() return 1, "Silver Comb", "", 1, 0, 0, false, true end)
+            StubGlobal("GetLootItemLink", function() return combLink end)
+
+            I.SnapshotCurrentLootWindow("LootUpdated")
+            I.OnLootReceived(0, "Player", combLink, 1, 0, LOOT_TYPE_ITEM, true, false, nil, 62714, false)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.OWNED_CONTAINER, capturedLogs[1].subSourceType)
+            assert.equals("Nightstand", capturedLogs[1].sourceName)
+            assert.is_true(capturedLogs[1].isStolen)
+        end)
+
+        it("flags currency from OwnedContainer / Safebox as stolen even under CURRENCY_CHANGE_REASON_LOOT", function()
+            local curtMoney = CURT_MONEY or 1
+            local locChar = CURRENCY_LOCATION_CHARACTER or 0
+            local reasonLoot = CURRENCY_CHANGE_REASON_LOOT or 0
+            StubGlobal("GetCurrencyName", function() return "Gold" end)
+            StubGlobal("GetGameCameraInteractableActionInfo", function()
+                return "Steal from", "Trunk", false, true, 0, nil, nil, true
+            end)
+            StubGlobal("GetInteractionType", function() return INTERACTION_NONE end)
+
+            I.CaptureInteractTarget(nil, false)
+            I.OnCurrencyUpdate(0, curtMoney, locChar, 1020, 1000, reasonLoot)
+
+            assert.equals(1, #capturedLogs)
+            assert.equals(ST.CONTAINER, capturedLogs[1].sourceType)
+            assert.equals(SST.OWNED_CONTAINER, capturedLogs[1].subSourceType)
+            assert.equals("Trunk", capturedLogs[1].sourceName)
+            assert.equals(20, capturedLogs[1].qty)
+            assert.is_true(capturedLogs[1].isStolen)
+        end)
     end)
 end)

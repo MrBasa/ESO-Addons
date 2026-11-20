@@ -1064,16 +1064,6 @@ local function Initialize()
         },
         iconPos = { x = 40, y = 200 },
         libScannerTab = "Libs",
-        speedRun = {
-            enabled = true,
-            vetOnly = true,
-            lockHud = false,
-            enableSounds = true,
-            enablePulse = true,
-            hudAlpha = 0.95,
-            hudPos = { x = 400, y = 120 },
-            customDurations = {},
-        },
     }
     local profile = nil
     if type(GetWorldName) == "function" then

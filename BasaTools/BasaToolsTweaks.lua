@@ -420,18 +420,9 @@ end
 
 local soundCategories = nil
 local soundCategoryOrder = nil
-local selectedSoundCategory = "Suggested (SpeedRun)"
+local selectedSoundCategory = nil
 local selectedSoundKey = nil
 local soundTesterBound = false
-
-local SUGGESTED_SPEEDRUN_SOUNDS = {
-    "QUEST_OBJECTIVE_STARTED",
-    "BATTLEGROUND_COUNTDOWN_FINISH",
-    "BATTLEGROUND_ONE_MINUTE_WARNING",
-    "BATTLEGROUND_INACTIVITY_WARNING",
-    "QUEST_STEP_FAILED",
-    "BATTLEGROUND_MATCH_LOST",
-}
 
 local function BuildSoundCategories()
     if soundCategories then
@@ -451,18 +442,6 @@ local function BuildSoundCategories()
                 rawBuckets[prefix][#rawBuckets[prefix] + 1] = k
             end
         end
-    end
-
-    local suggested = {}
-    for i = 1, #SUGGESTED_SPEEDRUN_SOUNDS do
-        local key = SUGGESTED_SPEEDRUN_SOUNDS[i]
-        if type(soundsTbl) == "table" and type(soundsTbl[key]) == "string" then
-            suggested[#suggested + 1] = key
-        end
-    end
-    if #suggested > 0 then
-        soundCategories["Suggested (SpeedRun)"] = suggested
-        soundCategoryOrder[#soundCategoryOrder + 1] = "Suggested (SpeedRun)"
     end
 
     local other = rawBuckets["OTHER"] or {}

@@ -1,11 +1,11 @@
 ## Title: |cFF69B4BasaTools|r
 ## Author: mrbasa
-## Version: 1.5.2
-## AddOnVersion: 1502
+## Version: 1.5.3
+## AddOnVersion: 1503
 ## APIVersion: 101050 101051
-## Description: Control panel for WritMatch, LibScanner, and MatLog, plus UI Tweaks.
+## Description: Control panel for WritMatch, LibScanner, MatLog, and SpeedRun, plus UI Tweaks.
 ## OptionalDependsOn: WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger LibDataEncode
-# WritMatch / LibScanner / MatLog DependsOn BasaTools — do not list them here (circular load).
+# WritMatch / LibScanner / MatLog / SpeedRun DependsOn BasaTools — do not list them here (circular load).
 ## SavedVariables: BasaToolsSaved
 
 BasaTools.xml
@@ -15,7 +15,6 @@ BasaTools.lua
 BasaToolsTweaks.lua
 BasaToolsWritMatch.lua
 BasaToolsLibScanner.lua
-BasaToolsSpeedRunData.lua
 BasaToolsSpeedRun.lua
 BasaToolsMatLog.lua
 BasaToolsLootTrackTest.lua

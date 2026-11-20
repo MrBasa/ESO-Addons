@@ -1,9 +1,9 @@
 -- Built-in catalog of ESO 4-person group dungeon speedrun durations (in minutes).
 -- Keyed by normalized (lowercase) English zone name so it matches GetZoneNameById()
 -- without relying on fragile hardcoded zoneId guesses. Custom per-zoneId overrides
--- are stored in BasaToolsSaved.speedRun.customDurations.
+-- are stored in SpeedRunSaved.customDurations.
 
-BasaTools = BasaTools or {}
+SpeedRun = SpeedRun or {}
 
 local function NormalizeName(name)
     if type(name) ~= "string" then
@@ -119,7 +119,7 @@ local DUNGEONS_BY_NAME = {
 -- Optional numeric zoneId overrides if needed in addition to name matching.
 local DUNGEONS_BY_ZONE_ID = {}
 
-BasaTools.SpeedRunCatalog = {
+SpeedRun.Catalog = {
     byName = DUNGEONS_BY_NAME,
     byZoneId = DUNGEONS_BY_ZONE_ID,
     NormalizeName = NormalizeName,
@@ -129,7 +129,7 @@ BasaTools.SpeedRunCatalog = {
 --- @param zoneId integer|nil
 --- @param zoneName string|nil
 --- @return number|nil
-function BasaTools.LookupSpeedRunCatalog(zoneId, zoneName)
+function SpeedRun.LookupCatalog(zoneId, zoneName)
     if type(zoneId) == "number" and DUNGEONS_BY_ZONE_ID[zoneId] then
         return DUNGEONS_BY_ZONE_ID[zoneId]
     end

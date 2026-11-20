@@ -12,7 +12,7 @@ See [`loot-scenarios.md`](loot-scenarios.md) for the overall coverage matrix and
 2. **Reset state before each test:** Type `/reloadui` in chat and wait **2–3 seconds** until chat displays:
 
    ```text
-   [LTT] v1.5.2 Addon Loaded & Router Active.
+   [LTT] v1.5.4 Addon Loaded & Router Active.
    ```
 
    *(If you had `/ltt` open before reloading, `/reloadui` wipes `LTT.SessionLogText` cleanly while keeping the `Startup:` header line for version/API confirmation.)*
@@ -165,16 +165,18 @@ Let me know once you've read the files and whether you want logs for the next pl
 
 ---
 
-### Test A3 — Owned Container (Stolen — Cupboard / Nightstand / Drawers / Backpack)
+* [ ] **Quest-Objective Container Item (`LOOT_TYPE_QUEST_ITEM`)** — e.g. looting a quest item like `Preserved Heart` from a `Canopic Jar` logs `Quest Item` (not `Unclassified (ID: ...)`) with an empty `LINK:` / `itemLink`, and hovering the row in `Data Table` does **not** throw `TooltipControl: Attempt to set invalid or malformed link.`
 
-**Verifies:** Red/owned steal interaction detects `Owned Container` and `[Stolen]` tag.
+### Test A3 — Owned Container (Stolen — Cupboard / Nightstand / Drawers / Backpack / Barrel / Sack / Trunk)
+
+**Verifies:** Red/owned steal interaction detects `Owned Container`, `Stolen = Yes` in `Data Table`, `[Stolen]` tag in `Raw Text Log`, and red (`STOLEN_OWNED_COLOR`) row highlighting (`LibLootTracker v1.3.13`).
 
 **Steps:**
 
-1. Stand in front of an owned container in town/inn/house (prompt in red, e.g., `Steal from Nightstand` / `Steal from Cupboard`).
-2. Run `/reloadui` and wait for `[LTT] v1.3.0 Addon Loaded & Router Active.`.
+1. Stand in front of an owned container in town/inn/house (prompt in red, e.g., `Steal from Nightstand` / `Steal from Cupboard` / `Steal from Barrel`).
+2. Run `/reloadui` and wait for `[LTT] v1.5.4 Addon Loaded & Router Active.`.
 3. Aim at the container and loot at least 1 stolen item.
-4. Open `/ltt` -> **Raw Text Log** -> copy all lines below. *(If misclassified, run `/tbd 2 GetGameCameraInteractableActionInfo()` and `/tbug LTT`.)*
+4. Open `/ltt` -> verify `Stolen = Yes` and red row coloring in **Data Table**, then switch to **Raw Text Log** -> copy all lines below. *(If misclassified or `Stolen` is blank, run `/tbd 2 GetGameCameraInteractableActionInfo()` and `/tbug LibLootTracker._state`.)*
 
 **LTT Raw Text Log (`/ltt`):**
 
@@ -342,13 +344,13 @@ Let me know once you've read the files and whether you want logs for the next pl
 
 ### Test A10 — Corpse: Single Loot (1 Mob)
 
-**Verifies:** Language-independent `isDeadUnit` (`DoesUnitExist("reticleover") and IsUnitDead("reticleover")`) `Corpse` classification + mob name on single-corpse loot (even when ESO's action is `"Search"`).
+**Verifies:** Language-independent `isDeadUnit` (`DoesUnitExist("reticleover") and IsUnitDead("reticleover")`) `Corpse` classification + mob name on single-corpse loot (even when ESO's action is `"Search"`), plus `IsItemStolen(BAG_BACKPACK, slotIndex)` stolen correlation for murdered citizen corpses (`LibLootTracker v1.3.13`).
 
 **Steps:**
 
-1. Run `/reloadui` and wait for `[LTT] v1.3.0 Addon Loaded & Router Active.`.
-2. Kill **1** lootable enemy/critter alone and loot its corpse.
-3. Open `/ltt` -> **Raw Text Log** -> copy all lines below.
+1. Run `/reloadui` and wait for `[LTT] v1.5.4 Addon Loaded & Router Active.`.
+2. Kill **1** lootable enemy/critter alone (and/or loot a murdered citizen corpse) and loot its corpse.
+3. Open `/ltt` -> **Raw Text Log** -> copy all lines below. *(If a murdered citizen corpse still shows blank `Stolen`, check `/tbe` for firing order of `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` vs `EVENT_LOOT_RECEIVED`, run `/tbd 2 GetGameCameraInteractableActionInfo()` while aiming at the citizen's corpse, and copy the `[LTT Debug] LootResolved(...)` line showing `evt=... inv=...`.)*
 
 **LTT Raw Text Log (`/ltt`):**
 
@@ -424,14 +426,14 @@ Let me know once you've read the files and whether you want logs for the next pl
 
 ### Test A13 — Pickpocketing
 
-**Verifies:** New `v1.2.2` `isPickpocket` flag -> `Pickpocket` category + NPC name + `[Stolen]`.
+**Verifies:** `isPickpocket` flag -> `Pickpocket` category + NPC name + `[Stolen]` + `Stolen = Yes` in `Data Table` (`LibLootTracker v1.3.13`).
 
 **Steps:**
 
 1. Crouch behind a pickpocketable NPC in town.
-2. Run `/reloadui` and wait for `[LTT] v1.3.0 Addon Loaded & Router Active.`.
+2. Run `/reloadui` and wait for `[LTT] v1.5.4 Addon Loaded & Router Active.`.
 3. Successfully **Pickpocket** the NPC.
-4. Open `/ltt` -> **Raw Text Log** -> copy all lines below. *(If NPC name or category looks wrong, run `/tbug LTT` and copy `/tbe` `EVENT_LOOT_RECEIVED` arguments.)*
+4. Open `/ltt` -> verify `Stolen = Yes` in **Data Table**, then copy **Raw Text Log** lines below. *(If NPC name, category, or `Stolen` looks wrong, run `/tbug LibLootTracker._state` and copy `/tbe` `EVENT_LOOT_RECEIVED` arguments.)*
 
 **LTT Raw Text Log (`/ltt`):**
 

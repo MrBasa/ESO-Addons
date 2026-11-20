@@ -4,6 +4,19 @@ This document tracks architectural decisions, failed approaches (so we do not re
 
 For the full scenario-by-scenario status and test-version matrix, see [`docs/loot-scenarios.md`](loot-scenarios.md).
 
+### 35. Live Stolen Detection Gaps (`OwnedContainer`, `Pickpocket`, `Safebox`, Murdered Citizen `Corpse`) & `LOOT_TYPE_QUEST_ITEM` (`LibLootTracker v1.3.13` / `LootTrackTest v1.5.4`)
+- **Live Report (2026-11-20):** Screenshot of `LootTrackTest` `Data Table` showed `OwnedContainer` (`Barrel`, `Sack`, `Trunk`), `Pickpocket` (`Goldyn Dalvani`), and murdered citizen `Corpse` (`Goldyn Dalvani`) all missing `Yes` in the `Stolen` column and `OwnedContainer` rendering yellow instead of red (`Coins` only worked via `CURRENCY_CHANGE_REASON_LOOT_STOLEN`, and `Pickpocket` only appeared red because `SOURCE_COLORS[ST.PICKPOCKET]` is hardcoded to `STOLEN_OTHER_COLOR`).
+- **Root Cause:**
+  1. In live ESO, `EVENT_LOOT_RECEIVED`'s 11th parameter (`isStolen`) and `IsItemLinkStolen(rawItemLink)` both return `false` for stolen items in world containers, pickpocketing, safeboxes, and citizen corpses (`effectiveStolen` only checked `isStolen`, `THIEVES_TROVE`, and `IsItemLinkStolen`).
+  2. `SnapshotCurrentLootWindow()` only unpacked 2 of `GetLootItemInfo(i)`'s 11 returns, discarding the 8th return `bool isStolen`.
+  3. `OnInventoryUpdate()` did not capture `IsItemStolen(BAG_BACKPACK, slotIndex)` for stolen items entering the backpack (needed for sources like murdered citizen corpses whose `Corpse` source type is shared with non-stolen mobs).
+- **Fixed in `LibLootTracker v1.3.13` / `LootTrackTest v1.5.4`:**
+  1. Added `IsAlwaysStolenSource(sourceType, subSourceType)` (`PICKPOCKET`, `OWNED_CONTAINER`, `THIEVES_TROVE`, `SAFEBOX`) applied in both `OnLootReceived()` and `OnCurrencyUpdate()`.
+  2. Recorded newly acquired `IsItemStolen(BAG_BACKPACK, slotIndex)` item IDs in `state.recentStolenItems` (`2000ms` counted window) inside `OnInventoryUpdate()` (using `GetItemId(bagId, slotIndex)` without touching `GetItemLink` for non-stolen items) and consumed them in `OnLootReceived()` as `invStolen` so murdered citizen corpses flag `isStolen = true` without misflagging non-stolen mobs/livestock.
+  3. Unpacked `GetLootItemInfo(i)`'s 8th return (`lootIsStolen`) in `SnapshotCurrentLootWindow()`, stored `expected.isStolen`, and unified `knownStolen` across `isStolen`, `isPickpocket`, `expectedStolen`, `linkStolen`, and `invStolen` (also upgrading `WORLD_CONTAINER` -> `OWNED_CONTAINER`).
+  4. Added `LOOT_TYPE_QUEST_ITEM` -> `ITEM_CATEGORY.QUEST_ITEM` (clearing non-link plain text `rawItemLink` to `""`) in `OnLootReceived()` and `IsValidItemLink` guard in `LootTrackUI.ShowItemTooltip`, plus exposed `LTT.SetupRow` for unit testing `Stolen` column rendering and row colors.
+- **Offline Verification:** `LibLootTracker` **46/46** and `LootTrackTest` **9/9** Taneth specs passing. Pending live re-test (`Tests A1, A3, A10, A13`).
+
 ### 34. Live Verification (Thieves Trove, Antiquity Excavation, Resource Nodes) & `LootTrackTest v1.5.3` Column Layout
 - **Live Verification (2026-11-17):**
   - **Test A5 (`Thieves Trove`, `LibLootTracker v1.3.12`):** Verified working in-game with `isStolen = true`.
