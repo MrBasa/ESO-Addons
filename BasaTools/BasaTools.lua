@@ -1096,9 +1096,23 @@ local function Initialize()
         BindOutputChrome()
         EnsureListTypes()
         if win.SetHandler then
+            local enteredFreeCursor = false
+            local function IsDescendantOf(ctrl, ancestor)
+                while ctrl do
+                    if ctrl == ancestor then
+                        return true
+                    end
+                    ctrl = ctrl.GetParent and ctrl:GetParent() or nil
+                end
+                return false
+            end
             win:SetHandler("OnShow", function()
-                if saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow and type(SetGameCameraUIMode) == "function" then
+                enteredFreeCursor = false
+                if saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow
+                    and type(SetGameCameraUIMode) == "function"
+                    and (type(IsGameCameraUIModeActive) ~= "function" or not IsGameCameraUIModeActive()) then
                     SetGameCameraUIMode(true)
+                    enteredFreeCursor = true
                 end
                 BindSinks()
                 RefreshTabs()
@@ -1109,8 +1123,19 @@ local function Initialize()
             end)
             win:SetHandler("OnHide", function()
                 UnbindSinks()
-                if saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow and type(SetGameCameraUIMode) == "function" then
-                    SetGameCameraUIMode(false)
+                if WINDOW_MANAGER and WINDOW_MANAGER.GetFocusControl then
+                    local focusCtrl = WINDOW_MANAGER:GetFocusControl()
+                    if focusCtrl and IsDescendantOf(focusCtrl, win) and focusCtrl.LoseFocus then
+                        focusCtrl:LoseFocus()
+                    end
+                end
+                if enteredFreeCursor then
+                    enteredFreeCursor = false
+                    local hudActive = (HUD_SCENE and HUD_SCENE.IsShowing and HUD_SCENE:IsShowing())
+                        or (SCENE_MANAGER and SCENE_MANAGER.IsShowing and SCENE_MANAGER:IsShowing("hud"))
+                    if hudActive and type(SetGameCameraUIMode) == "function" then
+                        SetGameCameraUIMode(false)
+                    end
                 end
             end)
         end

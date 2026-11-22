@@ -1,0 +1,11 @@
+## Title: |cFF69B4FavoriteLocations|r
+## Author: mrbasa
+## Version: 1.0.0
+## AddOnVersion: 10000
+## APIVersion: 101050 101051
+## Description: Favorite wayshrines, own houses, and other players' houses on the World Map, Locations tab, and housing links (hosted in BasaTools).
+## DependsOn: BasaTools LibCustomMenu
+## SavedVariables: FavoriteLocationsSaved
+
+FavoriteLocations.xml
+FavoriteLocations.lua

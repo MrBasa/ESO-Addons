@@ -1,0 +1,139 @@
+<GuiXml>
+    <Controls>
+        <Control name="FavoriteLocations_HeaderRow" virtual="true" mouseEnabled="false">
+            <Dimensions y="26" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Label name="$(parent)Label" font="ZoFontHeader" color="EEDB8C" text="Favorite Wayshrines &amp; Houses" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" offsetX="0" />
+                    <Anchor point="TOPRIGHT" offsetX="-2" />
+                    <Dimensions y="22" />
+                </Label>
+                <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
+                    <Anchor point="BOTTOMLEFT" offsetX="0" offsetY="0" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-2" offsetY="0" />
+                    <Dimensions y="2" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="FavoriteLocations_DividerRow" virtual="true" mouseEnabled="false">
+            <Dimensions y="10" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
+                    <Anchor point="LEFT" offsetX="0" />
+                    <Anchor point="RIGHT" offsetX="-2" />
+                    <Dimensions y="2" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="FavoriteLocations_LocationRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="28" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Icon">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="3" />
+                    <Dimensions x="20" y="20" />
+                </Texture>
+                <Label name="$(parent)Label" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER" mouseEnabled="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="4" offsetY="-2" />
+                    <Anchor point="TOPRIGHT" offsetX="0" offsetY="1" />
+                    <Dimensions y="20" />
+                </Label>
+            </Controls>
+        </Control>
+
+        <Control name="FavoriteLocations_LocationNoteRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="40" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Icon">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="3" />
+                    <Dimensions x="20" y="20" />
+                </Texture>
+                <Label name="$(parent)Label" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER" mouseEnabled="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="4" offsetY="-2" />
+                    <Anchor point="TOPRIGHT" offsetX="0" offsetY="1" />
+                    <Dimensions y="20" />
+                </Label>
+                <Label name="$(parent)Note" font="ZoFontGameSmall" color="B0B8A8" wrapMode="ELLIPSIS" verticalAlignment="CENTER" mouseEnabled="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Label" relativePoint="BOTTOMLEFT" offsetY="-1" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Label" relativePoint="BOTTOMRIGHT" offsetY="-1" />
+                    <Dimensions y="18" />
+                </Label>
+            </Controls>
+        </Control>
+
+        <Control name="FavoriteLocations_PanelRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="42" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Icon">
+                    <Anchor point="TOPLEFT" offsetX="4" offsetY="8" />
+                    <Dimensions x="24" y="24" />
+                </Texture>
+                <Button name="$(parent)Remove" inherits="ZO_DefaultButton" text="Remove">
+                    <Anchor point="RIGHT" offsetX="-4" />
+                    <Dimensions x="74" y="24" />
+                </Button>
+                <Button name="$(parent)Edit" inherits="ZO_DefaultButton" text="Edit Note">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Remove" relativePoint="LEFT" offsetX="-6" />
+                    <Dimensions x="84" y="24" />
+                </Button>
+                <Button name="$(parent)Travel" inherits="ZO_DefaultButton" text="Travel">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Edit" relativePoint="LEFT" offsetX="-6" />
+                    <Dimensions x="72" y="24" />
+                </Button>
+                <Label name="$(parent)Title" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" offsetX="36" offsetY="2" />
+                    <Anchor point="TOPRIGHT" offsetX="-254" offsetY="2" />
+                    <Dimensions y="20" />
+                </Label>
+                <Label name="$(parent)Note" font="ZoFontGameSmall" color="B0B8A8" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Title" relativePoint="BOTTOMLEFT" offsetY="0" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Title" relativePoint="BOTTOMRIGHT" offsetY="0" />
+                    <Dimensions y="18" />
+                </Label>
+                <Texture name="$(parent)Divider" color="CFDCBD" alpha="0.12">
+                    <Anchor point="BOTTOMLEFT" offsetX="4" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-4" />
+                    <Dimensions y="1" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="FavoriteLocationsPanel" virtual="true">
+            <Controls>
+                <Label name="$(parent)Intro" font="ZoFontGame" color="CFDCBD" text="Right-click any wayshrine, house, or house link to add or edit favorites.">
+                    <Anchor point="TOPLEFT" />
+                    <Anchor point="TOPRIGHT" />
+                    <Dimensions y="22" />
+                </Label>
+                <Button name="$(parent)CheckBypassConfirm" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="10" />
+                </Button>
+                <Button name="$(parent)CheckShowStars" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckBypassConfirm" relativePoint="BOTTOMLEFT" offsetY="8" />
+                </Button>
+                <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="72" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Intro" relativePoint="BOTTOMRIGHT" offsetY="72" />
+                    <Dimensions y="4" />
+                </Texture>
+                <Label name="$(parent)ListHeader" font="ZoFontGameBold" color="EEDB8C" text="Saved Favorites">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Divider" relativePoint="BOTTOMLEFT" offsetY="8" />
+                </Label>
+                <Label name="$(parent)Empty" font="ZoFontGame" color="B0B8A8" hidden="true" text="No favorites saved yet. Right-click a wayshrine, house, or house link to add one.">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Divider" relativePoint="BOTTOMLEFT" offsetY="38" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Divider" relativePoint="BOTTOMRIGHT" offsetY="38" />
+                </Label>
+                <Control name="$(parent)List" inherits="ZO_ScrollList">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)ListHeader" relativePoint="BOTTOMLEFT" offsetY="6" />
+                    <Anchor point="BOTTOMRIGHT" />
+                </Control>
+            </Controls>
+        </Control>
+    </Controls>
+</GuiXml>

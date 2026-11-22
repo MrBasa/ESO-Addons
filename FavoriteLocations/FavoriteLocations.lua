@@ -1,0 +1,1581 @@
+local ADDON_NAME = "FavoriteLocations"
+local DIALOG_NOTE = "FAVORITELOCATIONS_NOTE_DIALOG"
+local DIALOG_HOUSE = "FAVORITELOCATIONS_HOUSE_DIALOG"
+local STAR_TEXTURE = "EsoUI/Art/Collections/Favorite_StarOnly.dds"
+local WAYSHRINE_ICON = "EsoUI/Art/Icons/poi/poi_wayshrine_complete.dds"
+local HOUSE_ICON = "EsoUI/Art/WorldMap/map_indexIcon_housing_up.dds"
+
+local LOC_FAV_HEADER_TYPE = 100
+local LOC_FAV_ROW_TYPE = 101
+local LOC_FAV_ROW_NOTE_TYPE = 102
+local LOC_FAV_DIVIDER_TYPE = 103
+
+local PANEL_ROW_TYPE = 1
+
+FavoriteLocations = FavoriteLocations or {}
+
+local saved = nil
+local panelRef = nil
+local panelListReady = false
+local locationsTypesReady = false
+local hooksInstalled = false
+local dialogRegistered = false
+
+local nodesByKey = {}
+local nodesByName = {}
+local nodesByIndex = {}
+local nodesByPOI = {}
+local cacheBuilt = false
+
+local function Child(parent, name)
+    if BasaTools and BasaTools.Child then
+        return BasaTools.Child(parent, name)
+    end
+    if parent and parent.GetNamedChild then
+        return parent:GetNamedChild(name)
+    end
+    return nil
+end
+
+local function Trim(s)
+    if type(s) ~= "string" then
+        return ""
+    end
+    return (string.gsub(string.gsub(s, "^%s+", ""), "%s+$", ""))
+end
+
+local function NormalizeOwner(owner)
+    local trimmed = Trim(owner)
+    if trimmed == "" then
+        return nil
+    end
+    if type(GetDisplayName) == "function" then
+        local selfName = GetDisplayName()
+        if type(selfName) == "string" and selfName ~= "" and string.lower(trimmed) == string.lower(selfName) then
+            return nil
+        end
+    end
+    return trimmed
+end
+
+local function SettingsTable()
+    if not saved then
+        return nil
+    end
+    if type(saved.settings) ~= "table" then
+        saved.settings = {}
+    end
+    local st = saved.settings
+    if st.bypassTravelConfirm == nil then
+        st.bypassTravelConfirm = false
+    end
+    if st.showMapStars == nil then
+        st.showMapStars = true
+    end
+    return st
+end
+
+local function FavoritesList()
+    if not saved then
+        return nil
+    end
+    if type(saved.favorites) ~= "table" then
+        saved.favorites = {}
+    end
+    return saved.favorites
+end
+
+local function FormatZoneName(zoneId)
+    if type(zoneId) ~= "number" or zoneId <= 0 or type(GetZoneNameById) ~= "function" then
+        return ""
+    end
+    local raw = GetZoneNameById(zoneId)
+    if type(raw) ~= "string" or raw == "" then
+        return ""
+    end
+    if type(zo_strformat) == "function" and SI_ZONE_NAME then
+        return zo_strformat(SI_ZONE_NAME, raw)
+    end
+    return raw
+end
+
+local function FormatNodeName(rawName)
+    if type(rawName) ~= "string" or rawName == "" then
+        return ""
+    end
+    if type(zo_strformat) == "function" and SI_WORLD_MAP_LOCATION_NAME then
+        return zo_strformat(SI_WORLD_MAP_LOCATION_NAME, rawName)
+    end
+    return rawName
+end
+
+local function MakeKey(kind, zoneId, rawName, houseId, owner)
+    if kind == "house" and type(houseId) == "number" and houseId > 0 then
+        local normOwner = NormalizeOwner(owner)
+        if normOwner then
+            return "house:" .. tostring(houseId) .. ":" .. string.lower(normOwner)
+        end
+        return "house:" .. tostring(houseId)
+    end
+    return "ws:" .. tostring(zoneId or 0) .. ":" .. tostring(rawName or "")
+end
+
+local function ResolveHouseMetadata(houseId)
+    if type(houseId) ~= "number" or houseId <= 0 then
+        return nil
+    end
+    local rawName = ""
+    local owned = false
+    if type(GetCollectibleIdForHouse) == "function" then
+        local collectibleId = GetCollectibleIdForHouse(houseId)
+        if collectibleId and collectibleId > 0 then
+            if type(GetCollectibleName) == "function" then
+                rawName = GetCollectibleName(collectibleId) or ""
+            end
+            if type(IsCollectibleUnlocked) == "function" then
+                owned = IsCollectibleUnlocked(collectibleId) and true or false
+            end
+        end
+    end
+    local zoneId = (type(GetHouseFoundInZoneId) == "function" and GetHouseFoundInZoneId(houseId)) or 0
+    return {
+        houseId = houseId,
+        rawName = rawName,
+        displayName = FormatNodeName(rawName),
+        zoneId = zoneId,
+        zoneName = FormatZoneName(zoneId),
+        owned = owned,
+    }
+end
+
+local function RefreshNodeCache()
+    nodesByKey = {}
+    nodesByName = {}
+    nodesByIndex = {}
+    nodesByPOI = {}
+    if type(GetNumFastTravelNodes) ~= "function" or type(GetFastTravelNodeInfo) ~= "function" then
+        cacheBuilt = true
+        return
+    end
+    local count = GetNumFastTravelNodes()
+    for i = 1, count do
+        local known, rawName, _, _, icon, _, poiType = GetFastTravelNodeInfo(i)
+        if type(rawName) == "string" and rawName ~= "" then
+            local houseId = (type(GetFastTravelNodeHouseId) == "function" and GetFastTravelNodeHouseId(i)) or 0
+            local kind = (houseId > 0 or poiType == POI_TYPE_HOUSE) and "house" or "wayshrine"
+            if kind == "wayshrine" and poiType ~= POI_TYPE_WAYSHRINE and poiType ~= nil then
+                -- Skip non-wayshrine / non-house fast travel POIs (e.g. dungeons/trials).
+            else
+                local zoneIndex, poiIndex
+                if type(GetFastTravelNodePOIIndicies) == "function" then
+                    zoneIndex, poiIndex = GetFastTravelNodePOIIndicies(i)
+                end
+                local zoneId = (zoneIndex and type(GetZoneId) == "function" and GetZoneId(zoneIndex)) or 0
+                if houseId > 0 and zoneId == 0 and type(GetHouseFoundInZoneId) == "function" then
+                    zoneId = GetHouseFoundInZoneId(houseId) or 0
+                end
+                local owned = known and true or false
+                if kind == "house" and houseId > 0 and type(GetCollectibleIdForHouse) == "function" and type(IsCollectibleUnlocked) == "function" then
+                    local collectibleId = GetCollectibleIdForHouse(houseId)
+                    if collectibleId and collectibleId > 0 then
+                        owned = IsCollectibleUnlocked(collectibleId) and true or false
+                    end
+                end
+                local key = MakeKey(kind, zoneId, rawName, houseId, nil)
+                local entry = {
+                    nodeIndex = i,
+                    key = key,
+                    kind = kind,
+                    known = known and true or false,
+                    owned = owned,
+                    rawName = rawName,
+                    displayName = FormatNodeName(rawName),
+                    zoneId = zoneId,
+                    zoneName = FormatZoneName(zoneId),
+                    houseId = houseId,
+                    icon = icon,
+                    poiType = poiType,
+                }
+                nodesByKey[key] = entry
+                nodesByIndex[i] = entry
+                if not nodesByName[rawName] then
+                    nodesByName[rawName] = entry
+                end
+                if zoneIndex and poiIndex then
+                    nodesByPOI[tostring(zoneIndex) .. ":" .. tostring(poiIndex)] = entry
+                end
+            end
+        end
+    end
+    cacheBuilt = true
+end
+
+local function EnsureNodeCache()
+    if not cacheBuilt then
+        RefreshNodeCache()
+    end
+end
+
+local function ResolveLiveNode(fav)
+    if type(fav) ~= "table" then
+        return nil
+    end
+    EnsureNodeCache()
+    local owner = NormalizeOwner(fav.owner)
+    if owner and fav.kind == "house" and type(fav.houseId) == "number" and fav.houseId > 0 then
+        local ownKey = MakeKey("house", fav.zoneId, fav.name, fav.houseId, nil)
+        local cached = nodesByKey[ownKey]
+        local meta = ResolveHouseMetadata(fav.houseId)
+        return {
+            nodeIndex = cached and cached.nodeIndex or nil,
+            key = MakeKey("house", fav.zoneId, fav.name, fav.houseId, owner),
+            kind = "house",
+            known = true,
+            owned = meta and meta.owned or false,
+            owner = owner,
+            rawName = (meta and meta.rawName ~= "" and meta.rawName) or (cached and cached.rawName) or fav.name or "",
+            displayName = (meta and meta.displayName ~= "" and meta.displayName) or (cached and cached.displayName) or FormatNodeName(fav.name),
+            zoneId = (meta and meta.zoneId and meta.zoneId > 0 and meta.zoneId) or (cached and cached.zoneId) or fav.zoneId or 0,
+            zoneName = (meta and meta.zoneName ~= "" and meta.zoneName) or (cached and cached.zoneName) or fav.zoneName or "",
+            houseId = fav.houseId,
+        }
+    end
+    if fav.key and nodesByKey[fav.key] then
+        return nodesByKey[fav.key]
+    end
+    local key = MakeKey(fav.kind, fav.zoneId, fav.name, fav.houseId, owner)
+    if nodesByKey[key] then
+        return nodesByKey[key]
+    end
+    if fav.kind == "house" and type(fav.houseId) == "number" and fav.houseId > 0 then
+        local meta = ResolveHouseMetadata(fav.houseId)
+        if meta then
+            return {
+                key = key,
+                kind = "house",
+                known = meta.owned,
+                owned = meta.owned,
+                rawName = meta.rawName,
+                displayName = meta.displayName,
+                zoneId = meta.zoneId,
+                zoneName = meta.zoneName,
+                houseId = fav.houseId,
+            }
+        end
+    end
+    if fav.name and nodesByName[fav.name] then
+        return nodesByName[fav.name]
+    end
+    return nil
+end
+
+local function FormatFavoriteTitle(fav, live)
+    local zoneName = (live and live.zoneName ~= "" and live.zoneName)
+        or (fav.zoneName and fav.zoneName ~= "" and fav.zoneName)
+        or FormatZoneName(fav.zoneId)
+    local placeName = (live and live.displayName ~= "" and live.displayName)
+        or FormatNodeName(fav.name)
+        or fav.name
+        or "Unknown"
+    local owner = NormalizeOwner(fav.owner or (live and live.owner))
+    if owner then
+        placeName = owner .. "'s " .. placeName
+    end
+    if zoneName ~= "" then
+        return zoneName .. ": " .. placeName
+    end
+    return placeName
+end
+
+local function FormatDisplayNote(fav, kind)
+    local rawNote = Trim((fav and fav.note) or "")
+    local owner = NormalizeOwner(fav and fav.owner)
+    if kind == "house" and not owner then
+        local prefix = (fav and fav.jumpOutside) and "(Outside)" or "(Inside)"
+        if rawNote ~= "" then
+            return prefix .. " " .. rawNote
+        end
+        return prefix
+    end
+    return rawNote
+end
+
+local function FindFavoriteIndex(key)
+    local list = FavoritesList()
+    if not list or not key then
+        return nil
+    end
+    for i = 1, #list do
+        if list[i].key == key then
+            return i
+        end
+    end
+    return nil
+end
+
+local function GetFavoriteByKey(key)
+    local idx = FindFavoriteIndex(key)
+    if idx then
+        return FavoritesList()[idx], idx
+    end
+    return nil, nil
+end
+
+local function ResolvePinNode(pin)
+    if not pin then
+        return nil
+    end
+    EnsureNodeCache()
+    if pin.IsFastTravelWayShrine and pin:IsFastTravelWayShrine() then
+        local nodeIndex = pin.GetFastTravelNodeIndex and pin:GetFastTravelNodeIndex()
+        if nodeIndex and nodesByIndex[nodeIndex] then
+            return nodesByIndex[nodeIndex]
+        end
+    end
+    if pin.IsPOI and pin:IsPOI() and pin.GetPOIType then
+        local poiType = pin:GetPOIType()
+        if poiType == POI_TYPE_WAYSHRINE or poiType == POI_TYPE_HOUSE then
+            local zoneIndex = pin.GetPOIZoneIndex and pin:GetPOIZoneIndex()
+            local poiIndex = pin.GetPOIIndex and pin:GetPOIIndex()
+            if zoneIndex and poiIndex then
+                return nodesByPOI[tostring(zoneIndex) .. ":" .. tostring(poiIndex)]
+            end
+        end
+    end
+    return nil
+end
+
+local function HidePinStar(pin)
+    if pin and pin.favoriteLocationsStar and pin.favoriteLocationsStar.SetHidden then
+        pin.favoriteLocationsStar:SetHidden(true)
+    end
+end
+
+local function UpdatePinStar(pin)
+    if not pin or not pin.GetControl then
+        return
+    end
+    local st = SettingsTable()
+    if not (st and st.showMapStars) then
+        HidePinStar(pin)
+        return
+    end
+    local node = ResolvePinNode(pin)
+    if not node or not FindFavoriteIndex(node.key) then
+        HidePinStar(pin)
+        return
+    end
+    local ctrl = pin:GetControl()
+    if not ctrl then
+        return
+    end
+    local star = pin.favoriteLocationsStar
+    if not star then
+        if not WINDOW_MANAGER or not WINDOW_MANAGER.CreateControl then
+            return
+        end
+        star = WINDOW_MANAGER:CreateControl(ctrl:GetName() .. "FavoriteLocationsStar", ctrl, CT_TEXTURE)
+        if not star then
+            return
+        end
+        star:SetTexture(STAR_TEXTURE)
+        star:SetDimensions(32, 32)
+        star:SetAnchor(TOPRIGHT, ctrl, TOPRIGHT, 6, -6)
+        if star.SetMouseEnabled then
+            star:SetMouseEnabled(false)
+        end
+        pin.favoriteLocationsStar = star
+    end
+    if star.SetDrawTier then
+        local tier = (ctrl.GetDrawTier and ctrl:GetDrawTier()) or 0
+        if pin.backgroundControl and pin.backgroundControl.GetDrawTier then
+            tier = math.max(tier, pin.backgroundControl:GetDrawTier() or 0)
+        end
+        if DT_HIGH then
+            tier = math.max(tier, DT_HIGH)
+        end
+        star:SetDrawTier(tier)
+    end
+    if star.SetDrawLayer and DL_OVERLAY then
+        star:SetDrawLayer(DL_OVERLAY)
+    end
+    local baseLevel = math.max((ctrl.GetDrawLevel and ctrl:GetDrawLevel()) or 0, 10)
+    if pin.backgroundControl and pin.backgroundControl.GetDrawLevel then
+        baseLevel = math.max(baseLevel, pin.backgroundControl:GetDrawLevel() or 0)
+    end
+    if pin.labelControl and pin.labelControl.GetDrawLevel then
+        baseLevel = math.max(baseLevel, pin.labelControl:GetDrawLevel() or 0)
+    end
+    if star.SetDrawLevel then
+        star:SetDrawLevel(baseLevel + 5)
+    end
+    star:SetHidden(false)
+end
+
+function FavoriteLocations.RefreshVisibleMapPinStars()
+    if type(ZO_WorldMap_GetPinManager) ~= "function" then
+        return
+    end
+    local pinManager = ZO_WorldMap_GetPinManager()
+    if not pinManager or type(pinManager.GetActiveObjects) ~= "function" then
+        return
+    end
+    local active = pinManager:GetActiveObjects()
+    if type(active) ~= "table" then
+        return
+    end
+    for _, pin in pairs(active) do
+        UpdatePinStar(pin)
+    end
+end
+
+local function GetSortedFavorites()
+    local list = FavoritesList() or {}
+    local rows = {}
+    for i = 1, #list do
+        local fav = list[i]
+        local live = ResolveLiveNode(fav)
+        local kind = fav.kind or (live and live.kind) or "wayshrine"
+        rows[#rows + 1] = {
+            fav = fav,
+            live = live,
+            title = FormatFavoriteTitle(fav, live),
+            note = Trim(fav.note or ""),
+            displayNote = FormatDisplayNote(fav, kind),
+            kind = kind,
+            owner = NormalizeOwner(fav.owner),
+        }
+    end
+    table.sort(rows, function(a, b)
+        local la = string.lower(a.title)
+        local lb = string.lower(b.title)
+        if la ~= lb then
+            return la < lb
+        end
+        return a.fav.key < b.fav.key
+    end)
+    return rows
+end
+
+local function IsLocationFavType(typeId)
+    return typeId == LOC_FAV_HEADER_TYPE
+        or typeId == LOC_FAV_ROW_TYPE
+        or typeId == LOC_FAV_ROW_NOTE_TYPE
+        or typeId == LOC_FAV_DIVIDER_TYPE
+end
+
+local function ApplyFavoritesToLocationsList(locObj)
+    if not locObj or not locObj.list then
+        return
+    end
+    local listCtrl = locObj.list
+    if not listCtrl.favoriteLocationsWidened and listCtrl.ClearAnchors and listCtrl.SetAnchor and locObj.control then
+        listCtrl:ClearAnchors()
+        listCtrl:SetAnchor(TOPLEFT, locObj.control, TOPLEFT, 4, 0)
+        listCtrl:SetAnchor(BOTTOMRIGHT, locObj.control, BOTTOMRIGHT, 0, 0)
+        listCtrl.favoriteLocationsWidened = true
+    end
+    if not locationsTypesReady and type(ZO_ScrollList_AddDataType) == "function" then
+        ZO_ScrollList_AddDataType(listCtrl, LOC_FAV_HEADER_TYPE, "FavoriteLocations_HeaderRow", 26, function(control, data)
+            FavoriteLocations.SetupLocationHeader(control, data)
+        end)
+        ZO_ScrollList_AddDataType(listCtrl, LOC_FAV_ROW_TYPE, "FavoriteLocations_LocationRow", 28, function(control, data)
+            FavoriteLocations.SetupLocationRow(control, data)
+        end)
+        ZO_ScrollList_AddDataType(listCtrl, LOC_FAV_ROW_NOTE_TYPE, "FavoriteLocations_LocationNoteRow", 40, function(control, data)
+            FavoriteLocations.SetupLocationRow(control, data)
+        end)
+        ZO_ScrollList_AddDataType(listCtrl, LOC_FAV_DIVIDER_TYPE, "FavoriteLocations_DividerRow", 10, function() end)
+        locationsTypesReady = true
+    end
+
+    local scrollData = ZO_ScrollList_GetDataList(listCtrl)
+    if type(scrollData) ~= "table" then
+        return
+    end
+
+    local remaining = {}
+    for i = 1, #scrollData do
+        local entry = scrollData[i]
+        if entry and not IsLocationFavType(entry.typeId) then
+            remaining[#remaining + 1] = entry
+        end
+    end
+
+    for i = #scrollData, 1, -1 do
+        scrollData[i] = nil
+    end
+
+    local sorted = GetSortedFavorites()
+    if #sorted > 0 then
+        scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(LOC_FAV_HEADER_TYPE, { text = "Favorite Wayshrines & Houses" })
+        for i = 1, #sorted do
+            local row = sorted[i]
+            local rowType = (row.displayNote ~= "") and LOC_FAV_ROW_NOTE_TYPE or LOC_FAV_ROW_TYPE
+            scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(rowType, row)
+        end
+        scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(LOC_FAV_DIVIDER_TYPE, {})
+    end
+
+    for i = 1, #remaining do
+        scrollData[#scrollData + 1] = remaining[i]
+    end
+
+    ZO_ScrollList_Commit(listCtrl)
+end
+
+function FavoriteLocations.RefreshLocationsList()
+    local locObj = rawget(_G, "WORLD_MAP_LOCATIONS")
+    if locObj then
+        ApplyFavoritesToLocationsList(locObj)
+    end
+end
+
+function FavoriteLocations.RefreshPanelList()
+    if not panelRef then
+        return
+    end
+    local listCtrl = Child(panelRef, "List")
+    local emptyLabel = Child(panelRef, "Empty")
+    if not listCtrl then
+        return
+    end
+    if not panelListReady and type(ZO_ScrollList_AddDataType) == "function" then
+        ZO_ScrollList_AddDataType(listCtrl, PANEL_ROW_TYPE, "FavoriteLocations_PanelRow", 42, function(control, data)
+            FavoriteLocations.SetupPanelRow(control, data)
+        end)
+        panelListReady = true
+    end
+    local sorted = GetSortedFavorites()
+    if emptyLabel and emptyLabel.SetHidden then
+        emptyLabel:SetHidden(#sorted > 0)
+    end
+    BasaTools.CommitScrollList(listCtrl, sorted, PANEL_ROW_TYPE, false)
+end
+
+local function RefreshAllViews()
+    FavoriteLocations.RefreshVisibleMapPinStars()
+    FavoriteLocations.RefreshLocationsList()
+    FavoriteLocations.RefreshPanelList()
+end
+
+local function SaveFavoriteFromDialog(dialog, includeJumpOutside)
+    local data = dialog and dialog.data
+    if not data then
+        return
+    end
+    local note = ""
+    if type(ZO_Dialogs_GetEditBoxText) == "function" then
+        note = Trim(ZO_Dialogs_GetEditBoxText(dialog))
+    end
+    local jumpOutside = nil
+    if includeJumpOutside then
+        local selectedBtn = dialog.radioButtonGroup and dialog.radioButtonGroup.GetClickedButton and dialog.radioButtonGroup:GetClickedButton()
+        jumpOutside = (selectedBtn and selectedBtn.data) and true or false
+    end
+    local list = FavoritesList()
+    if not list then
+        return
+    end
+    local existing = GetFavoriteByKey(data.key)
+    if existing then
+        existing.note = note
+        if includeJumpOutside then
+            existing.jumpOutside = jumpOutside
+        end
+        if data.zoneName and data.zoneName ~= "" then
+            existing.zoneName = data.zoneName
+        end
+    else
+        list[#list + 1] = {
+            key = data.key,
+            kind = data.kind,
+            zoneId = data.zoneId or 0,
+            houseId = data.houseId or 0,
+            owner = NormalizeOwner(data.owner),
+            jumpOutside = jumpOutside,
+            name = data.rawName,
+            zoneName = data.zoneName or "",
+            note = note,
+        }
+    end
+    RefreshAllViews()
+end
+
+local function EnsureNoteDialog()
+    if dialogRegistered or type(ZO_Dialogs_RegisterCustomDialog) ~= "function" then
+        return
+    end
+    ZO_Dialogs_RegisterCustomDialog(DIALOG_NOTE, {
+        canQueue = true,
+        title = {
+            text = "<<1>>",
+        },
+        mainText = {
+            text = "<<1>>\n\nEnter an optional short note:",
+        },
+        editBox = {
+            maxInputCharacters = 64,
+            defaultText = "Optional short note...",
+        },
+        setup = function(dialog)
+            local editBox = dialog and dialog.GetNamedChild and dialog:GetNamedChild("EditBox")
+            if editBox and editBox.TakeFocus then
+                editBox:TakeFocus()
+            end
+        end,
+        buttons = {
+            {
+                keybind = "DIALOG_PRIMARY",
+                text = SI_DIALOG_CONFIRM,
+                callback = function(dialog)
+                    SaveFavoriteFromDialog(dialog, false)
+                end,
+            },
+            {
+                keybind = "DIALOG_NEGATIVE",
+                text = SI_DIALOG_CANCEL,
+            },
+        },
+    })
+
+    ZO_Dialogs_RegisterCustomDialog(DIALOG_HOUSE, {
+        canQueue = true,
+        title = {
+            text = "<<1>>",
+        },
+        mainText = {
+            text = "<<1>>\n\nEnter an optional short note and choose arrival:",
+        },
+        editBox = {
+            maxInputCharacters = 64,
+            defaultText = "Optional short note...",
+        },
+        radioButtons = {
+            { text = "Inside", data = false },
+            { text = "Outside", data = true },
+        },
+        setup = function(dialog)
+            local editBox = dialog and dialog.GetNamedChild and dialog:GetNamedChild("EditBox")
+            if editBox and editBox.TakeFocus then
+                editBox:TakeFocus()
+            end
+        end,
+        buttons = {
+            {
+                keybind = "DIALOG_PRIMARY",
+                text = SI_DIALOG_CONFIRM,
+                callback = function(dialog)
+                    SaveFavoriteFromDialog(dialog, true)
+                end,
+            },
+            {
+                keybind = "DIALOG_NEGATIVE",
+                text = SI_DIALOG_CANCEL,
+            },
+        },
+    })
+    dialogRegistered = true
+end
+
+local function ShowAddOrEditDialog(favData)
+    EnsureNoteDialog()
+    if type(ZO_Dialogs_ShowDialog) ~= "function" then
+        return
+    end
+    local existing = GetFavoriteByKey(favData.key)
+    local isEdit = existing ~= nil
+    local owner = NormalizeOwner(favData.owner)
+    local isOwnHouse = (favData.kind == "house" and not owner)
+    local dialogName = isOwnHouse and DIALOG_HOUSE or DIALOG_NOTE
+    local titleStr
+    if isEdit then
+        titleStr = isOwnHouse and "Edit Favorite" or "Edit Favorite Note"
+    else
+        titleStr = "Add Favorite"
+    end
+    local labelStr = FormatFavoriteTitle(
+        {
+            kind = favData.kind,
+            zoneId = favData.zoneId,
+            houseId = favData.houseId,
+            owner = owner,
+            name = favData.rawName,
+            zoneName = favData.zoneName,
+        },
+        nil
+    )
+    local dialog = ZO_Dialogs_ShowDialog(dialogName, favData, {
+        titleParams = { titleStr },
+        mainTextParams = { labelStr },
+        initialEditText = existing and (existing.note or "") or "",
+    })
+    if isOwnHouse and dialog and dialog.radioButtonPool and dialog.radioButtonGroup and dialog.radioButtonPool.GetActiveObjects then
+        local targetOutside = (existing and existing.jumpOutside) and true or false
+        for _, rb in pairs(dialog.radioButtonPool:GetActiveObjects()) do
+            if (rb.data and true or false) == targetOutside then
+                dialog.radioButtonGroup:SetClickedButton(rb)
+                break
+            end
+        end
+    end
+end
+
+local function RemoveFavoriteByKey(key)
+    local list = FavoritesList()
+    local idx = FindFavoriteIndex(key)
+    if list and idx then
+        table.remove(list, idx)
+        RefreshAllViews()
+    end
+end
+
+local function CanRecallCheck()
+    if type(IsInCampaign) == "function" and IsInCampaign() then
+        return false, "Cannot fast-travel while inside an AvA campaign."
+    end
+    if type(CanLeaveCurrentLocationViaTeleport) == "function" and not CanLeaveCurrentLocationViaTeleport() then
+        return false, "Cannot fast-travel from your current location."
+    end
+    if type(IsUnitDead) == "function" and IsUnitDead("player") then
+        return false, "Cannot fast-travel while dead."
+    end
+    return true, nil
+end
+
+local function AlertError(msg)
+    if type(ZO_Alert) == "function" and UI_ALERT_CATEGORY_ERROR and SOUNDS then
+        ZO_Alert(UI_ALERT_CATEGORY_ERROR, SOUNDS.NEGATIVE_CLICK, msg)
+    elseif CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
+        CHAT_ROUTER:AddSystemMessage("FavoriteLocations: " .. tostring(msg))
+    end
+end
+
+local function TravelToOtherHouse(houseId, owner)
+    local st = SettingsTable()
+    local bypass = st and st.bypassTravelConfirm and true or false
+    local isAtWayshrine = (type(ZO_Map_GetFastTravelNode) == "function" and ZO_Map_GetFastTravelNode() ~= nil)
+    if not isAtWayshrine then
+        local ok, reason = CanRecallCheck()
+        if not ok then
+            AlertError(reason)
+            return
+        end
+    end
+    if bypass then
+        if type(JumpToSpecificHouse) == "function" then
+            JumpToSpecificHouse(owner, houseId, false)
+            if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
+                SCENE_MANAGER:ShowBaseScene()
+            end
+        end
+    elseif HOUSING_SOCIAL_MANAGER and type(HOUSING_SOCIAL_MANAGER.ShowVisitHouseLinkConfirmationDialog) == "function" then
+        HOUSING_SOCIAL_MANAGER:ShowVisitHouseLinkConfirmationDialog(houseId, owner)
+    elseif type(ZO_Dialogs_ShowPlatformDialog) == "function" and ZO_HOUSING_LINK_JUMP_CONFIRMATION_DIALOG_NAME then
+        ZO_Dialogs_ShowPlatformDialog(ZO_HOUSING_LINK_JUMP_CONFIRMATION_DIALOG_NAME, {
+            accountName = owner,
+            houseId = houseId,
+        }, {
+            mainTextParams = { owner },
+        })
+    end
+end
+
+local function TravelToFavorite(row, overrideJumpOutside)
+    if not row then
+        return
+    end
+    local fav = row.fav
+    local owner = NormalizeOwner(fav.owner)
+    if owner and (fav.kind == "house" or row.kind == "house") and type(fav.houseId) == "number" and fav.houseId > 0 then
+        TravelToOtherHouse(fav.houseId, owner)
+        return
+    end
+
+    local live = ResolveLiveNode(fav)
+    if not live then
+        AlertError("Could not find fast-travel node for " .. tostring(row.title) .. ".")
+        return
+    end
+
+    local st = SettingsTable()
+    local bypass = st and st.bypassTravelConfirm and true or false
+    local isAtWayshrine = (type(ZO_Map_GetFastTravelNode) == "function" and ZO_Map_GetFastTravelNode() ~= nil)
+
+    if live.kind == "house" and live.houseId and live.houseId > 0 then
+        if not isAtWayshrine then
+            local ok, reason = CanRecallCheck()
+            if not ok then
+                AlertError(reason)
+                return
+            end
+        end
+        local jumpOutside = overrideJumpOutside
+        if jumpOutside == nil then
+            jumpOutside = (fav and fav.jumpOutside) and true or false
+        end
+        if not live.owned then
+            jumpOutside = false
+        end
+        if bypass then
+            if type(RequestJumpToHouse) == "function" then
+                RequestJumpToHouse(live.houseId, jumpOutside)
+                if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
+                    SCENE_MANAGER:ShowBaseScene()
+                end
+            end
+        else
+            if type(ZO_Dialogs_ReleaseDialog) == "function" then
+                ZO_Dialogs_ReleaseDialog("FAST_TRAVEL_CONFIRM")
+                ZO_Dialogs_ReleaseDialog("RECALL_CONFIRM")
+                ZO_Dialogs_ReleaseDialog("TRAVEL_TO_HOUSE_CONFIRM")
+            end
+            if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
+                ZO_Dialogs_ShowPlatformDialog("TRAVEL_TO_HOUSE_CONFIRM", {
+                    houseId = live.houseId,
+                    travelOutside = jumpOutside,
+                }, {
+                    mainTextParams = { live.rawName },
+                })
+            end
+        end
+        return
+    end
+
+    if not live.known then
+        AlertError("Wayshrine not yet discovered on this character.")
+        return
+    end
+
+    if type(GetFastTravelNodeOutboundOnlyInfo) == "function" then
+        local isOutboundOnly, errId = GetFastTravelNodeOutboundOnlyInfo(live.nodeIndex)
+        if isOutboundOnly then
+            local msg = (type(GetErrorString) == "function" and GetErrorString(errId)) or "Cannot travel to this wayshrine."
+            AlertError(msg)
+            return
+        end
+    end
+
+    if isAtWayshrine then
+        if bypass then
+            if type(PlaySound) == "function" and SOUNDS and SOUNDS.MAP_WAYSHRINE_TELEPORT then
+                PlaySound(SOUNDS.MAP_WAYSHRINE_TELEPORT)
+            end
+            if type(FastTravelToNode) == "function" then
+                FastTravelToNode(live.nodeIndex)
+            end
+            if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
+                SCENE_MANAGER:ShowBaseScene()
+            end
+        else
+            if type(ZO_Dialogs_ReleaseDialog) == "function" then
+                ZO_Dialogs_ReleaseDialog("FAST_TRAVEL_CONFIRM")
+                ZO_Dialogs_ReleaseDialog("RECALL_CONFIRM")
+                ZO_Dialogs_ReleaseDialog("TRAVEL_TO_HOUSE_CONFIRM")
+            end
+            if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
+                ZO_Dialogs_ShowPlatformDialog("FAST_TRAVEL_CONFIRM", {
+                    nodeIndex = live.nodeIndex,
+                }, {
+                    mainTextParams = { live.rawName },
+                })
+            end
+        end
+        return
+    end
+
+    local ok, reason = CanRecallCheck()
+    if not ok then
+        AlertError(reason)
+        return
+    end
+
+    local _, premiumTimeLeft = 0, 0
+    if type(GetRecallCooldown) == "function" then
+        _, premiumTimeLeft = GetRecallCooldown()
+    end
+    if (premiumTimeLeft or 0) > 0 then
+        if type(ZO_FormatTimeMilliseconds) == "function" and SI_FAST_TRAVEL_RECALL_COOLDOWN and type(zo_strformat) == "function" then
+            AlertError(zo_strformat(
+                SI_FAST_TRAVEL_RECALL_COOLDOWN,
+                live.rawName,
+                ZO_FormatTimeMilliseconds(premiumTimeLeft, TIME_FORMAT_STYLE_DESCRIPTIVE, TIME_FORMAT_PRECISION_SECONDS)
+            ))
+        else
+            AlertError("Fast-travel is on cooldown.")
+        end
+        return
+    end
+
+    if bypass then
+        local cost = (type(GetRecallCost) == "function" and GetRecallCost(live.nodeIndex)) or 0
+        if cost > 0 and type(GetRecallCurrency) == "function" and type(GetCurrencyAmount) == "function" then
+            local currency = GetRecallCurrency(live.nodeIndex)
+            if cost > GetCurrencyAmount(currency, CURRENCY_LOCATION_CHARACTER) then
+                AlertError("Not enough gold to fast-travel.")
+                return
+            end
+        end
+        if type(FastTravelToNode) == "function" then
+            FastTravelToNode(live.nodeIndex)
+        end
+        if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
+            SCENE_MANAGER:ShowBaseScene()
+        end
+    else
+        if type(ZO_Dialogs_ReleaseDialog) == "function" then
+            ZO_Dialogs_ReleaseDialog("FAST_TRAVEL_CONFIRM")
+            ZO_Dialogs_ReleaseDialog("RECALL_CONFIRM")
+            ZO_Dialogs_ReleaseDialog("TRAVEL_TO_HOUSE_CONFIRM")
+        end
+        if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
+            ZO_Dialogs_ShowPlatformDialog("RECALL_CONFIRM", {
+                nodeIndex = live.nodeIndex,
+            }, {
+                mainTextParams = { live.rawName },
+            })
+        end
+    end
+end
+
+local function ShowRowContextMenu(ownerCtrl, row)
+    if not row or type(ClearMenu) ~= "function" or type(ShowMenu) ~= "function" then
+        return
+    end
+    local fav = row.fav
+    local owner = NormalizeOwner(fav.owner)
+    local live = row.live or ResolveLiveNode(fav)
+    ClearMenu()
+    if row.kind == "house" and not owner and live and live.owned then
+        AddCustomMenuItem("Travel Inside House", function()
+            TravelToFavorite(row, false)
+        end)
+        AddCustomMenuItem("Travel Outside House", function()
+            TravelToFavorite(row, true)
+        end)
+    end
+    AddCustomMenuItem((row.kind == "house" and not owner) and "Edit Favorite" or "Edit Favorite Note", function()
+        ShowAddOrEditDialog({
+            key = fav.key,
+            kind = row.kind,
+            zoneId = fav.zoneId,
+            houseId = fav.houseId,
+            owner = owner,
+            rawName = fav.name,
+            zoneName = fav.zoneName,
+        })
+    end)
+    AddCustomMenuItem("Remove from Favorites", function()
+        RemoveFavoriteByKey(fav.key)
+    end)
+    ShowMenu(ownerCtrl)
+end
+
+function FavoriteLocations.SetupLocationHeader(control, data)
+    local label = Child(control, "Label")
+    if label and label.SetText then
+        label:SetText((data and data.text) or "Favorite Wayshrines & Houses")
+    end
+end
+
+function FavoriteLocations.SetupLocationRow(control, data)
+    local iconCtrl = Child(control, "Icon")
+    local label = Child(control, "Label")
+    local noteCtrl = Child(control, "Note")
+    local live = data.live or ResolveLiveNode(data.fav)
+    data.live = live
+
+    local isHouse = (data.kind == "house")
+    local owner = data.owner
+    local available = isHouse or (live and live.known)
+    local iconPath = isHouse and HOUSE_ICON or WAYSHRINE_ICON
+    if iconCtrl and iconCtrl.SetTexture then
+        iconCtrl:SetTexture(iconPath)
+        if iconCtrl.SetDesaturation then
+            iconCtrl:SetDesaturation(available and 0 or 1)
+        end
+        if iconCtrl.SetAlpha then
+            iconCtrl:SetAlpha(available and 1 or 0.55)
+        end
+    end
+    if label and label.SetText then
+        label:SetText(data.title)
+        if label.SetColor then
+            if available then
+                label:SetColor(0.90, 0.90, 0.85, 1)
+            else
+                label:SetColor(0.55, 0.55, 0.55, 1)
+            end
+        end
+    end
+    if noteCtrl and noteCtrl.SetText then
+        noteCtrl:SetText(data.displayNote or data.note or "")
+    end
+
+    if control.SetHandler then
+        control:SetHandler("OnMouseUp", function(_, button, upInside)
+            if not upInside then
+                return
+            end
+            if button == MOUSE_BUTTON_INDEX_LEFT then
+                if available then
+                    TravelToFavorite(data, nil)
+                else
+                    AlertError("Wayshrine not yet discovered on this character.")
+                end
+            elseif button == MOUSE_BUTTON_INDEX_RIGHT then
+                ShowRowContextMenu(control, data)
+            end
+        end)
+        control:SetHandler("OnMouseEnter", function()
+            if type(ZO_Tooltips_ShowTextTooltip) ~= "function" then
+                return
+            end
+            local lines = { data.title }
+            if (data.displayNote or "") ~= "" then
+                lines[#lines + 1] = "Note: " .. data.displayNote
+            elseif data.note ~= "" then
+                lines[#lines + 1] = "Note: " .. data.note
+            end
+            if isHouse then
+                if owner then
+                    lines[#lines + 1] = "Click to visit " .. owner .. "'s house."
+                elseif live and live.owned then
+                    local arrival = (data.fav and data.fav.jumpOutside) and "outside" or "inside"
+                    lines[#lines + 1] = "Click to travel " .. arrival .. " house (free)."
+                else
+                    lines[#lines + 1] = "Click to preview house."
+                end
+            elseif not available then
+                lines[#lines + 1] = "|cFF8888Not yet discovered on this character.|r"
+            else
+                local isAtWayshrine = (type(ZO_Map_GetFastTravelNode) == "function" and ZO_Map_GetFastTravelNode() ~= nil)
+                if isAtWayshrine then
+                    lines[#lines + 1] = "Click to fast-travel (free)."
+                elseif live and type(GetRecallCost) == "function" then
+                    local cost = GetRecallCost(live.nodeIndex) or 0
+                    lines[#lines + 1] = string.format("Click to recall (%d gold).", cost)
+                end
+            end
+            lines[#lines + 1] = "|c99AAAA(Right-click to edit or remove)|r"
+            ZO_Tooltips_ShowTextTooltip(control, LEFT, table.concat(lines, "\n"))
+        end)
+        control:SetHandler("OnMouseExit", function()
+            if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                ZO_Tooltips_HideTextTooltip()
+            end
+        end)
+    end
+end
+
+function FavoriteLocations.SetupPanelRow(control, data)
+    local iconCtrl = Child(control, "Icon")
+    local titleCtrl = Child(control, "Title")
+    local noteCtrl = Child(control, "Note")
+    local travelBtn = Child(control, "Travel")
+    local editBtn = Child(control, "Edit")
+    local removeBtn = Child(control, "Remove")
+
+    local live = data.live or ResolveLiveNode(data.fav)
+    data.live = live
+    local isHouse = (data.kind == "house")
+    local owner = data.owner
+    local available = isHouse or (live and live.known)
+    local shownNote = data.displayNote or data.note or ""
+
+    if iconCtrl and iconCtrl.SetTexture then
+        iconCtrl:SetTexture(isHouse and HOUSE_ICON or WAYSHRINE_ICON)
+        if iconCtrl.SetDesaturation then
+            iconCtrl:SetDesaturation(available and 0 or 1)
+        end
+    end
+    if titleCtrl and titleCtrl.SetText then
+        titleCtrl:SetText(data.title)
+        if titleCtrl.SetColor then
+            if available then
+                titleCtrl:SetColor(0.92, 0.92, 0.88, 1)
+            else
+                titleCtrl:SetColor(0.55, 0.55, 0.55, 1)
+            end
+        end
+        BasaTools.BindTruncatedTooltip(titleCtrl)
+    end
+    if noteCtrl and noteCtrl.SetText then
+        if shownNote ~= "" then
+            noteCtrl:SetText(shownNote)
+            if noteCtrl.SetColor then
+                noteCtrl:SetColor(0.75, 0.82, 0.72, 1)
+            end
+        else
+            noteCtrl:SetText("(no note)")
+            if noteCtrl.SetColor then
+                noteCtrl:SetColor(0.45, 0.48, 0.45, 1)
+            end
+        end
+        BasaTools.BindTruncatedTooltip(noteCtrl)
+    end
+    if travelBtn then
+        if travelBtn.SetText then
+            local btnText = "Travel"
+            if isHouse and not owner and live and not live.owned then
+                btnText = "Preview"
+            elseif isHouse and owner then
+                btnText = "Visit"
+            end
+            travelBtn:SetText(btnText)
+        end
+        if travelBtn.SetEnabled then
+            travelBtn:SetEnabled(available and true or false)
+        end
+        if travelBtn.SetHandler then
+            travelBtn:SetHandler("OnClicked", function()
+                TravelToFavorite(data, nil)
+            end)
+            travelBtn:SetHandler("OnMouseEnter", function()
+                if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                    if not available then
+                        ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, "Not yet discovered on this character.")
+                    elseif isHouse and owner then
+                        ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, "Visit " .. owner .. "'s house.")
+                    elseif isHouse then
+                        local arrival = (data.fav and data.fav.jumpOutside) and "outside" or "inside"
+                        ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, (live and live.owned) and ("Jump " .. arrival .. " this house (free).") or "Preview this house.")
+                    else
+                        ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, "Fast-travel to this wayshrine.")
+                    end
+                end
+            end)
+            travelBtn:SetHandler("OnMouseExit", function()
+                if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                    ZO_Tooltips_HideTextTooltip()
+                end
+            end)
+        end
+    end
+    if editBtn then
+        if editBtn.SetText then
+            editBtn:SetText((isHouse and not owner) and "Edit" or "Edit Note")
+        end
+        if editBtn.SetHandler then
+            editBtn:SetHandler("OnClicked", function()
+                ShowAddOrEditDialog({
+                    key = data.fav.key,
+                    kind = data.kind,
+                    zoneId = data.fav.zoneId,
+                    houseId = data.fav.houseId,
+                    owner = owner,
+                    rawName = data.fav.name,
+                    zoneName = data.fav.zoneName,
+                })
+            end)
+        end
+    end
+    if removeBtn and removeBtn.SetHandler then
+        removeBtn:SetHandler("OnClicked", function()
+            RemoveFavoriteByKey(data.fav.key)
+        end)
+    end
+end
+
+local function FindMouseOverTargetPin()
+    if WORLD_MAP_MANAGER and type(WORLD_MAP_MANAGER.GetFoundTooltipMouseOverPins) == "function" then
+        local pins = WORLD_MAP_MANAGER:GetFoundTooltipMouseOverPins()
+        if type(pins) == "table" then
+            for i = 1, #pins do
+                local node = ResolvePinNode(pins[i])
+                if node then
+                    return node
+                end
+            end
+        end
+    end
+    if type(ZO_WorldMap_GetPinManager) == "function" and WINDOW_MANAGER and type(WINDOW_MANAGER.MouseIsOver) == "function" then
+        local pinManager = ZO_WorldMap_GetPinManager()
+        if pinManager and type(pinManager.GetActiveObjects) == "function" then
+            local active = pinManager:GetActiveObjects()
+            if type(active) == "table" then
+                for _, pin in pairs(active) do
+                    local ctrl = pin.GetControl and pin:GetControl()
+                    if ctrl and (not ctrl.IsHidden or not ctrl:IsHidden()) and WINDOW_MANAGER:MouseIsOver(ctrl) then
+                        local node = ResolvePinNode(pin)
+                        if node then
+                            return node
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function TryShowMapPinContextMenu()
+    if type(IsInGamepadPreferredMode) == "function" and IsInGamepadPreferredMode() then
+        return false
+    end
+    local node = FindMouseOverTargetPin()
+    if not node then
+        return false
+    end
+    if type(ClearMenu) ~= "function" or type(ShowMenu) ~= "function" then
+        return false
+    end
+
+    local fav = GetFavoriteByKey(node.key)
+    local label = FormatFavoriteTitle(
+        { kind = node.kind, zoneId = node.zoneId, houseId = node.houseId, name = node.rawName, zoneName = node.zoneName },
+        node
+    )
+
+    ClearMenu()
+    if fav then
+        AddCustomMenuItem((node.kind == "house" and "Edit Favorite: " or "Edit Favorite Note: ") .. label, function()
+            ShowAddOrEditDialog(node)
+        end)
+        AddCustomMenuItem("Remove from Favorites", function()
+            RemoveFavoriteByKey(node.key)
+        end)
+    else
+        AddCustomMenuItem("Add to Favorites: " .. label, function()
+            ShowAddOrEditDialog(node)
+        end)
+    end
+    ShowMenu(rawget(_G, "ZO_WorldMapContainer") or rawget(_G, "GuiRoot"))
+    return true
+end
+
+local function ParseHousingLink(link)
+    if type(link) ~= "string" or link == "" or type(ZO_LinkHandler_ParseLink) ~= "function" then
+        return nil
+    end
+    local _, _, linkType, houseIdStr, accountName = ZO_LinkHandler_ParseLink(link)
+    if linkType ~= (HOUSING_LINK_TYPE or "housing") then
+        return nil
+    end
+    local houseId = (type(zo_parseUnsignedInteger) == "function" and zo_parseUnsignedInteger(houseIdStr))
+        or tonumber(houseIdStr)
+    if not houseId or houseId <= 0 then
+        return nil
+    end
+    local owner = NormalizeOwner(accountName)
+    local meta = ResolveHouseMetadata(houseId)
+    local rawName = (meta and meta.rawName ~= "" and meta.rawName) or ("House #" .. tostring(houseId))
+    local zoneId = (meta and meta.zoneId) or 0
+    local zoneName = (meta and meta.zoneName) or FormatZoneName(zoneId)
+    return {
+        key = MakeKey("house", zoneId, rawName, houseId, owner),
+        kind = "house",
+        zoneId = zoneId,
+        zoneName = zoneName,
+        houseId = houseId,
+        owner = owner,
+        rawName = rawName,
+    }
+end
+
+local function ShowHousingLinkContextMenu(ownerCtrl, linkInfo)
+    if not linkInfo or type(ClearMenu) ~= "function" or type(ShowMenu) ~= "function" then
+        return false
+    end
+    local fav = GetFavoriteByKey(linkInfo.key)
+    local label = FormatFavoriteTitle(linkInfo, nil)
+
+    ClearMenu()
+    AddCustomMenuItem("Visit House: " .. label, function()
+        if linkInfo.owner then
+            TravelToOtherHouse(linkInfo.houseId, linkInfo.owner)
+        elseif HOUSING_SOCIAL_MANAGER and type(HOUSING_SOCIAL_MANAGER.OnHouseLinkClicked) == "function" then
+            HOUSING_SOCIAL_MANAGER:OnHouseLinkClicked(nil, linkInfo.houseId, nil)
+        end
+    end)
+    if fav then
+        AddCustomMenuItem((not linkInfo.owner and "Edit Favorite: " or "Edit Favorite Note: ") .. label, function()
+            ShowAddOrEditDialog(linkInfo)
+        end)
+        AddCustomMenuItem("Remove from Favorites", function()
+            RemoveFavoriteByKey(linkInfo.key)
+        end)
+    else
+        AddCustomMenuItem("Add to Favorites: " .. label, function()
+            ShowAddOrEditDialog(linkInfo)
+        end)
+    end
+    ShowMenu(ownerCtrl or rawget(_G, "GuiRoot"))
+    return true
+end
+
+local function TryHandleHousingLinkRightClick(link, button, control)
+    if button ~= MOUSE_BUTTON_INDEX_RIGHT then
+        return false
+    end
+    local linkInfo = ParseHousingLink(link)
+    if not linkInfo then
+        return false
+    end
+    return ShowHousingLinkContextMenu(control, linkInfo)
+end
+
+local function ExtractLinkAndButton(ctrl, ...)
+    local linkInfo, rawLink, button
+    for i = 1, select("#", ...) do
+        local v = select(i, ...)
+        if type(v) == "string" and not linkInfo then
+            local parsed = ParseHousingLink(v)
+            if parsed then
+                linkInfo = parsed
+                rawLink = v
+            end
+        elseif type(v) == "number" and not button then
+            button = v
+        end
+    end
+    return linkInfo, rawLink, button, ctrl
+end
+
+local function HookGuildHomeLinks()
+    local gh = rawget(_G, "GUILD_HOME")
+    if type(gh) ~= "table" or type(ZO_PreHookHandler) ~= "function" then
+        return
+    end
+    local boxes = { gh.motd, gh.description }
+    for i = 1, #boxes do
+        local box = boxes[i]
+        local display = box and box.display
+        if display and not display.favoriteLocationsLinkHooked then
+            display.favoriteLocationsLinkHooked = true
+            ZO_PreHookHandler(display, "OnLinkClicked", function(ctrl, ...)
+                local linkInfo, _, button = ExtractLinkAndButton(ctrl, ...)
+                if linkInfo and button == MOUSE_BUTTON_INDEX_RIGHT then
+                    return ShowHousingLinkContextMenu(ctrl, linkInfo)
+                end
+                return false
+            end)
+            ZO_PreHookHandler(display, "OnLinkMouseUp", function(ctrl, ...)
+                local linkInfo, _, button = ExtractLinkAndButton(ctrl, ...)
+                if linkInfo and button == MOUSE_BUTTON_INDEX_RIGHT then
+                    return ShowHousingLinkContextMenu(ctrl, linkInfo)
+                end
+                return false
+            end)
+        end
+    end
+end
+
+local function InstallHooks()
+    if hooksInstalled then
+        return
+    end
+    hooksInstalled = true
+
+    if WORLD_MAP_MANAGER and type(WORLD_MAP_MANAGER.HandleRightMouseClicked) == "function" then
+        local origHandleRight = WORLD_MAP_MANAGER.HandleRightMouseClicked
+        WORLD_MAP_MANAGER.HandleRightMouseClicked = function(self, ...)
+            if TryShowMapPinContextMenu() then
+                return true
+            end
+            return origHandleRight(self, ...)
+        end
+    end
+
+    if type(ZO_PreHook) == "function" then
+        ZO_PreHook("ZO_LinkHandler_OnLinkMouseUp", function(link, button, control)
+            return TryHandleHousingLinkRightClick(link, button, control)
+        end)
+        ZO_PreHook("ZO_LinkHandler_OnLinkClicked", function(link, button, control)
+            return TryHandleHousingLinkRightClick(link, button, control)
+        end)
+    end
+
+    HookGuildHomeLinks()
+
+    if type(SecurePostHook) == "function" then
+        if ZO_MapPin then
+            SecurePostHook(ZO_MapPin, "SetData", function(pin)
+                UpdatePinStar(pin)
+            end)
+            SecurePostHook(ZO_MapPin, "ClearData", function(pin)
+                HidePinStar(pin)
+            end)
+            SecurePostHook(ZO_MapPin, "Reset", function(pin)
+                HidePinStar(pin)
+            end)
+        end
+
+        local locObj = rawget(_G, "WORLD_MAP_LOCATIONS")
+        if locObj and type(locObj.BuildLocationList) == "function" then
+            SecurePostHook(locObj, "BuildLocationList", function(self)
+                ApplyFavoritesToLocationsList(self)
+            end)
+        end
+    end
+end
+
+local function WidenCheckLabel(control)
+    local tipLabel = control and (control.label or Child(control, "Label"))
+    if tipLabel and tipLabel.SetWidth then
+        tipLabel:SetWidth(600)
+    end
+    if tipLabel and tipLabel.SetWrapMode and TEXT_WRAP_MODE_ELLIPSIS then
+        tipLabel:SetWrapMode(TEXT_WRAP_MODE_ELLIPSIS)
+    end
+end
+
+function FavoriteLocations.BindPanel(panel)
+    panelRef = panel or panelRef
+    if not panelRef then
+        return
+    end
+    local st = SettingsTable()
+    if not st then
+        return
+    end
+
+    BasaTools.BindCheck(
+        Child(panelRef, "CheckBypassConfirm"),
+        "Bypass fast-travel confirmation dialog",
+        "When enabled, clicking a favorite wayshrine or house travels immediately without the confirmation popup (recall gold cost & cooldown checks still apply).",
+        function()
+            return st.bypassTravelConfirm and true or false
+        end,
+        function(checked)
+            st.bypassTravelConfirm = checked and true or false
+        end
+    )
+    WidenCheckLabel(Child(panelRef, "CheckBypassConfirm"))
+
+    BasaTools.BindCheck(
+        Child(panelRef, "CheckShowStars"),
+        "Show favorite star on map icons",
+        "Display a gold star badge on favorited wayshrine and house pins on the World Map.",
+        function()
+            return st.showMapStars and true or false
+        end,
+        function(checked)
+            st.showMapStars = checked and true or false
+            FavoriteLocations.RefreshVisibleMapPinStars()
+        end
+    )
+    WidenCheckLabel(Child(panelRef, "CheckShowStars"))
+
+    FavoriteLocations.RefreshPanelList()
+end
+
+function FavoriteLocations.OnPanelShown(panel)
+    FavoriteLocations.BindPanel(panel)
+end
+
+function FavoriteLocations.OnPanelResize(panel)
+    if panel then
+        panelRef = panel
+    end
+    FavoriteLocations.RefreshPanelList()
+end
+
+local function MigrateFromBasaToolsSaved()
+    if not saved or saved.migratedFromBasaTools then
+        return
+    end
+    local btSaved = BasaTools and BasaTools.GetSaved and BasaTools.GetSaved()
+    if type(btSaved) ~= "table" then
+        return
+    end
+    local oldList = btSaved.favoriteLocations
+    local oldSettings = btSaved.favoriteSettings
+    local hasOldList = type(oldList) == "table" and #oldList > 0
+    local hasOldSettings = type(oldSettings) == "table"
+    if not hasOldList and not hasOldSettings then
+        saved.migratedFromBasaTools = true
+        return
+    end
+    if BasaTools.NotifyMigration then
+        BasaTools.NotifyMigration(ADDON_NAME, "favorites from BasaToolsSaved", "start")
+    end
+    local migratedCount = 0
+    if hasOldList and #FavoritesList() == 0 then
+        local target = FavoritesList()
+        for i = 1, #oldList do
+            target[#target + 1] = oldList[i]
+            migratedCount = migratedCount + 1
+        end
+    end
+    if hasOldSettings then
+        local st = SettingsTable()
+        if st then
+            if oldSettings.bypassTravelConfirm ~= nil then
+                st.bypassTravelConfirm = oldSettings.bypassTravelConfirm and true or false
+            end
+            if oldSettings.showMapStars ~= nil then
+                st.showMapStars = oldSettings.showMapStars and true or false
+            end
+        end
+    end
+    btSaved.favoriteLocations = nil
+    btSaved.favoriteSettings = nil
+    saved.migratedFromBasaTools = true
+    if BasaTools.NotifyMigration then
+        BasaTools.NotifyMigration(
+            ADDON_NAME,
+            "favorites from BasaToolsSaved",
+            "ok",
+            string.format("%d favorite(s)", migratedCount)
+        )
+    end
+end
+
+function FavoriteLocations.Initialize(savedVars)
+    saved = savedVars
+    SettingsTable()
+    FavoritesList()
+    MigrateFromBasaToolsSaved()
+
+    local evTag = ADDON_NAME
+    EVENT_MANAGER:RegisterForEvent(evTag, EVENT_PLAYER_ACTIVATED, function()
+        RefreshNodeCache()
+        InstallHooks()
+        RefreshAllViews()
+    end)
+    if EVENT_FAST_TRAVEL_NETWORK_UPDATED then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_FAST_TRAVEL_NETWORK_UPDATED, function()
+            RefreshNodeCache()
+            RefreshAllViews()
+        end)
+    end
+    if EVENT_COLLECTIBLE_UPDATED then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_COLLECTIBLE_UPDATED, function()
+            RefreshNodeCache()
+            RefreshAllViews()
+        end)
+    end
+end
+
+EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addonName)
+    if addonName ~= ADDON_NAME then
+        return
+    end
+    EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
+
+    local defaults = {
+        favorites = {},
+        settings = {
+            bypassTravelConfirm = false,
+            showMapStars = true,
+        },
+        migratedFromBasaTools = false,
+    }
+    local profile = nil
+    if type(GetWorldName) == "function" then
+        local world = GetWorldName()
+        if type(world) == "string" and world ~= "" then
+            profile = world
+        end
+    end
+    local displayName = nil
+    if type(GetDisplayName) == "function" then
+        local name = GetDisplayName()
+        if type(name) == "string" and name ~= "" then
+            displayName = name
+        end
+    end
+    local sv = ZO_SavedVars:NewAccountWide("FavoriteLocationsSaved", 1, nil, defaults, profile, displayName)
+    FavoriteLocations.Initialize(sv)
+end)

@@ -17,6 +17,16 @@ function MatLog.MapLibLootKind(payload)
     if cat == IC.MASTER_WRIT then
         return "writ"
     end
+    -- Unknown Writs and Unknown Surveys are stackable container items in ESO, so
+    -- LibLootTracker categorizes them as Container (or Unclassified if itemType is 0).
+    if cat == IC.CONTAINER
+        or (type(cat) == "string" and IC.UNCLASSIFIED and string.sub(cat, 1, #IC.UNCLASSIFIED) == IC.UNCLASSIFIED)
+    then
+        local kind = MatLog.ClassifyLink(payload.itemLink, payload.itemName)
+        if kind == "survey" or kind == "writ" then
+            return kind
+        end
+    end
     return nil
 end
 

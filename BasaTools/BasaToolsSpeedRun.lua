@@ -23,9 +23,14 @@ BasaTools.RegisterTab({
         end
     end,
     getHelp = function()
+        local sr = rawget(_G, "SpeedRun")
+        local lines = sr and sr.L and sr.L.HELP_LINES
+        if type(lines) == "table" and #lines > 0 then
+            return table.concat(lines, "\n")
+        end
         return table.concat({
-            "In Veteran 4-person dungeons and Trials, SpeedRun arms on entry and starts when you or any group member enters combat (ignoring 1-HP critters).",
-            "Color shifts smoothly from Green (100%) to Yellow (25%) to Red (0%), then counts up negatively (-MM:SS) after expiration.",
+            "In Veteran 4-person dungeons and Trials with a speedrun achievement, SpeedRun arms on entry and starts when you or any group member enters combat (ignoring 1-HP critters).",
+            "Color shifts smoothly from Green (100%) to Yellow (at the Warning Threshold) to Red (0%), or directly Green to Red when Warning Threshold is 0%, then counts up negatively (-MM:SS) after expiration.",
             "Trials and Dungeon Finder (LFG) runs stop automatically on completion. Note: exiting the instance resets the timer.",
             "Outside a dungeon/trial, use Start Timer with optional minutes for a general-purpose countdown or stopwatch.",
         }, "\n")

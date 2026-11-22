@@ -5,7 +5,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="${DIST_DIR:-$REPO/dist}"
-ADDONS=(BasaTools WritMatch LibScanner MatLog SpeedRun)
+ADDONS=(BasaTools WritMatch LibScanner MatLog SpeedRun FavoriteLocations)
 
 # shellcheck source=lib/mocha.sh
 source "${SCRIPT_DIR}/lib/mocha.sh"

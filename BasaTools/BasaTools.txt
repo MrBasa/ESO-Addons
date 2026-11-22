@@ -3,9 +3,9 @@
 ## Version: 1.5.3
 ## AddOnVersion: 1503
 ## APIVersion: 101050 101051
-## Description: Control panel for WritMatch, LibScanner, MatLog, and SpeedRun, plus UI Tweaks.
+## Description: Control panel for WritMatch, LibScanner, MatLog, SpeedRun, and FavoriteLocations, plus UI Tweaks.
 ## OptionalDependsOn: WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger LibDataEncode
-# WritMatch / LibScanner / MatLog / SpeedRun DependsOn BasaTools — do not list them here (circular load).
+# WritMatch / LibScanner / MatLog / SpeedRun / FavoriteLocations DependsOn BasaTools — do not list them here (circular load).
 ## SavedVariables: BasaToolsSaved
 
 BasaTools.xml
@@ -13,6 +13,7 @@ Bindings.xml
 BasaToolsShared.lua
 BasaTools.lua
 BasaToolsTweaks.lua
+BasaToolsFavoriteLocations.lua
 BasaToolsWritMatch.lua
 BasaToolsLibScanner.lua
 BasaToolsSpeedRun.lua

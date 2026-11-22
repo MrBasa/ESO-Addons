@@ -1,7 +1,12 @@
--- Built-in catalog of ESO 4-person group dungeon speedrun durations (in minutes).
+-- Built-in catalog of ESO 4-person group dungeon speedrun durations (in minutes)
+-- and optional Veteran speedrun achievement IDs.
 -- Keyed by normalized (lowercase) English zone name so it matches GetZoneNameById()
--- without relying on fragile hardcoded zoneId guesses. Custom per-zoneId overrides
--- are stored in SpeedRunSaved.customDurations.
+-- without relying on fragile hardcoded zoneId guesses.
+--
+-- Source of truth for updates: UESP Group Dungeons / Trials pages
+-- (https://en.uesp.net/wiki/Online:Group_Dungeons) and the in-game Achievement Journal.
+-- When achievementId is nil, SpeedRun.lua falls back to scanning the in-game
+-- Achievement Journal for the zone's speedrun achievement.
 
 SpeedRun = SpeedRun or {}
 
@@ -19,101 +24,105 @@ local function NormalizeName(name)
     return string.lower(clean)
 end
 
--- Official Veteran speedrun achievement time limits (minutes).
+local function Entry(minutes, achievementId)
+    return { minutes = minutes, achievementId = achievementId }
+end
+
+-- Official Veteran speedrun achievement time limits (minutes) and optional achievementId.
 local DUNGEONS_BY_NAME = {
     -- Base-game dungeons (20 minutes)
-    ["banished cells i"] = 20,
-    ["the banished cells i"] = 20,
-    ["banished cells ii"] = 20,
-    ["the banished cells ii"] = 20,
-    ["fungal grotto i"] = 20,
-    ["fungal grotto ii"] = 20,
-    ["spindleclutch i"] = 20,
-    ["spindleclutch ii"] = 20,
-    ["darkshade caverns i"] = 20,
-    ["darkshade caverns ii"] = 20,
-    ["elden hollow i"] = 20,
-    ["elden hollow ii"] = 20,
-    ["wayrest sewers i"] = 20,
-    ["wayrest sewers ii"] = 20,
-    ["arx corinium"] = 20,
-    ["city of ash i"] = 20,
-    ["city of ash ii"] = 20,
-    ["crypt of hearts i"] = 20,
-    ["crypt of hearts ii"] = 20,
-    ["direfrost keep"] = 20,
-    ["tempest island"] = 20,
-    ["volenfell"] = 20,
-    ["blackheart haven"] = 20,
-    ["blessed crucible"] = 20,
-    ["selene's web"] = 20,
-    ["vaults of madness"] = 20,
+    ["banished cells i"] = Entry(20),
+    ["the banished cells i"] = Entry(20),
+    ["banished cells ii"] = Entry(20),
+    ["the banished cells ii"] = Entry(20),
+    ["fungal grotto i"] = Entry(20),
+    ["fungal grotto ii"] = Entry(20),
+    ["spindleclutch i"] = Entry(20),
+    ["spindleclutch ii"] = Entry(20),
+    ["darkshade caverns i"] = Entry(20),
+    ["darkshade caverns ii"] = Entry(20),
+    ["elden hollow i"] = Entry(20),
+    ["elden hollow ii"] = Entry(20),
+    ["wayrest sewers i"] = Entry(20),
+    ["wayrest sewers ii"] = Entry(20),
+    ["arx corinium"] = Entry(20),
+    ["city of ash i"] = Entry(20),
+    ["city of ash ii"] = Entry(20),
+    ["crypt of hearts i"] = Entry(20),
+    ["crypt of hearts ii"] = Entry(20),
+    ["direfrost keep"] = Entry(20),
+    ["tempest island"] = Entry(20),
+    ["volenfell"] = Entry(20),
+    ["blackheart haven"] = Entry(20),
+    ["blessed crucible"] = Entry(20),
+    ["selene's web"] = Entry(20),
+    ["vaults of madness"] = Entry(20),
 
     -- Imperial City
-    ["imperial city prison"] = 30,
-    ["white-gold tower"] = 30,
+    ["imperial city prison"] = Entry(30),
+    ["white-gold tower"] = Entry(30),
 
     -- Shadows of the Hist
-    ["cradle of shadows"] = 30,
-    ["ruins of mazzatun"] = 30,
+    ["cradle of shadows"] = Entry(30),
+    ["ruins of mazzatun"] = Entry(30),
 
     -- Horns of the Reach
-    ["bloodroot forge"] = 30,
-    ["falkreath hold"] = 30,
+    ["bloodroot forge"] = Entry(30),
+    ["falkreath hold"] = Entry(30),
 
     -- Dragon Bones
-    ["fang lair"] = 30,
-    ["scalecaller peak"] = 30,
+    ["fang lair"] = Entry(30),
+    ["scalecaller peak"] = Entry(30),
 
     -- Wolfhunter
-    ["march of sacrifices"] = 30,
-    ["moon hunter keep"] = 30,
+    ["march of sacrifices"] = Entry(30),
+    ["moon hunter keep"] = Entry(30),
 
     -- Wrathstone
-    ["depths of malatar"] = 30,
-    ["frostvault"] = 30,
+    ["depths of malatar"] = Entry(30),
+    ["frostvault"] = Entry(30),
 
     -- Scalebreaker
-    ["lair of maarselok"] = 30,
-    ["moongrave fane"] = 30,
+    ["lair of maarselok"] = Entry(30),
+    ["moongrave fane"] = Entry(30),
 
     -- Harrowstorm
-    ["icereach"] = 30,
-    ["unhallowed grave"] = 30,
+    ["icereach"] = Entry(30),
+    ["unhallowed grave"] = Entry(30),
 
     -- Stonethorn
-    ["castle thorn"] = 30,
-    ["stone garden"] = 30,
+    ["castle thorn"] = Entry(30),
+    ["stone garden"] = Entry(30),
 
     -- Flames of Ambition
-    ["black drake villa"] = 25,
-    ["the cauldron"] = 30,
-    ["cauldron"] = 30,
+    ["black drake villa"] = Entry(25),
+    ["the cauldron"] = Entry(30),
+    ["cauldron"] = Entry(30),
 
     -- Waking Flame
-    ["red petal bastion"] = 30,
-    ["the dread cellar"] = 30,
-    ["dread cellar"] = 30,
+    ["red petal bastion"] = Entry(30),
+    ["the dread cellar"] = Entry(30),
+    ["dread cellar"] = Entry(30),
 
     -- Ascending Tide
-    ["coral aerie"] = 30,
-    ["shipwright's regret"] = 30,
+    ["coral aerie"] = Entry(30),
+    ["shipwright's regret"] = Entry(30),
 
     -- Lost Depths
-    ["earthen root enclave"] = 30,
-    ["graven deep"] = 30,
+    ["earthen root enclave"] = Entry(30),
+    ["graven deep"] = Entry(30),
 
     -- Scribes of Fate
-    ["bal sunnar"] = 30,
-    ["scrivener's hall"] = 30,
+    ["bal sunnar"] = Entry(30),
+    ["scrivener's hall"] = Entry(30),
 
     -- Scions of Ithelia
-    ["bedlam veil"] = 30,
-    ["oathsworn pit"] = 30,
+    ["bedlam veil"] = Entry(30),
+    ["oathsworn pit"] = Entry(30),
 
     -- Fallen Banners / U45+
-    ["exiled redoubt"] = 30,
-    ["lep seclusa"] = 30,
+    ["exiled redoubt"] = Entry(30),
+    ["lep seclusa"] = Entry(30),
 }
 
 -- Optional numeric zoneId overrides if needed in addition to name matching.
@@ -125,17 +134,29 @@ SpeedRun.Catalog = {
     NormalizeName = NormalizeName,
 }
 
---- Look up built-in speedrun duration (minutes) for a dungeon.
+--- Look up built-in speedrun duration (minutes) and optional achievementId for a dungeon.
 --- @param zoneId integer|nil
 --- @param zoneName string|nil
---- @return number|nil
+--- @return number|nil, integer|nil
 function SpeedRun.LookupCatalog(zoneId, zoneName)
+    local entry = nil
     if type(zoneId) == "number" and DUNGEONS_BY_ZONE_ID[zoneId] then
-        return DUNGEONS_BY_ZONE_ID[zoneId]
+        entry = DUNGEONS_BY_ZONE_ID[zoneId]
+    else
+        local key = NormalizeName(zoneName)
+        if key ~= "" then
+            local aliases = SpeedRun.L and SpeedRun.L.DUNGEON_NAMES
+            if type(aliases) == "table" and aliases[key] then
+                key = aliases[key]
+            end
+            entry = DUNGEONS_BY_NAME[key]
+        end
     end
-    local key = NormalizeName(zoneName)
-    if key ~= "" and DUNGEONS_BY_NAME[key] then
-        return DUNGEONS_BY_NAME[key]
+    if type(entry) == "table" then
+        return entry.minutes, entry.achievementId
     end
-    return nil
+    if type(entry) == "number" then
+        return entry, nil
+    end
+    return nil, nil
 end

@@ -17,7 +17,12 @@ function MatLog.LooksLikeMasterWritName(name)
     if string.find(lower, "master writ", 1, true) then
         return true
     end
-    return string.find(lower, "sealed", 1, true) ~= nil and string.find(lower, "writ", 1, true) ~= nil
+    if string.find(lower, "writ", 1, true) == nil then
+        return false
+    end
+    return string.find(lower, "sealed", 1, true) ~= nil
+        or string.find(lower, "unknown", 1, true) ~= nil
+        or string.find(lower, "unidentified", 1, true) ~= nil
 end
 
 function MatLog.ClassifyFromTypes(itemType, specializedType, name)

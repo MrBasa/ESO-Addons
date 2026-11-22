@@ -7,7 +7,6 @@ local STATE_ARMED = "ARMED"
 local STATE_RUNNING = "RUNNING"
 local STATE_FINISHED = "FINISHED"
 
-local YELLOW_FRACTION = 0.25
 local COL_GREEN = { 0.15, 0.95, 0.25 }
 local COL_YELLOW = { 1.00, 0.85, 0.15 }
 local COL_RED = { 1.00, 0.25, 0.25 }
@@ -17,14 +16,19 @@ local SOUND_WARNING_KEY = "BATTLEGROUND_ONE_MINUTE_WARNING"
 local SOUND_EXPIRED_KEY = "BATTLEGROUND_COUNTDOWN_FINISH"
 
 local TICK_MS_NORMAL = 200
-local TICK_MS_PULSE = 50
+
+local TEX_CHECK = "EsoUI/Art/Buttons/accept_up.dds"
+local TEX_CROSS = "EsoUI/Art/Buttons/decline_up.dds"
 
 SpeedRun = SpeedRun or {}
 local saved = nil
 local hudFragment = nil
 local tickRegistered = false
 local armedPollRegistered = false
-local sliderBound = false
+local boundSliders = {}
+local boundButtons = {}
+local achievementCache = {}
+
 local pulseState = {
     active = false,
     r = 1,
@@ -32,7 +36,6 @@ local pulseState = {
     b = 0.15,
     durationMs = 2000,
     lastDurationMs = 2000,
-    testUntilS = 0,
     nativeTimeline = nil,
     nativeAnims = nil,
     nativePlaying = false,
@@ -47,12 +50,19 @@ local state = {
     isGeneral = false,
     limitMinutes = nil,
     limitSource = "None",
+    achievementId = nil,
+    achievementLink = nil,
+    achievementCompleted = false,
     startTimeS = nil,
     endTimeS = nil,
     stopped = false,
     warned = false,
     expiredSoundPlayed = false,
 }
+
+local function L()
+    return SpeedRun.L or {}
+end
 
 local function Child(parent, name)
     if BasaTools.Child then
@@ -78,6 +88,20 @@ local function ChatSystem(msg)
     end
 end
 
+local function NormalizeThreshold(val)
+    local n = tonumber(val)
+    if not n then
+        return 20
+    end
+    local stepped = math.floor((n + 2.5) / 5) * 5
+    if stepped < 0 then
+        stepped = 0
+    elseif stepped > 50 then
+        stepped = 50
+    end
+    return stepped
+end
+
 local function SRTable()
     if not saved then
         return nil
@@ -86,8 +110,8 @@ local function SRTable()
     if sr.enabled == nil then
         sr.enabled = true
     end
-    if sr.vetOnly == nil then
-        sr.vetOnly = true
+    if sr.incompleteOnly == nil then
+        sr.incompleteOnly = true
     end
     if sr.lockHud == nil then
         sr.lockHud = false
@@ -98,6 +122,7 @@ local function SRTable()
     if sr.enablePulse == nil then
         sr.enablePulse = true
     end
+    sr.warningThreshold = NormalizeThreshold(sr.warningThreshold)
     if type(sr.hudAlpha) ~= "number" then
         sr.hudAlpha = 0.95
     end
@@ -108,9 +133,6 @@ local function SRTable()
     end
     if type(sr.hudPos) ~= "table" then
         sr.hudPos = { x = 400, y = 120 }
-    end
-    if type(sr.customDurations) ~= "table" then
-        sr.customDurations = {}
     end
     return sr
 end
@@ -133,7 +155,7 @@ end
 
 local function FormatMinutesLabel(minutes)
     if type(minutes) ~= "number" then
-        return "None"
+        return L().STATUS_NONE or "None"
     end
     return FormatTimeMMSS(minutes * 60)
 end
@@ -142,7 +164,7 @@ local function Lerp(a, b, t)
     return a + (b - a) * t
 end
 
-local function CountdownColor(remainingS, totalS)
+local function CountdownColor(remainingS, totalS, warnFrac)
     if remainingS <= 0 or totalS <= 0 then
         return COL_RED[1], COL_RED[2], COL_RED[3]
     end
@@ -150,11 +172,15 @@ local function CountdownColor(remainingS, totalS)
     if frac > 1 then
         frac = 1
     end
-    if frac >= YELLOW_FRACTION then
-        local t = (1 - frac) / (1 - YELLOW_FRACTION)
+    if not warnFrac or warnFrac <= 0 then
+        local t = 1 - frac
+        return Lerp(COL_GREEN[1], COL_RED[1], t), Lerp(COL_GREEN[2], COL_RED[2], t), Lerp(COL_GREEN[3], COL_RED[3], t)
+    end
+    if frac >= warnFrac then
+        local t = (1 - frac) / (1 - warnFrac)
         return Lerp(COL_GREEN[1], COL_YELLOW[1], t), Lerp(COL_GREEN[2], COL_YELLOW[2], t), Lerp(COL_GREEN[3], COL_YELLOW[3], t)
     end
-    local t = (YELLOW_FRACTION - frac) / YELLOW_FRACTION
+    local t = (warnFrac - frac) / warnFrac
     return Lerp(COL_YELLOW[1], COL_RED[1], t), Lerp(COL_YELLOW[2], COL_RED[2], t), Lerp(COL_YELLOW[3], COL_RED[3], t)
 end
 
@@ -170,6 +196,108 @@ local function StopArmedPoll()
         EVENT_MANAGER:UnregisterForUpdate(ARMED_TICK_EVENT)
         armedPollRegistered = false
     end
+end
+
+local function NormalizeText(text)
+    if SpeedRun.Catalog and SpeedRun.Catalog.NormalizeName then
+        return SpeedRun.Catalog.NormalizeName(text)
+    end
+    if type(text) ~= "string" then
+        return ""
+    end
+    return string.lower(text)
+end
+
+local function ContainsAny(haystack, needles)
+    if type(needles) ~= "table" then
+        return false
+    end
+    for i = 1, #needles do
+        local needle = needles[i]
+        if type(needle) == "string" and needle ~= "" and string.find(haystack, needle, 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+local function MatchesSpeedrunDescription(descLower, normZone, limitStr)
+    if descLower == "" or not string.find(descLower, normZone, 1, true) then
+        return false, false
+    end
+    local timeKeywords = L().ACHIEVEMENT_TIME_KEYWORDS or { "minute" }
+    local excludeKeywords = L().ACHIEVEMENT_EXCLUDE_KEYWORDS or { "without dying", "without suffering a death" }
+    if not ContainsAny(descLower, timeKeywords) or ContainsAny(descLower, excludeKeywords) then
+        return false, false
+    end
+    local exactLimit = limitStr ~= nil and string.find(descLower, limitStr, 1, true) ~= nil
+    return true, exactLimit
+end
+
+local function LookupSpeedrunAchievementId(zoneName, limitMinutes)
+    local normZone = NormalizeText(zoneName)
+    if normZone == "" then
+        return nil
+    end
+    local limitStr = type(limitMinutes) == "number" and tostring(math.floor(limitMinutes + 0.5)) or nil
+    local cacheKey = normZone .. ":" .. (limitStr or "")
+    local cached = achievementCache[cacheKey]
+    if cached ~= nil then
+        return cached ~= false and cached or nil
+    end
+
+    if type(GetNumAchievementCategories) ~= "function"
+        or type(GetAchievementCategoryInfo) ~= "function"
+        or type(GetAchievementId) ~= "function"
+        or type(GetAchievementInfo) ~= "function"
+    then
+        achievementCache[cacheKey] = false
+        return nil
+    end
+
+    local fallbackId = nil
+    local numCats = GetNumAchievementCategories() or 0
+    for topIdx = 1, numCats do
+        local _, numSubCats, numTopAchs = GetAchievementCategoryInfo(topIdx)
+        for achIdx = 1, (numTopAchs or 0) do
+            local achId = GetAchievementId(topIdx, nil, achIdx)
+            if achId and achId > 0 then
+                local _, desc = GetAchievementInfo(achId)
+                local ok, exact = MatchesSpeedrunDescription(NormalizeText(desc), normZone, limitStr)
+                if ok then
+                    if exact or not limitStr then
+                        achievementCache[cacheKey] = achId
+                        return achId
+                    elseif not fallbackId then
+                        fallbackId = achId
+                    end
+                end
+            end
+        end
+        if type(GetAchievementSubCategoryInfo) == "function" then
+            for subIdx = 1, (numSubCats or 0) do
+                local _, numSubAchs = GetAchievementSubCategoryInfo(topIdx, subIdx)
+                for achIdx = 1, (numSubAchs or 0) do
+                    local achId = GetAchievementId(topIdx, subIdx, achIdx)
+                    if achId and achId > 0 then
+                        local _, desc = GetAchievementInfo(achId)
+                        local ok, exact = MatchesSpeedrunDescription(NormalizeText(desc), normZone, limitStr)
+                        if ok then
+                            if exact or not limitStr then
+                                achievementCache[cacheKey] = achId
+                                return achId
+                            elseif not fallbackId then
+                                fallbackId = achId
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    achievementCache[cacheKey] = fallbackId or false
+    return fallbackId
 end
 
 local function GetCurrentZoneInfo()
@@ -204,42 +332,46 @@ local function GetCurrentZoneInfo()
     }
 end
 
-local function ResolveDuration(info)
-    local sr = SRTable()
-    if sr and info.zoneId > 0 and type(sr.customDurations[info.zoneId]) == "number" then
-        return sr.customDurations[info.zoneId], "Saved"
-    end
+local function ResolveZoneSpeedrun(info)
+    local lang = L()
+    local limitMinutes, limitSource, achievementId = nil, lang.SOURCE_UNKNOWN or "Unknown", nil
     if SpeedRun.LookupCatalog then
-        local catMin = SpeedRun.LookupCatalog(info.zoneId, info.zoneName)
+        local catMin, catAchId = SpeedRun.LookupCatalog(info.zoneId, info.zoneName)
         if type(catMin) == "number" then
-            return catMin, "Catalog"
+            limitMinutes = catMin
+            limitSource = lang.SOURCE_CATALOG or "Catalog"
+        end
+        if type(catAchId) == "number" then
+            achievementId = catAchId
         end
     end
-    if info.raidTargetMs and info.raidTargetMs > 0 then
-        return info.raidTargetMs / 60000, "Trial"
+    if not limitMinutes and info.raidTargetMs and info.raidTargetMs > 0 then
+        limitMinutes = info.raidTargetMs / 60000
+        limitSource = lang.SOURCE_TRIAL or "Trial"
     end
-    return nil, "Unknown"
+    if not achievementId then
+        achievementId = LookupSpeedrunAchievementId(info.zoneName, limitMinutes)
+    end
+    return limitMinutes, limitSource, achievementId
 end
 
 local function IsZoneEligible(info)
     local sr = SRTable()
     if not sr or not sr.enabled then
-        return false, false
+        return false, false, nil, L().SOURCE_UNKNOWN or "Unknown", nil
     end
     local isTrial = (info.raidTargetMs > 0) or info.raidInProgress
-    if isTrial then
-        return true, true
+    if not isTrial and (not info.inDungeon or info.difficulty ~= DUNGEON_DIFFICULTY_VETERAN) then
+        return false, false, nil, L().SOURCE_UNKNOWN or "Unknown", nil
     end
-    if not info.inDungeon then
-        return false, false
+    local limitMinutes, limitSource, achievementId = ResolveZoneSpeedrun(info)
+    if not achievementId then
+        return false, isTrial, limitMinutes, limitSource, nil
     end
-    if info.difficulty == DUNGEON_DIFFICULTY_VETERAN then
-        return true, false
+    if sr.incompleteOnly and type(IsAchievementComplete) == "function" and IsAchievementComplete(achievementId) then
+        return false, isTrial, limitMinutes, limitSource, achievementId
     end
-    if not sr.vetOnly and info.difficulty == DUNGEON_DIFFICULTY_NORMAL then
-        return true, false
-    end
-    return false, false
+    return true, isTrial, limitMinutes, limitSource, achievementId
 end
 
 local function EnsureHudFragment()
@@ -337,28 +469,26 @@ local function UpdatePanelMode()
     local info = GetCurrentZoneInfo()
     local inInstance = IsZoneEligible(info)
 
-    local minLabel = Child(panel, "MinutesLabel")
-    if minLabel and minLabel.SetText then
-        minLabel:SetText(inInstance and "Override Minutes:" or "Timer Minutes:")
-    end
-
-    SetControlHidden(Child(panel, "ApplyMinutes"), not inInstance)
-    SetControlHidden(Child(panel, "Reset"), not inInstance)
-    SetControlHidden(Child(panel, "Stop"), not inInstance)
-    SetControlHidden(Child(panel, "ClearSaved"), not inInstance)
-    SetControlHidden(Child(panel, "Status"), not inInstance)
-
+    SetControlHidden(Child(panel, "MinutesLabel"), inInstance)
+    SetControlHidden(Child(panel, "MinutesBackdrop"), inInstance)
     SetControlHidden(Child(panel, "StartTimer"), inInstance)
     SetControlHidden(Child(panel, "GenReset"), inInstance)
     SetControlHidden(Child(panel, "GenStop"), inInstance)
 
+    SetControlHidden(Child(panel, "Reset"), not inInstance)
+    SetControlHidden(Child(panel, "Stop"), not inInstance)
+    SetControlHidden(Child(panel, "Status"), not inInstance)
+
     if inInstance then
         local statusLabel = Child(panel, "Status")
         if statusLabel and statusLabel.SetText then
-            local zoneText = info.zoneName ~= "" and info.zoneName or "Instance"
-            local limitText = state.limitMinutes and string.format("%.2g min (%s)", state.limitMinutes, state.limitSource) or "None"
-            local modeText = state.stopped and "STOPPED" or state.mode
-            statusLabel:SetText(string.format("Zone: %s\nLimit: %s  |  State: %s", zoneText, limitText, modeText))
+            local lang = L()
+            local zoneText = info.zoneName ~= "" and info.zoneName or (lang.STATUS_INSTANCE or "Instance")
+            local limitText = state.limitMinutes
+                and string.format(lang.LIMIT_FORMAT or "%.2g min (%s)", state.limitMinutes, state.limitSource)
+                or (lang.STATUS_NONE or "None")
+            local modeText = state.stopped and (lang.STATUS_STOPPED or "STOPPED") or state.mode
+            statusLabel:SetText(string.format(lang.STATUS_FORMAT or "Zone: %s\nLimit: %s  |  State: %s", zoneText, limitText, modeText))
         end
     end
 end
@@ -467,8 +597,7 @@ local function UpdateHudDisplay()
     end
     local sr = SRTable()
     local nowS = GetFrameTimeSeconds()
-    local testingGlow = pulseState.testUntilS > nowS
-    local show = sr and sr.enabled and ((state.mode ~= STATE_IDLE and not state.stopped) or testingGlow)
+    local show = sr and sr.enabled and state.mode ~= STATE_IDLE and not state.stopped
     SetHudEnabled(show)
     if not show then
         pulseState.active = false
@@ -477,41 +606,56 @@ local function UpdateHudDisplay()
     end
     ApplyHudAlpha()
 
-    if testingGlow and (state.mode == STATE_IDLE or state.stopped) then
-        local titleLabel = Child(hud, "Title")
-        local timerLabel = Child(hud, "Timer")
-        local progress = 1 - ((pulseState.testUntilS - nowS) / 20.0)
-        if progress < 0 then progress = 0 elseif progress > 1 then progress = 1 end
-        local r = Lerp(COL_YELLOW[1], COL_RED[1], progress)
-        local g = Lerp(COL_YELLOW[2], COL_RED[2], progress)
-        local b = Lerp(COL_YELLOW[3], COL_RED[3], progress)
-        if titleLabel and titleLabel.SetText then
-            titleLabel:SetText("Glow Preview")
-        end
-        if timerLabel and timerLabel.SetText then
-            timerLabel:SetColor(r, g, b, 1)
-            timerLabel:SetText(FormatTimeMMSS(pulseState.testUntilS - nowS))
-        end
-        pulseState.active = true
-        pulseState.r, pulseState.g, pulseState.b = r, g, b
-        pulseState.durationMs = 2000 * (0.125 ^ progress)
-        UpdateNativeGlow(hud)
-        return
-    end
-
+    local lang = L()
+    local statusIcon = Child(hud, "StatusIcon")
     local titleLabel = Child(hud, "Title")
     local timerLabel = Child(hud, "Timer")
-    if titleLabel and titleLabel.SetText then
-        if state.isGeneral then
-            titleLabel:SetText(state.limitMinutes and "Timer" or "Stopwatch")
-        else
-            local badge = "(Norm)"
-            if state.isTrial then
-                badge = "(Trial)"
-            elseif state.difficulty == DUNGEON_DIFFICULTY_VETERAN then
-                badge = "(Vet)"
+    local showStatusIcon = (not state.isGeneral) and state.achievementId ~= nil
+    if statusIcon then
+        SetControlHidden(statusIcon, not showStatusIcon)
+        if showStatusIcon then
+            if state.achievementCompleted then
+                if statusIcon.SetTexture then
+                    statusIcon:SetTexture(TEX_CHECK)
+                end
+                if statusIcon.SetColor then
+                    statusIcon:SetColor(COL_GREEN[1], COL_GREEN[2], COL_GREEN[3], 1)
+                end
+            else
+                if statusIcon.SetTexture then
+                    statusIcon:SetTexture(TEX_CROSS)
+                end
+                if statusIcon.SetColor then
+                    statusIcon:SetColor(COL_RED[1], COL_RED[2], COL_RED[3], 1)
+                end
             end
-            local name = state.zoneName ~= "" and state.zoneName or "Dungeon"
+        end
+    end
+    if titleLabel and titleLabel.SetText then
+        if titleLabel.ClearAnchors and titleLabel.SetAnchor then
+            titleLabel:ClearAnchors()
+            if showStatusIcon and statusIcon then
+                titleLabel:SetAnchor(TOPLEFT, statusIcon, TOPRIGHT, 4, -1)
+            else
+                titleLabel:SetAnchor(TOPLEFT, hud, TOPLEFT, 8, 4)
+            end
+            titleLabel:SetAnchor(TOPRIGHT, hud, TOPRIGHT, -8, 4)
+        end
+        if titleLabel.SetLinkEnabled then
+            titleLabel:SetLinkEnabled(true)
+        end
+        if state.isGeneral then
+            titleLabel:SetText(state.limitMinutes and (lang.HUD_TITLE_TIMER or "Timer") or (lang.HUD_TITLE_STOPWATCH or "Stopwatch"))
+        elseif state.achievementLink and state.achievementLink ~= "" then
+            titleLabel:SetText(state.achievementLink)
+        else
+            local badge = lang.HUD_BADGE_NORM or "(Norm)"
+            if state.isTrial then
+                badge = lang.HUD_BADGE_TRIAL or "(Trial)"
+            elseif state.difficulty == DUNGEON_DIFFICULTY_VETERAN then
+                badge = lang.HUD_BADGE_VET or "(Vet)"
+            end
+            local name = state.zoneName ~= "" and state.zoneName or (lang.HUD_FALLBACK_DUNGEON or "Dungeon")
             titleLabel:SetText(string.format("%s %s", name, badge))
         end
     end
@@ -525,9 +669,9 @@ local function UpdateHudDisplay()
         SetHudBorderDefault(hud)
         timerLabel:SetColor(0.82, 0.86, 0.90, 1)
         if state.limitMinutes then
-            timerLabel:SetText("Ready (" .. FormatMinutesLabel(state.limitMinutes) .. ")")
+            timerLabel:SetText(string.format(lang.HUD_READY_FORMAT or "Ready (%s)", FormatMinutesLabel(state.limitMinutes)))
         else
-            timerLabel:SetText("Ready (No limit)")
+            timerLabel:SetText(lang.HUD_READY_NO_LIMIT or "Ready (No limit)")
         end
         return
     end
@@ -539,7 +683,8 @@ local function UpdateHudDisplay()
     if state.limitMinutes then
         local totalS = state.limitMinutes * 60
         local remainingS = totalS - elapsedS
-        local r, g, b = CountdownColor(remainingS, totalS)
+        local warnFrac = (sr and sr.warningThreshold or 0) / 100
+        local r, g, b = CountdownColor(remainingS, totalS, warnFrac)
         timerLabel:SetColor(r, g, b, 1)
 
         if state.mode == STATE_RUNNING then
@@ -547,16 +692,23 @@ local function UpdateHudDisplay()
                 if not state.expiredSoundPlayed then
                     state.expiredSoundPlayed = true
                     state.warned = true
+                    if sr and sr.activeRun then
+                        sr.activeRun.warned = true
+                        sr.activeRun.expiredSoundPlayed = true
+                    end
                     PlayTimerSound(SOUND_EXPIRED_KEY)
                 end
-            elseif remainingS <= (totalS * YELLOW_FRACTION) then
+            elseif warnFrac > 0 and remainingS <= (totalS * warnFrac) then
                 if not state.warned then
                     state.warned = true
+                    if sr and sr.activeRun then
+                        sr.activeRun.warned = true
+                    end
                     PlayTimerSound(SOUND_WARNING_KEY)
                 end
                 if sr and sr.enablePulse then
                     wantPulse = true
-                    local progress = 1 - (remainingS / (totalS * YELLOW_FRACTION))
+                    local progress = 1 - (remainingS / (totalS * warnFrac))
                     pulseState.active = true
                     pulseState.r, pulseState.g, pulseState.b = r, g, b
                     pulseState.durationMs = 2000 * (0.125 ^ progress)
@@ -582,8 +734,7 @@ local function UpdateHudDisplay()
 end
 
 UpdateTick = function()
-    local testingGlow = pulseState.testUntilS > GetFrameTimeSeconds()
-    if state.mode ~= STATE_RUNNING and not testingGlow then
+    if state.mode ~= STATE_RUNNING then
         StopTick()
         UpdateHudDisplay()
         return
@@ -617,6 +768,31 @@ local function IsGroupInCombat()
     return false
 end
 
+local function ClearActiveRun()
+    local sr = SRTable()
+    if sr then
+        sr.activeRun = nil
+    end
+end
+
+local function SaveActiveRun()
+    local sr = SRTable()
+    if not sr or state.isGeneral or state.mode ~= STATE_RUNNING or state.stopped then
+        return
+    end
+    if type(GetTimeStamp) ~= "function" then
+        return
+    end
+    local elapsed = math.floor(math.max(0, GetFrameTimeSeconds() - (state.startTimeS or GetFrameTimeSeconds())) + 0.5)
+    sr.activeRun = {
+        zoneId = state.zoneId,
+        difficulty = state.difficulty,
+        startEpochS = GetTimeStamp() - elapsed,
+        warned = state.warned and true or false,
+        expiredSoundPlayed = state.expiredSoundPlayed and true or false,
+    }
+end
+
 local function BeginRunning()
     if state.mode ~= STATE_ARMED or state.stopped then
         return
@@ -627,6 +803,7 @@ local function BeginRunning()
     state.endTimeS = nil
     state.warned = false
     state.expiredSoundPlayed = false
+    SaveActiveRun()
     PlayTimerSound(SOUND_START_KEY)
     StartTick()
     UpdateHudDisplay()
@@ -648,10 +825,16 @@ local function StartArmedPoll()
     end
 end
 
-local function ArmForZone(info, isTrial)
+local function FormatAchievementLink(achievementId)
+    if type(achievementId) == "number" and achievementId > 0 and type(GetAchievementLink) == "function" then
+        return GetAchievementLink(achievementId, LINK_STYLE_DEFAULT)
+    end
+    return nil
+end
+
+local function ArmForZone(info, isTrial, limitMinutes, limitSource, achievementId)
     StopTick()
     StopArmedPoll()
-    local limitMinutes, limitSource = ResolveDuration(info)
     state.mode = STATE_ARMED
     state.zoneId = info.zoneId
     state.zoneName = info.zoneName
@@ -659,12 +842,40 @@ local function ArmForZone(info, isTrial)
     state.isTrial = isTrial
     state.isGeneral = false
     state.limitMinutes = limitMinutes
-    state.limitSource = limitSource
+    state.limitSource = limitSource or (L().SOURCE_UNKNOWN or "Unknown")
+    state.achievementId = achievementId
+    state.achievementLink = FormatAchievementLink(achievementId)
+    state.achievementCompleted = (type(achievementId) == "number" and type(IsAchievementComplete) == "function")
+        and (IsAchievementComplete(achievementId) and true or false)
+        or false
     state.startTimeS = nil
     state.endTimeS = nil
     state.stopped = false
     state.warned = false
     state.expiredSoundPlayed = false
+
+    local sr = SRTable()
+    local savedRun = sr and sr.activeRun
+    if type(savedRun) == "table"
+        and savedRun.zoneId == info.zoneId
+        and savedRun.difficulty == info.difficulty
+        and type(savedRun.startEpochS) == "number"
+        and type(GetTimeStamp) == "function"
+    then
+        local elapsed = GetTimeStamp() - savedRun.startEpochS
+        local maxAgeS = ((limitMinutes or 60) * 60) + 1800
+        if elapsed >= 0 and elapsed <= maxAgeS then
+            state.mode = STATE_RUNNING
+            state.startTimeS = GetFrameTimeSeconds() - elapsed
+            state.warned = savedRun.warned and true or false
+            state.expiredSoundPlayed = savedRun.expiredSoundPlayed and true or false
+            StartTick()
+            UpdateHudDisplay()
+            UpdatePanelMode()
+            return
+        end
+    end
+    ClearActiveRun()
 
     if isTrial and info.raidInProgress then
         BeginRunning()
@@ -680,6 +891,7 @@ end
 local function ResetToIdle()
     StopTick()
     StopArmedPoll()
+    ClearActiveRun()
     state.mode = STATE_IDLE
     state.zoneId = 0
     state.zoneName = ""
@@ -687,7 +899,10 @@ local function ResetToIdle()
     state.isTrial = false
     state.isGeneral = false
     state.limitMinutes = nil
-    state.limitSource = "None"
+    state.limitSource = L().STATUS_NONE or "None"
+    state.achievementId = nil
+    state.achievementLink = nil
+    state.achievementCompleted = false
     state.startTimeS = nil
     state.endTimeS = nil
     state.stopped = false
@@ -699,7 +914,7 @@ end
 
 local function EvaluateZone(forceRearm)
     local info = GetCurrentZoneInfo()
-    local eligible, isTrial = IsZoneEligible(info)
+    local eligible, isTrial, limitMinutes, limitSource, achievementId = IsZoneEligible(info)
     if not eligible then
         if not state.isGeneral then
             ResetToIdle()
@@ -709,39 +924,11 @@ local function EvaluateZone(forceRearm)
         return
     end
     if forceRearm or state.mode == STATE_IDLE or state.isGeneral or info.zoneId ~= state.zoneId then
-        ArmForZone(info, isTrial)
+        ArmForZone(info, isTrial, limitMinutes, limitSource, achievementId)
     else
         UpdateHudDisplay()
         UpdatePanelMode()
     end
-end
-
-function SpeedRun.SetMinutes(minutes)
-    local m = tonumber(minutes)
-    if not m or m <= 0 then
-        ChatSystem("SpeedRun: enter a positive number of minutes (e.g. /speedrun 25).")
-        return false
-    end
-    local sr = SRTable()
-    local info = GetCurrentZoneInfo()
-    local eligible, isTrial = IsZoneEligible(info)
-    if not eligible then
-        SpeedRun.StartGeneral(m)
-        return true
-    end
-    if sr and info.zoneId > 0 then
-        sr.customDurations[info.zoneId] = m
-    end
-    if state.mode == STATE_IDLE then
-        ArmForZone(info, isTrial)
-    end
-    state.limitMinutes = m
-    state.limitSource = "Saved"
-    state.stopped = false
-    UpdateHudDisplay()
-    UpdatePanelMode()
-    ChatSystem(string.format("SpeedRun: timer set to %.2g min for %s.", m, info.zoneName ~= "" and info.zoneName or "current zone"))
-    return true
 end
 
 function SpeedRun.StartGeneral(minutes)
@@ -749,6 +936,7 @@ function SpeedRun.StartGeneral(minutes)
     if m and m <= 0 then
         m = nil
     end
+    local lang = L()
     StopTick()
     StopArmedPoll()
     state.mode = STATE_RUNNING
@@ -758,7 +946,10 @@ function SpeedRun.StartGeneral(minutes)
     state.isTrial = false
     state.isGeneral = true
     state.limitMinutes = m
-    state.limitSource = m and "General" or "Stopwatch"
+    state.limitSource = m and (lang.SOURCE_GENERAL or "General") or (lang.SOURCE_STOPWATCH or "Stopwatch")
+    state.achievementId = nil
+    state.achievementLink = nil
+    state.achievementCompleted = false
     state.startTimeS = GetFrameTimeSeconds()
     state.endTimeS = nil
     state.stopped = false
@@ -770,19 +961,21 @@ function SpeedRun.StartGeneral(minutes)
 end
 
 function SpeedRun.Reset()
+    ClearActiveRun()
     local info = GetCurrentZoneInfo()
-    local eligible, isTrial = IsZoneEligible(info)
+    local eligible, isTrial, limitMinutes, limitSource, achievementId = IsZoneEligible(info)
     if not eligible then
         ResetToIdle()
         return
     end
-    ArmForZone(info, isTrial)
-    ChatSystem("SpeedRun: timer reset (waiting for combat).")
+    ArmForZone(info, isTrial, limitMinutes, limitSource, achievementId)
+    ChatSystem(L().CHAT_RESET or "SpeedRun: timer reset (waiting for combat).")
 end
 
 function SpeedRun.Stop()
     StopTick()
     StopArmedPoll()
+    ClearActiveRun()
     state.stopped = true
     if state.mode == STATE_RUNNING then
         state.mode = STATE_FINISHED
@@ -790,21 +983,7 @@ function SpeedRun.Stop()
     end
     UpdateHudDisplay()
     UpdatePanelMode()
-    ChatSystem("SpeedRun: timer stopped.")
-end
-
-function SpeedRun.ClearSaved()
-    local sr = SRTable()
-    local info = GetCurrentZoneInfo()
-    if sr and info.zoneId > 0 then
-        sr.customDurations[info.zoneId] = nil
-    end
-    local limitMinutes, limitSource = ResolveDuration(info)
-    state.limitMinutes = limitMinutes
-    state.limitSource = limitSource
-    UpdateHudDisplay()
-    UpdatePanelMode()
-    ChatSystem("SpeedRun: cleared saved custom duration for current zone.")
+    ChatSystem(L().CHAT_STOPPED or "SpeedRun: timer stopped.")
 end
 
 local function InitHudControl()
@@ -820,45 +999,87 @@ local function InitHudControl()
             SaveHudPos()
         end)
     end
+    local titleLabel = Child(hud, "Title")
+    if titleLabel then
+        if titleLabel.SetMouseEnabled then
+            titleLabel:SetMouseEnabled(true)
+        end
+        if titleLabel.SetLinkEnabled then
+            titleLabel:SetLinkEnabled(true)
+        end
+        if titleLabel.SetHandler then
+            titleLabel:SetHandler("OnLinkClicked", function(control, _, button, _, _, arg6)
+                if state.achievementLink and type(ZO_LinkHandler_OnLinkClicked) == "function" then
+                    local btn = type(button) == "number" and button or (type(arg6) == "number" and arg6 or MOUSE_BUTTON_INDEX_LEFT)
+                    ZO_LinkHandler_OnLinkClicked(state.achievementLink, btn, control)
+                end
+            end)
+        end
+    end
 end
 
-local function BindAlphaSlider(panel)
-    local slider = Child(panel, "AlphaSlider")
-    local valLabel = Child(panel, "AlphaValue")
+local function UpdatePulseCheckboxState(panel)
     local sr = SRTable()
-    if not slider or not sr then
+    local checkPulse = Child(panel, "CheckPulse")
+    if sr and checkPulse and type(ZO_CheckButton_SetEnableState) == "function" then
+        ZO_CheckButton_SetEnableState(checkPulse, sr.warningThreshold > 0)
+    end
+end
+
+local function BindSlider(panel, sliderName, labelName, minVal, maxVal, step, getVal, setVal)
+    local slider = Child(panel, sliderName)
+    local valLabel = Child(panel, labelName)
+    if not slider then
         return
     end
-    local pct = math.floor(sr.hudAlpha * 100 + 0.5)
-    if not sliderBound then
+    local current = getVal()
+    if not boundSliders[slider] then
         if slider.SetMinMax then
-            slider:SetMinMax(20, 100)
+            slider:SetMinMax(minVal, maxVal)
         end
         if slider.SetValueStep then
-            slider:SetValueStep(5)
+            slider:SetValueStep(step)
         end
         if slider.SetHandler then
             slider:SetHandler("OnValueChanged", function(_, value)
-                local v = math.floor((tonumber(value) or 95) + 0.5)
-                if v < 20 then
-                    v = 20
-                elseif v > 100 then
-                    v = 100
+                local v = math.floor(((tonumber(value) or current) + step * 0.5) / step) * step
+                if v < minVal then
+                    v = minVal
+                elseif v > maxVal then
+                    v = maxVal
                 end
-                sr.hudAlpha = v / 100
+                setVal(v)
                 if valLabel and valLabel.SetText then
                     valLabel:SetText(v .. "%")
                 end
-                ApplyHudAlpha()
             end)
         end
-        sliderBound = true
+        boundSliders[slider] = true
     end
     if slider.SetValue then
-        slider:SetValue(pct)
+        slider:SetValue(current)
     end
     if valLabel and valLabel.SetText then
-        valLabel:SetText(pct .. "%")
+        valLabel:SetText(current .. "%")
+    end
+end
+
+local function BindButton(panel, name, text, tooltip)
+    local btn = Child(panel, name)
+    if not btn then
+        return
+    end
+    if btn.SetText and text then
+        btn:SetText(text)
+    end
+    if tooltip and not boundButtons[btn] and btn.SetHandler then
+        btn:SetHandler("OnMouseEnter", function()
+            ZO_Tooltips_ShowTextTooltip(btn, TOP, tooltip)
+        end)
+        btn:SetHandler("OnMouseExit", function()
+            ZO_Tooltips_HideTextTooltip()
+        end)
+        boundButtons[btn] = true
     end
 end
 
@@ -873,11 +1094,12 @@ function SpeedRun.BindPanel(panel)
     if not sr then
         return
     end
+    local lang = L()
 
     BasaTools.BindCheck(
         Child(panel, "CheckEnabled"),
-        "Enable Speedrun Timer HUD",
-        "Show the speedrun timer HUD when entering an eligible Veteran 4-person dungeon or Trial.",
+        lang.CHECK_ENABLED_LABEL or "Enable Speedrun Timer HUD",
+        lang.CHECK_ENABLED_TOOLTIP or "Show the speedrun timer HUD when entering an eligible Veteran 4-person dungeon or Trial.",
         function()
             return sr.enabled and true or false
         end,
@@ -887,21 +1109,21 @@ function SpeedRun.BindPanel(panel)
         end
     )
     BasaTools.BindCheck(
-        Child(panel, "CheckVetOnly"),
-        "Veteran dungeons only (4-person)",
-        "Only arm in Veteran 4-person dungeons. Uncheck to also arm in Normal dungeons for practice.",
+        Child(panel, "CheckIncompleteOnly"),
+        lang.CHECK_INCOMPLETE_ONLY_LABEL or "Only activate when achievement is incomplete",
+        lang.CHECK_INCOMPLETE_ONLY_TOOLTIP or "Only arm the speedrun timer if you have not yet completed the zone's speedrun achievement.",
         function()
-            return sr.vetOnly and true or false
+            return sr.incompleteOnly and true or false
         end,
         function(checked)
-            sr.vetOnly = checked and true or false
+            sr.incompleteOnly = checked and true or false
             EvaluateZone(true)
         end
     )
     BasaTools.BindCheck(
         Child(panel, "CheckLockHud"),
-        "Lock HUD timer position",
-        "Prevent dragging the speedrun timer HUD.",
+        lang.CHECK_LOCK_HUD_LABEL or "Lock HUD timer position",
+        lang.CHECK_LOCK_HUD_TOOLTIP or "Prevent dragging the speedrun timer HUD.",
         function()
             return sr.lockHud and true or false
         end,
@@ -912,8 +1134,8 @@ function SpeedRun.BindPanel(panel)
     )
     BasaTools.BindCheck(
         Child(panel, "CheckSounds"),
-        "Play timer sounds",
-        "Play audio cues when the timer auto-starts, reaches 25% warning, and expires.",
+        lang.CHECK_SOUNDS_LABEL or "Play timer sounds",
+        lang.CHECK_SOUNDS_TOOLTIP or "Play audio cues when the timer auto-starts, reaches the warning threshold, and expires.",
         function()
             return sr.enableSounds and true or false
         end,
@@ -923,8 +1145,8 @@ function SpeedRun.BindPanel(panel)
     )
     BasaTools.BindCheck(
         Child(panel, "CheckPulse"),
-        "Pulse HUD border in warning window",
-        "Gently pulse the HUD border from 25% remaining until 0, increasing speed as time runs out.",
+        lang.CHECK_PULSE_LABEL or "Pulse HUD border in warning window",
+        lang.CHECK_PULSE_TOOLTIP or "Gently pulse the HUD border during the warning window until 0, increasing speed as time runs out.",
         function()
             return sr.enablePulse and true or false
         end,
@@ -934,11 +1156,50 @@ function SpeedRun.BindPanel(panel)
         end
     )
 
-    BindAlphaSlider(panel)
+    local alphaLabel = Child(panel, "AlphaLabel")
+    if alphaLabel and alphaLabel.SetText then
+        alphaLabel:SetText(lang.ALPHA_LABEL or "HUD Opacity:")
+    end
+    local warnLabel = Child(panel, "WarningThresholdLabel")
+    if warnLabel and warnLabel.SetText then
+        warnLabel:SetText(lang.WARNING_THRESHOLD_LABEL or "Warning Threshold:")
+    end
+    local minLabel = Child(panel, "MinutesLabel")
+    if minLabel and minLabel.SetText then
+        minLabel:SetText(lang.MINUTES_LABEL_GENERAL or "Timer Minutes:")
+    end
+
+    BindSlider(panel, "AlphaSlider", "AlphaValue", 20, 100, 5, function()
+        return math.floor(sr.hudAlpha * 100 + 0.5)
+    end, function(v)
+        sr.hudAlpha = v / 100
+        ApplyHudAlpha()
+    end)
+
+    BindSlider(panel, "WarningThresholdSlider", "WarningThresholdValue", 0, 50, 5, function()
+        return sr.warningThreshold
+    end, function(v)
+        sr.warningThreshold = v
+        UpdatePulseCheckboxState(panel)
+        UpdateHudDisplay()
+    end)
+
+    UpdatePulseCheckboxState(panel)
+
+    BindButton(panel, "Reset", lang.BTN_RESET, lang.BTN_RESET_TOOLTIP)
+    BindButton(panel, "Stop", lang.BTN_STOP, lang.BTN_STOP_TOOLTIP)
+    BindButton(panel, "StartTimer", lang.BTN_START_TIMER, lang.BTN_START_TIMER_TOOLTIP)
+    BindButton(panel, "GenReset", lang.BTN_GEN_RESET, lang.BTN_GEN_RESET_TOOLTIP)
+    BindButton(panel, "GenStop", lang.BTN_GEN_STOP, lang.BTN_GEN_STOP_TOOLTIP)
 
     local minEdit = Child(Child(panel, "MinutesBackdrop"), "Edit")
-    if minEdit and minEdit.SetText and state.limitMinutes then
-        minEdit:SetText(tostring(state.limitMinutes))
+    if minEdit then
+        if minEdit.SetTextType and TEXT_TYPE_NUMERIC_UNSIGNED_INT then
+            minEdit:SetTextType(TEXT_TYPE_NUMERIC_UNSIGNED_INT)
+        end
+        if minEdit.SetText and state.isGeneral and state.limitMinutes then
+            minEdit:SetText(tostring(state.limitMinutes))
+        end
     end
     UpdatePanelMode()
 end
@@ -965,13 +1226,13 @@ function SpeedRun.Initialize(savedVars)
     EVENT_MANAGER:RegisterForEvent(EVENT_TAG, EVENT_RAID_TRIAL_STARTED, function()
         local info = GetCurrentZoneInfo()
         if state.mode == STATE_IDLE then
-            local eligible, isTrial = IsZoneEligible(info)
+            local eligible, isTrial, limitMinutes, limitSource, achievementId = IsZoneEligible(info)
             if eligible then
-                ArmForZone(info, isTrial)
+                ArmForZone(info, isTrial, limitMinutes, limitSource, achievementId)
             end
-        elseif state.isTrial and info.raidTargetMs > 0 and state.limitSource ~= "Saved" then
+        elseif state.isTrial and info.raidTargetMs > 0 then
             state.limitMinutes = info.raidTargetMs / 60000
-            state.limitSource = "Trial"
+            state.limitSource = L().SOURCE_TRIAL or "Trial"
         end
         if state.mode == STATE_ARMED then
             BeginRunning()
@@ -979,6 +1240,7 @@ function SpeedRun.Initialize(savedVars)
     end)
 
     local function FinishActiveRun()
+        ClearActiveRun()
         if state.mode == STATE_RUNNING then
             state.mode = STATE_FINISHED
             state.endTimeS = GetFrameTimeSeconds()
@@ -996,7 +1258,21 @@ function SpeedRun.Initialize(savedVars)
         end
     end)
 
+    EVENT_MANAGER:RegisterForEvent(EVENT_TAG, EVENT_ACHIEVEMENT_AWARDED, function(_, _, _, achId, link)
+        if not state.isGeneral and state.achievementId and achId == state.achievementId then
+            state.achievementCompleted = true
+            state.achievementLink = FormatAchievementLink(state.achievementId) or link or state.achievementLink
+            if state.mode == STATE_RUNNING then
+                FinishActiveRun()
+            else
+                UpdateHudDisplay()
+                UpdatePanelMode()
+            end
+        end
+    end)
+
     SLASH_COMMANDS["/speedrun"] = function(arg)
+        local lang = L()
         local text = string.lower(string.gsub(tostring(arg or ""), "^%s*(.-)%s*$", "%1"))
         if text == "reset" then
             SpeedRun.Reset()
@@ -1006,26 +1282,20 @@ function SpeedRun.Initialize(savedVars)
             SpeedRun.Stop()
             return
         end
-        if text == "clear" then
-            SpeedRun.ClearSaved()
-            return
-        end
         local num = tonumber(text)
         if num then
-            SpeedRun.SetMinutes(num)
-            return
+            if num <= 0 then
+                ChatSystem(lang.CHAT_INVALID_MINUTES or "SpeedRun: enter a positive number of minutes (e.g. /speedrun 25).")
+                return
+            end
+            local info = GetCurrentZoneInfo()
+            if not IsZoneEligible(info) then
+                SpeedRun.StartGeneral(num)
+                return
+            end
         end
-        ChatSystem("SpeedRun usage: /speedrun <minutes> | reset | stop | clear")
+        ChatSystem(lang.CHAT_USAGE or "SpeedRun usage: /speedrun <minutes> | reset | stop")
     end
-end
-
-function SpeedRun_ApplyMinutes()
-    local panel = GetPanel()
-    local minEdit = Child(Child(panel, "MinutesBackdrop"), "Edit")
-    if not minEdit or not minEdit.GetText then
-        return
-    end
-    SpeedRun.SetMinutes(minEdit:GetText())
 end
 
 function SpeedRun_StartGeneral()
@@ -1050,17 +1320,6 @@ function SpeedRun_Stop()
     SpeedRun.Stop()
 end
 
-function SpeedRun_Clear()
-    SpeedRun.ClearSaved()
-end
-
-function SpeedRun_TestGlow()
-    pulseState.testUntilS = GetFrameTimeSeconds() + 20.0
-    StartTick()
-    UpdateHudDisplay()
-end
-
-
 EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addonName)
     if addonName ~= ADDON_NAME then
         return
@@ -1069,13 +1328,13 @@ EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addo
 
     local defaults = {
         enabled = true,
-        vetOnly = true,
+        incompleteOnly = true,
         lockHud = false,
         enableSounds = true,
         enablePulse = true,
+        warningThreshold = 20,
         hudAlpha = 0.95,
         hudPos = { x = 400, y = 120 },
-        customDurations = {},
     }
     local profile = nil
     if type(GetWorldName) == "function" then

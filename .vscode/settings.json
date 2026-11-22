@@ -39,11 +39,13 @@
     "MatLog",
     "SpeedRun",
     "SpeedRunHud",
+    "FavoriteLocations",
     "LibLootTracker",
     "LTT",
     "LibPrice",
     "LibDataEncode",
     "LibDebugLogger",
-    "TIMED_ACTIVITIES_MANAGER"
+    "TIMED_ACTIVITIES_MANAGER",
+    "AddCustomMenuItem"
   ]
 }
