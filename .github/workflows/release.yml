@@ -31,9 +31,15 @@ jobs:
           test -f "$asset"
           notes_file="$(mktemp)"
           cat >"$notes_file" <<EOF
+          ## What's New Since v1.4.0
+          - **New Add-On — SpeedRun:** Group dungeon and trial speedrun timer utility.
+          - **New Add-On — FavoriteLocations:** Save and jump to favorite wayshrine and house locations.
+          - **LibLootTracker & Loot Tracking:** Extracted loot tracking into \`LibLootTracker\`, integrated with the BasaTools loot tracking view, and fixed additional loot scenarios/edge cases and UI behavior.
+          - **Testing & Docs:** Added Taneth test runner (\`scripts/run_tests.sh\`), FlatBadger/ESO API LuaLS diagnostics setup, and updated README and maintainer docs.
+
           ## Install
           1. Download \`BasaToolsSuite-v${version}.zip\`
-          2. Extract into your live \`AddOns\` folder (creates BasaTools, WritMatch, LibScanner, MatLog, SpeedRun)
+          2. Extract into your live \`AddOns\` folder (creates BasaTools, WritMatch, LibScanner, MatLog, SpeedRun, FavoriteLocations)
           3. Enable those add-ons in Settings → Add-Ons
           4. From Minion/ESOUI also install **LibLazyCrafting** (WritMatch) and **LibDataEncode** (MatLog)
 
