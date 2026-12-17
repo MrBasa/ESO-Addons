@@ -211,7 +211,9 @@ Right-click any wayshrine or house pin on the World Map—or right-click a housi
 | ---------------------------------------- | -------------------------------------------------------------------------------------------- |
 | **Bypass fast-travel confirmation…**     | Skip the travel confirmation popup when clicking a favorite (recall cost/cooldown still apply). |
 | **Show favorite star on map icons**      | Toggle the gold star badge on favorited wayshrine and house pins on the World Map.           |
+| **Order favorites by most-recent usage** | Automatically float recently visited favorites to the top; unchecking restores manual order. |
 | **Travel / Preview / Visit**             | Fast-travel to the wayshrine or jump to the house directly from the **Favorites** tab.       |
+| **Up / Down arrows** & **Sort A–Z**      | Reorder favorites (Shift-click to move to top/bottom) or sort A–Z; synced with **Locations**. |
 | **Edit / Edit Note** & **Remove**        | Update a favorite's note (and Inside/Outside choice for own houses) or remove it.            |
 
 Press **Help** on the **Favorites** tab for in-game guidance.

@@ -70,8 +70,28 @@
             <Dimensions y="42" />
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
+                <Button name="$(parent)MoveUp" mouseEnabled="true">
+                    <Anchor point="TOPLEFT" offsetX="2" offsetY="2" />
+                    <Dimensions x="20" y="18" />
+                    <Textures
+                        normal="EsoUI/Art/Buttons/scrollbox_upArrow_up.dds"
+                        pressed="EsoUI/Art/Buttons/scrollbox_upArrow_down.dds"
+                        mouseOver="EsoUI/Art/Buttons/scrollbox_upArrow_over.dds"
+                        disabled="EsoUI/Art/Buttons/scrollbox_upArrow_up_disabled.dds"
+                    />
+                </Button>
+                <Button name="$(parent)MoveDown" mouseEnabled="true">
+                    <Anchor point="TOPLEFT" offsetX="2" offsetY="21" />
+                    <Dimensions x="20" y="18" />
+                    <Textures
+                        normal="EsoUI/Art/Buttons/scrollbox_downArrow_up.dds"
+                        pressed="EsoUI/Art/Buttons/scrollbox_downArrow_down.dds"
+                        mouseOver="EsoUI/Art/Buttons/scrollbox_downArrow_over.dds"
+                        disabled="EsoUI/Art/Buttons/scrollbox_downArrow_up_disabled.dds"
+                    />
+                </Button>
                 <Texture name="$(parent)Icon">
-                    <Anchor point="TOPLEFT" offsetX="4" offsetY="8" />
+                    <Anchor point="TOPLEFT" offsetX="26" offsetY="8" />
                     <Dimensions x="24" y="24" />
                 </Texture>
                 <Button name="$(parent)Remove" inherits="ZO_DefaultButton" text="Remove">
@@ -87,7 +107,7 @@
                     <Dimensions x="72" y="24" />
                 </Button>
                 <Label name="$(parent)Title" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="TOPLEFT" offsetX="36" offsetY="2" />
+                    <Anchor point="TOPLEFT" offsetX="58" offsetY="2" />
                     <Anchor point="TOPRIGHT" offsetX="-254" offsetY="2" />
                     <Dimensions y="20" />
                 </Label>
@@ -117,14 +137,21 @@
                 <Button name="$(parent)CheckShowStars" inherits="ZO_CheckButton">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckBypassConfirm" relativePoint="BOTTOMLEFT" offsetY="8" />
                 </Button>
+                <Button name="$(parent)CheckSortRecent" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckShowStars" relativePoint="BOTTOMLEFT" offsetY="8" />
+                </Button>
                 <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="72" />
-                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Intro" relativePoint="BOTTOMRIGHT" offsetY="72" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="98" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Intro" relativePoint="BOTTOMRIGHT" offsetY="98" />
                     <Dimensions y="4" />
                 </Texture>
                 <Label name="$(parent)ListHeader" font="ZoFontGameBold" color="EEDB8C" text="Saved Favorites">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)Divider" relativePoint="BOTTOMLEFT" offsetY="8" />
                 </Label>
+                <Button name="$(parent)SortAlpha" inherits="ZO_DefaultButton" text="Sort A-Z">
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Divider" relativePoint="BOTTOMRIGHT" offsetX="-4" offsetY="4" />
+                    <Dimensions x="86" y="24" />
+                </Button>
                 <Label name="$(parent)Empty" font="ZoFontGame" color="B0B8A8" hidden="true" text="No favorites saved yet. Right-click a wayshrine, house, or house link to add one.">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)Divider" relativePoint="BOTTOMLEFT" offsetY="38" />
                     <Anchor point="TOPRIGHT" relativeTo="$(parent)Divider" relativePoint="BOTTOMRIGHT" offsetY="38" />

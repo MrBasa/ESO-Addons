@@ -72,6 +72,9 @@ local function SettingsTable()
     if st.showMapStars == nil then
         st.showMapStars = true
     end
+    if st.sortByMostRecent == nil then
+        st.sortByMostRecent = false
+    end
     return st
 end
 
@@ -429,16 +432,23 @@ function FavoriteLocations.RefreshVisibleMapPinStars()
     end
 end
 
-local function GetSortedFavorites()
+local function GetOrderedFavorites()
     local list = FavoritesList() or {}
+    local total = #list
+    local st = SettingsTable()
+    local sortByRecent = st and st.sortByMostRecent and true or false
     local rows = {}
-    for i = 1, #list do
+    for i = 1, total do
         local fav = list[i]
         local live = ResolveLiveNode(fav)
         local kind = fav.kind or (live and live.kind) or "wayshrine"
         rows[#rows + 1] = {
             fav = fav,
             live = live,
+            index = i,
+            total = total,
+            sortByRecent = sortByRecent,
+            lastUsed = tonumber(fav.lastUsed) or 0,
             title = FormatFavoriteTitle(fav, live),
             note = Trim(fav.note or ""),
             displayNote = FormatDisplayNote(fav, kind),
@@ -446,14 +456,14 @@ local function GetSortedFavorites()
             owner = NormalizeOwner(fav.owner),
         }
     end
-    table.sort(rows, function(a, b)
-        local la = string.lower(a.title)
-        local lb = string.lower(b.title)
-        if la ~= lb then
-            return la < lb
-        end
-        return a.fav.key < b.fav.key
-    end)
+    if sortByRecent then
+        table.sort(rows, function(a, b)
+            if a.lastUsed ~= b.lastUsed then
+                return a.lastUsed > b.lastUsed
+            end
+            return a.index < b.index
+        end)
+    end
     return rows
 end
 
@@ -506,11 +516,11 @@ local function ApplyFavoritesToLocationsList(locObj)
         scrollData[i] = nil
     end
 
-    local sorted = GetSortedFavorites()
-    if #sorted > 0 then
+    local ordered = GetOrderedFavorites()
+    if #ordered > 0 then
         scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(LOC_FAV_HEADER_TYPE, { text = "Favorite Wayshrines & Houses" })
-        for i = 1, #sorted do
-            local row = sorted[i]
+        for i = 1, #ordered do
+            local row = ordered[i]
             local rowType = (row.displayNote ~= "") and LOC_FAV_ROW_NOTE_TYPE or LOC_FAV_ROW_TYPE
             scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(rowType, row)
         end
@@ -546,11 +556,17 @@ function FavoriteLocations.RefreshPanelList()
         end)
         panelListReady = true
     end
-    local sorted = GetSortedFavorites()
+    local ordered = GetOrderedFavorites()
     if emptyLabel and emptyLabel.SetHidden then
-        emptyLabel:SetHidden(#sorted > 0)
+        emptyLabel:SetHidden(#ordered > 0)
     end
-    BasaTools.CommitScrollList(listCtrl, sorted, PANEL_ROW_TYPE, false)
+    local st = SettingsTable()
+    local sortByRecent = st and st.sortByMostRecent and true or false
+    local sortBtn = Child(panelRef, "SortAlpha")
+    if sortBtn and sortBtn.SetEnabled then
+        sortBtn:SetEnabled((not sortByRecent) and (#ordered >= 2))
+    end
+    BasaTools.CommitScrollList(listCtrl, ordered, PANEL_ROW_TYPE, false)
 end
 
 local function RefreshAllViews()
@@ -726,6 +742,66 @@ local function RemoveFavoriteByKey(key)
     local idx = FindFavoriteIndex(key)
     if list and idx then
         table.remove(list, idx)
+        RefreshAllViews()
+    end
+end
+
+local function MoveFavorite(key, delta, toEdge)
+    local list = FavoritesList()
+    local idx = FindFavoriteIndex(key)
+    if not list or not idx or #list < 2 then
+        return
+    end
+    local targetIdx
+    if toEdge then
+        targetIdx = (delta < 0) and 1 or #list
+    else
+        targetIdx = idx + delta
+    end
+    if targetIdx < 1 then
+        targetIdx = 1
+    elseif targetIdx > #list then
+        targetIdx = #list
+    end
+    if targetIdx == idx then
+        return
+    end
+    local item = table.remove(list, idx)
+    table.insert(list, targetIdx, item)
+    RefreshAllViews()
+end
+
+local function SortFavoritesAlphabetically()
+    local list = FavoritesList()
+    if not list or #list < 2 then
+        return
+    end
+    table.sort(list, function(a, b)
+        local la = string.lower(FormatFavoriteTitle(a, ResolveLiveNode(a)))
+        local lb = string.lower(FormatFavoriteTitle(b, ResolveLiveNode(b)))
+        if la ~= lb then
+            return la < lb
+        end
+        return tostring(a.key or "") < tostring(b.key or "")
+    end)
+    RefreshAllViews()
+end
+
+local function RecordFavoriteUsedByKey(key)
+    if not key then
+        return
+    end
+    local fav = GetFavoriteByKey(key)
+    if not fav then
+        return
+    end
+    local now = (type(GetTimeStamp) == "function" and GetTimeStamp()) or 0
+    if now <= 0 then
+        now = (tonumber(fav.lastUsed) or 0) + 1
+    end
+    fav.lastUsed = now
+    local st = SettingsTable()
+    if st and st.sortByMostRecent then
         RefreshAllViews()
     end
 end
@@ -1069,6 +1145,8 @@ function FavoriteLocations.SetupLocationRow(control, data)
 end
 
 function FavoriteLocations.SetupPanelRow(control, data)
+    local moveUpBtn = Child(control, "MoveUp")
+    local moveDownBtn = Child(control, "MoveDown")
     local iconCtrl = Child(control, "Icon")
     local titleCtrl = Child(control, "Title")
     local noteCtrl = Child(control, "Note")
@@ -1082,6 +1160,64 @@ function FavoriteLocations.SetupPanelRow(control, data)
     local owner = data.owner
     local available = isHouse or (live and live.known)
     local shownNote = data.displayNote or data.note or ""
+    local sortByRecent = data.sortByRecent and true or false
+    local canMoveUp = (not sortByRecent) and ((data.index or 1) > 1)
+    local canMoveDown = (not sortByRecent) and ((data.index or 1) < (data.total or 1))
+
+    if moveUpBtn then
+        if moveUpBtn.SetEnabled then
+            moveUpBtn:SetEnabled(canMoveUp)
+        end
+        if moveUpBtn.SetHandler then
+            moveUpBtn:SetHandler("OnClicked", function()
+                if data.sortByRecent then
+                    return
+                end
+                local toEdge = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and true or false
+                MoveFavorite(data.fav.key, -1, toEdge)
+            end)
+            moveUpBtn:SetHandler("OnMouseEnter", function()
+                if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                    local tip = data.sortByRecent
+                        and "Manual reordering is disabled while 'Order favorites by most-recent usage' is enabled."
+                        or "Move up (Shift-click to move to top)"
+                    ZO_Tooltips_ShowTextTooltip(moveUpBtn, TOP, tip)
+                end
+            end)
+            moveUpBtn:SetHandler("OnMouseExit", function()
+                if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                    ZO_Tooltips_HideTextTooltip()
+                end
+            end)
+        end
+    end
+    if moveDownBtn then
+        if moveDownBtn.SetEnabled then
+            moveDownBtn:SetEnabled(canMoveDown)
+        end
+        if moveDownBtn.SetHandler then
+            moveDownBtn:SetHandler("OnClicked", function()
+                if data.sortByRecent then
+                    return
+                end
+                local toEdge = (type(IsShiftKeyDown) == "function" and IsShiftKeyDown()) and true or false
+                MoveFavorite(data.fav.key, 1, toEdge)
+            end)
+            moveDownBtn:SetHandler("OnMouseEnter", function()
+                if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                    local tip = data.sortByRecent
+                        and "Manual reordering is disabled while 'Order favorites by most-recent usage' is enabled."
+                        or "Move down (Shift-click to move to bottom)"
+                    ZO_Tooltips_ShowTextTooltip(moveDownBtn, TOP, tip)
+                end
+            end)
+            moveDownBtn:SetHandler("OnMouseExit", function()
+                if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                    ZO_Tooltips_HideTextTooltip()
+                end
+            end)
+        end
+    end
 
     if iconCtrl and iconCtrl.SetTexture then
         iconCtrl:SetTexture(isHouse and HOUSE_ICON or WAYSHRINE_ICON)
@@ -1407,6 +1543,30 @@ local function InstallHooks()
                 ApplyFavoritesToLocationsList(self)
             end)
         end
+
+        if type(FastTravelToNode) == "function" then
+            SecurePostHook("FastTravelToNode", function(nodeIndex)
+                EnsureNodeCache()
+                local node = nodeIndex and nodesByIndex[nodeIndex]
+                if node then
+                    RecordFavoriteUsedByKey(node.key)
+                end
+            end)
+        end
+        if type(RequestJumpToHouse) == "function" then
+            SecurePostHook("RequestJumpToHouse", function(houseId)
+                if type(houseId) == "number" and houseId > 0 then
+                    RecordFavoriteUsedByKey(MakeKey("house", 0, "", houseId, nil))
+                end
+            end)
+        end
+        if type(JumpToSpecificHouse) == "function" then
+            SecurePostHook("JumpToSpecificHouse", function(displayName, houseId)
+                if type(houseId) == "number" and houseId > 0 then
+                    RecordFavoriteUsedByKey(MakeKey("house", 0, "", houseId, displayName))
+                end
+            end)
+        end
     end
 end
 
@@ -1456,6 +1616,45 @@ function FavoriteLocations.BindPanel(panel)
         end
     )
     WidenCheckLabel(Child(panelRef, "CheckShowStars"))
+
+    BasaTools.BindCheck(
+        Child(panelRef, "CheckSortRecent"),
+        "Order favorites by most-recent usage",
+        "Automatically keep your most recently visited favorites at the top of the list. Disabling restores your manual order.",
+        function()
+            return st.sortByMostRecent and true or false
+        end,
+        function(checked)
+            st.sortByMostRecent = checked and true or false
+            RefreshAllViews()
+        end
+    )
+    WidenCheckLabel(Child(panelRef, "CheckSortRecent"))
+
+    local sortBtn = Child(panelRef, "SortAlpha")
+    if sortBtn and sortBtn.SetHandler then
+        sortBtn:SetHandler("OnClicked", function()
+            local cur = SettingsTable()
+            if cur and cur.sortByMostRecent then
+                return
+            end
+            SortFavoritesAlphabetically()
+        end)
+        sortBtn:SetHandler("OnMouseEnter", function()
+            if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                local cur = SettingsTable()
+                local tip = (cur and cur.sortByMostRecent)
+                    and "Disabled while 'Order favorites by most-recent usage' is enabled."
+                    or "Sort saved favorites alphabetically (A-Z)."
+                ZO_Tooltips_ShowTextTooltip(sortBtn, TOP, tip)
+            end
+        end)
+        sortBtn:SetHandler("OnMouseExit", function()
+            if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                ZO_Tooltips_HideTextTooltip()
+            end
+        end)
+    end
 
     FavoriteLocations.RefreshPanelList()
 end
@@ -1559,6 +1758,7 @@ EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addo
         settings = {
             bypassTravelConfirm = false,
             showMapStars = true,
+            sortByMostRecent = false,
         },
         migratedFromBasaTools = false,
     }

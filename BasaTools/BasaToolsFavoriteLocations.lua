@@ -33,6 +33,7 @@ BasaTools.RegisterTab({
             "When adding or editing one of your own houses, choose Inside or Outside arrival; the choice appears at the start of the note.",
             "Favorited wayshrines and own houses appear with a gold star badge on the World Map and under 'Favorite Wayshrines & Houses' at the top of the map's Locations tab.",
             "Left-click an entry in Locations (or click Travel / Visit here) to travel. Right-click a Locations entry to edit or remove it.",
+            "Use the Up/Down arrow buttons here to reorder favorites (Shift-click to move to top/bottom), click Sort A-Z, or enable 'Order favorites by most-recent usage' to automatically float recently visited favorites to the top.",
             "Favorites are saved account-wide; wayshrines not yet discovered on an alt character appear dimmed.",
         }, "\n")
     end,
