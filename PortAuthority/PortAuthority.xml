@@ -1,0 +1,171 @@
+<GuiXml>
+    <Controls>
+        <Control name="PortAuthority_HeaderRow" virtual="true" mouseEnabled="false">
+            <Dimensions y="26" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Label name="$(parent)Label" font="ZoFontHeader" color="EEDB8C" text="Favorite Wayshrines &amp; Houses" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" offsetX="0" />
+                    <Anchor point="TOPRIGHT" offsetX="-26" />
+                    <Dimensions y="22" />
+                </Label>
+                <Button name="$(parent)Manage" mouseEnabled="true">
+                    <Anchor point="TOPRIGHT" offsetX="-2" offsetY="1" />
+                    <Dimensions x="20" y="20" />
+                    <Textures
+                        normal="EsoUI/Art/ChatWindow/chat_options_up.dds"
+                        pressed="EsoUI/Art/ChatWindow/chat_options_down.dds"
+                        mouseOver="EsoUI/Art/ChatWindow/chat_options_over.dds"
+                    />
+                </Button>
+                <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
+                    <Anchor point="BOTTOMLEFT" offsetX="0" offsetY="0" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-2" offsetY="0" />
+                    <Dimensions y="2" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="PortAuthority_DividerRow" virtual="true" mouseEnabled="false">
+            <Dimensions y="10" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
+                    <Anchor point="LEFT" offsetX="0" />
+                    <Anchor point="RIGHT" offsetX="-2" />
+                    <Dimensions y="2" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="PortAuthority_LocationRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="28" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Icon">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="3" />
+                    <Dimensions x="20" y="20" />
+                </Texture>
+                <Label name="$(parent)Label" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER" mouseEnabled="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="4" offsetY="-2" />
+                    <Anchor point="TOPRIGHT" offsetX="0" offsetY="1" />
+                    <Dimensions y="20" />
+                </Label>
+            </Controls>
+        </Control>
+
+        <Control name="PortAuthority_LocationNoteRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="40" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Texture name="$(parent)Icon">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="3" />
+                    <Dimensions x="20" y="20" />
+                </Texture>
+                <Label name="$(parent)Label" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER" mouseEnabled="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="4" offsetY="-2" />
+                    <Anchor point="TOPRIGHT" offsetX="0" offsetY="1" />
+                    <Dimensions y="20" />
+                </Label>
+                <Label name="$(parent)Note" font="ZoFontGameSmall" color="B0B8A8" wrapMode="ELLIPSIS" verticalAlignment="CENTER" mouseEnabled="false">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Label" relativePoint="BOTTOMLEFT" offsetY="-1" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Label" relativePoint="BOTTOMRIGHT" offsetY="-1" />
+                    <Dimensions y="18" />
+                </Label>
+            </Controls>
+        </Control>
+
+        <Control name="PortAuthority_PanelRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="42" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Button name="$(parent)MoveUp" mouseEnabled="true">
+                    <Anchor point="TOPLEFT" offsetX="2" offsetY="2" />
+                    <Dimensions x="20" y="18" />
+                    <Textures
+                        normal="EsoUI/Art/Buttons/scrollbox_upArrow_up.dds"
+                        pressed="EsoUI/Art/Buttons/scrollbox_upArrow_down.dds"
+                        mouseOver="EsoUI/Art/Buttons/scrollbox_upArrow_over.dds"
+                        disabled="EsoUI/Art/Buttons/scrollbox_upArrow_up_disabled.dds"
+                    />
+                </Button>
+                <Button name="$(parent)MoveDown" mouseEnabled="true">
+                    <Anchor point="TOPLEFT" offsetX="2" offsetY="21" />
+                    <Dimensions x="20" y="18" />
+                    <Textures
+                        normal="EsoUI/Art/Buttons/scrollbox_downArrow_up.dds"
+                        pressed="EsoUI/Art/Buttons/scrollbox_downArrow_down.dds"
+                        mouseOver="EsoUI/Art/Buttons/scrollbox_downArrow_over.dds"
+                        disabled="EsoUI/Art/Buttons/scrollbox_downArrow_up_disabled.dds"
+                    />
+                </Button>
+                <Texture name="$(parent)Icon">
+                    <Anchor point="TOPLEFT" offsetX="26" offsetY="8" />
+                    <Dimensions x="24" y="24" />
+                </Texture>
+                <Button name="$(parent)Remove" mouseEnabled="true">
+                    <Anchor point="RIGHT" offsetX="-4" />
+                    <Dimensions x="24" y="24" />
+                    <Textures
+                        normal="EsoUI/Art/Buttons/decline_up.dds"
+                        pressed="EsoUI/Art/Buttons/decline_down.dds"
+                        mouseOver="EsoUI/Art/Buttons/decline_over.dds"
+                    />
+                </Button>
+                <Button name="$(parent)Edit" mouseEnabled="true">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Remove" relativePoint="LEFT" offsetX="-4" />
+                    <Dimensions x="24" y="24" />
+                    <Textures
+                        normal="EsoUI/Art/Contacts/social_note_up.dds"
+                        pressed="EsoUI/Art/Contacts/social_note_down.dds"
+                        mouseOver="EsoUI/Art/Contacts/social_note_over.dds"
+                    />
+                </Button>
+                <Button name="$(parent)Travel" mouseEnabled="true">
+                    <Anchor point="RIGHT" relativeTo="$(parent)Edit" relativePoint="LEFT" offsetX="-4" />
+                    <Dimensions x="24" y="24" />
+                    <Textures
+                        normal="EsoUI/Art/WorldMap/map_indexIcon_locations_up.dds"
+                        pressed="EsoUI/Art/WorldMap/map_indexIcon_locations_down.dds"
+                        mouseOver="EsoUI/Art/WorldMap/map_indexIcon_locations_over.dds"
+                    />
+                </Button>
+                <Label name="$(parent)Title" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" offsetX="58" offsetY="2" />
+                    <Anchor point="TOPRIGHT" offsetX="-96" offsetY="2" />
+                    <Dimensions y="20" />
+                </Label>
+                <Label name="$(parent)Note" font="ZoFontGameSmall" color="B0B8A8" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Title" relativePoint="BOTTOMLEFT" offsetY="0" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Title" relativePoint="BOTTOMRIGHT" offsetY="0" />
+                    <Dimensions y="18" />
+                </Label>
+                <Texture name="$(parent)Divider" color="CFDCBD" alpha="0.12">
+                    <Anchor point="BOTTOMLEFT" offsetX="4" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-4" />
+                    <Dimensions y="1" />
+                </Texture>
+            </Controls>
+        </Control>
+
+        <Control name="PortAuthority_ListView" virtual="true">
+            <Controls>
+                <Label name="$(parent)ListHeader" font="ZoFontGameBold" color="EEDB8C" text="Saved Favorites">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="4" />
+                </Label>
+                <Button name="$(parent)SortAlpha" inherits="ZO_DefaultButton" text="Sort A-Z">
+                    <Anchor point="TOPRIGHT" offsetX="-4" offsetY="0" />
+                    <Dimensions x="86" y="24" />
+                </Button>
+                <Label name="$(parent)Empty" font="ZoFontGame" color="B0B8A8" hidden="true" text="No favorites saved yet. Right-click a wayshrine, house, or house link to add one.">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="34" />
+                    <Anchor point="TOPRIGHT" offsetX="-4" offsetY="34" />
+                </Label>
+                <Control name="$(parent)List" inherits="ZO_ScrollList">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)ListHeader" relativePoint="BOTTOMLEFT" offsetY="6" />
+                    <Anchor point="BOTTOMRIGHT" />
+                </Control>
+            </Controls>
+        </Control>
+    </Controls>
+</GuiXml>

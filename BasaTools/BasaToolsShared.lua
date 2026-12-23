@@ -1,4 +1,4 @@
--- Shared helpers for BasaTools suite tools (WritMatch, LibScanner, MatLog).
+-- Shared helpers for BasaTools (Tweaks, WritMatch, LootTrack, OptionsHost).
 BasaTools = BasaTools or {}
 
 -- Keep in sync with ## Title: |cFF69B4BasaTools|r in BasaTools.txt (manifests are static).

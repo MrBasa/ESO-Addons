@@ -1,0 +1,47 @@
+<GuiXml>
+    <Controls>
+        <TopLevelControl name="DungeonDashHud" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true">
+            <Dimensions x="210" y="54" />
+            <Anchor point="TOPLEFT" relativeTo="GuiRoot" offsetX="400" offsetY="120" />
+            <Controls>
+                <Backdrop name="$(parent)Glow3" centerColor="00000000" edgeColor="00000000" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="-8" offsetY="-8" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="8" offsetY="8" />
+                    <Edge edgeSize="4" />
+                </Backdrop>
+                <Backdrop name="$(parent)Glow2" centerColor="00000000" edgeColor="00000000" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="-5" offsetY="-5" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="5" offsetY="5" />
+                    <Edge edgeSize="3" />
+                </Backdrop>
+                <Backdrop name="$(parent)Glow1" centerColor="00000000" edgeColor="00000000" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="-2" offsetY="-2" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="2" offsetY="2" />
+                    <Edge edgeSize="2" />
+                </Backdrop>
+                <Backdrop name="$(parent)BG" centerColor="AA080A0E" edgeColor="CC3A4048">
+                    <AnchorFill />
+                    <Edge edgeSize="1" />
+                </Backdrop>
+                <Texture name="$(parent)StatusIcon" hidden="true">
+                    <Anchor point="TOPLEFT" offsetX="8" offsetY="5" />
+                    <Dimensions x="14" y="14" />
+                </Texture>
+                <Label name="$(parent)Title" font="ZoFontGameSmall" horizontalAlignment="LEFT" color="CFDCBD" wrapMode="ELLIPSIS" mouseEnabled="true" linkEnabled="true">
+                    <Anchor point="TOPLEFT" offsetX="8" offsetY="4" />
+                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="4" />
+                    <Dimensions y="16" />
+                </Label>
+                <Texture name="$(parent)Icon" textureFile="EsoUI/Art/Miscellaneous/timer_32.dds">
+                    <Anchor point="TOPLEFT" offsetX="8" offsetY="22" />
+                    <Dimensions x="26" y="26" />
+                </Texture>
+                <Label name="$(parent)Timer" font="ZoFontWinH2" horizontalAlignment="LEFT" color="FFFFFF">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Icon" relativePoint="TOPRIGHT" offsetX="8" offsetY="-3" />
+                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="19" />
+                    <Dimensions y="26" />
+                </Label>
+            </Controls>
+        </TopLevelControl>
+    </Controls>
+</GuiXml>

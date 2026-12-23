@@ -319,18 +319,21 @@ end
 local DEFAULT_TEST_TIMEOUT = 5000
 local function RunAsyncTest(test, stats, callback)
     local finished = false
+    local advanceFrames = IsExternal() and eso.HandleNextFrame ~= nil
 
     local function FinishTest()
         if finished then
             print("Test already finished")
             return
         end
+        finished = true
         test.onAsyncError = nil
         EVENT_MANAGER:UnregisterForUpdate("TanethTestTimeout")
         EVENT_MANAGER:UnregisterForUpdate("TanethTestRun")
         RunLifecycleCallbacks(CollectFromOuterToInner(test, "after_eachs"), test, stats)
-        callback(test.result)
-        finished = true
+        if not advanceFrames then
+            callback(test.result)
+        end
     end
 
     local function SetSuccess()
@@ -386,6 +389,11 @@ local function RunAsyncTest(test, stats, callback)
             FinishTest()
         end
     end, true)
+
+    if advanceFrames then
+        eso.HandleNextFrame(function() return finished end)
+        callback(test.result)
+    end
 end
 
 local function RunNextTest(stats, index, callback)

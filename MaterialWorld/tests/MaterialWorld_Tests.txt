@@ -1,0 +1,6 @@
+## Title: MaterialWorld Tests
+## APIVersion: 101050 101051
+## IsLibrary: true
+## DependsOn: Taneth LibLootTracker MaterialWorld
+
+MaterialWorld_spec.lua

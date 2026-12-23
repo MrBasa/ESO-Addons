@@ -1,0 +1,14 @@
+## Title: |cFF69B4DungeonDash|r
+## Author: mrbasa
+## Version: 1.0.0
+## AddOnVersion: 10000
+## APIVersion: 101050 101051
+## Description: Veteran Dungeon & Trial speedrun countdown HUD, or general-purpose timer and stopwatch.
+## DependsOn: LibAddonMenu-2.0>=38
+## SavedVariables: DungeonDashSaved
+
+lang/en.lua
+lang/$(language).lua
+DungeonDash.xml
+DungeonDashData.lua
+DungeonDash.lua

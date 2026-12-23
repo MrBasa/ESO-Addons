@@ -1,7 +1,26 @@
 #!/usr/bin/env bash
 # Bootstrap ESOLua (compiled from source for Linux) and shallow-cloned ESOUI sources
 # into .shared/tools/ (gitignored) for offline Taneth unit testing.
+#
+# Usage:
+#   scripts/setup_test_tools.sh           # idempotent bootstrap (skip if already present)
+#   scripts/setup_test_tools.sh --update  # refresh esoui/esoui and rebuild latest ESOLua
 set -euo pipefail
+
+UPDATE=0
+for arg in "$@"; do
+  case "$arg" in
+    --update|-u) UPDATE=1 ;;
+    -h|--help)
+      echo "Usage: scripts/setup_test_tools.sh [--update]"
+      exit 0
+      ;;
+    *)
+      echo "Unknown argument: $arg" >&2
+      exit 2
+      ;;
+  esac
+done
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
@@ -14,11 +33,15 @@ mkdir -p "$TOOLS_DIR" "$ESOLUA_DIR"
 if [[ ! -d "$ESOUI_REPO/.git" ]]; then
   echo "Cloning esoui/esoui (depth 1) into $ESOUI_REPO..."
   git clone --depth 1 https://github.com/esoui/esoui.git "$ESOUI_REPO"
+elif ((UPDATE)); then
+  echo "Updating esoui/esoui at $ESOUI_REPO..."
+  git -C "$ESOUI_REPO" fetch --depth 1 origin
+  git -C "$ESOUI_REPO" reset --hard FETCH_HEAD
 else
   echo "ESOUI tree already present at $ESOUI_REPO"
 fi
 
-if [[ ! -x "$ESOLUA_DIR/esolua" ]]; then
+if [[ ! -x "$ESOLUA_DIR/esolua" ]] || ((UPDATE)); then
   TMP_DIR="$(mktemp -d)"
   trap 'rm -rf "$TMP_DIR"' EXIT
   echo "Downloading and building sirinsidiator/ESOLua..."
@@ -32,4 +55,3 @@ if [[ ! -x "$ESOLUA_DIR/esolua" ]]; then
 else
   echo "ESOLua already present at $ESOLUA_DIR/esolua"
 fi
-

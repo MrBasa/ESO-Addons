@@ -1,0 +1,11 @@
+## Title: |cFF69B4PortAuthority|r
+## Author: mrbasa
+## Version: 1.0.0
+## AddOnVersion: 10000
+## APIVersion: 101050 101051
+## Description: Favorite wayshrines, own houses, and other players' houses on the World Map, Locations tab, and housing links, plus one-click Travel to Quest Objective.
+## DependsOn: LibAddonMenu-2.0>=38 LibCustomMenu
+## SavedVariables: PortAuthoritySaved
+
+PortAuthority.xml
+PortAuthority.lua

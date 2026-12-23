@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Lua 5.1 & tools
+        run: sudo apt-get update && sudo apt-get install -y lua5.1
+
+      - name: Lua syntax check
+        run: find PortAuthority DungeonDash MaterialWorld LibScanner LibLootTracker BasaTools -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+
+      - name: Validate XML & JSON
+        run: |
+          python3 -c 'import glob, xml.etree.ElementTree as ET; [ET.parse(f) for f in glob.glob("*/*.xml")]; print("All XML valid")'
+          python3 -c 'import json; [json.load(open(f)) for f in [".luarc.json", ".vscode/settings.json", ".vscode/tasks.json", ".vscode/extensions.json"]]; print("All JSON valid")'
+
+      - name: Setup offline Taneth test runner
+        run: scripts/setup_test_tools.sh
+
+      - name: Run Taneth unit tests
+        run: scripts/run_tests.sh

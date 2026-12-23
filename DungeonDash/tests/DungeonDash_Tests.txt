@@ -1,0 +1,6 @@
+## Title: DungeonDash Tests
+## APIVersion: 101050 101051
+## IsLibrary: true
+## DependsOn: Taneth DungeonDash
+
+DungeonDash_spec.lua

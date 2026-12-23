@@ -1,9 +1,15 @@
-name: Release BasaTools suite
+name: Release ESO add-ons
 
 on:
   push:
     tags:
       - "v*"
+      - "PortAuthority-v*"
+      - "DungeonDash-v*"
+      - "MaterialWorld-v*"
+      - "LibScanner-v*"
+      - "LibLootTracker-v*"
+      - "BasaTools-v*"
 
 permissions:
   contents: write
@@ -15,44 +21,28 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Package suite zip
+      - name: Package release zip(s)
         env:
           FORCE_COLOR: "0"
         run: |
-          chmod +x scripts/package_basatools_suite.sh
-          scripts/package_basatools_suite.sh "${GITHUB_REF_NAME}"
+          chmod +x scripts/package_addon.sh
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$tag" =~ ^([A-Za-z0-9_]+)-v(.+)$ ]]; then
+            addon="${BASH_REMATCH[1]}"
+            ver="${BASH_REMATCH[2]}"
+            scripts/package_addon.sh "$addon" "$ver"
+          else
+            scripts/package_addon.sh --all
+          fi
 
       - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          version="${GITHUB_REF_NAME#v}"
-          asset="dist/BasaToolsSuite-v${version}.zip"
-          test -f "$asset"
-          notes_file="$(mktemp)"
-          cat >"$notes_file" <<EOF
-          ## What's New Since v1.4.0
-          - **New Add-On — SpeedRun:** Group dungeon and trial speedrun timer utility.
-          - **New Add-On — FavoriteLocations:** Save and jump to favorite wayshrine and house locations.
-          - **LibLootTracker & Loot Tracking:** Extracted loot tracking into \`LibLootTracker\`, integrated with the BasaTools loot tracking view, and fixed additional loot scenarios/edge cases and UI behavior.
-          - **Testing & Docs:** Added Taneth test runner (\`scripts/run_tests.sh\`), FlatBadger/ESO API LuaLS diagnostics setup, and updated README and maintainer docs.
-
-          ## Install
-          1. Download \`BasaToolsSuite-v${version}.zip\`
-          2. Extract into your live \`AddOns\` folder (creates BasaTools, WritMatch, LibScanner, MatLog, SpeedRun, FavoriteLocations)
-          3. Enable those add-ons in Settings → Add-Ons
-          4. From Minion/ESOUI also install **LibLazyCrafting** (WritMatch) and **LibDataEncode** (MatLog)
-
-          ## Optional (Minion/ESOUI)
-          - **LibPrice** — MatLog gold values
-          - **WritWorthy** — gold-per-voucher overlay / Eel Pie tweak
-          - **Dolgubon's Lazy Writ Crafter** — writ coffer name helpers
-          - **LibDebugLogger** — structured logs (DebugLogViewer)
-
-          Each folder is its own add-on; the suite zip is the usual full install.
-          EOF
-          # Strip the leading indentation from the heredoc body.
-          sed -i 's/^          //' "$notes_file"
-          gh release create "$GITHUB_REF_NAME" "$asset" \
-            --title "BasaTools Suite ${GITHUB_REF_NAME}" \
-            --notes-file "$notes_file"
+          tag="${GITHUB_REF_NAME}"
+          shopt -s nullglob
+          assets=(dist/*.zip)
+          test "${#assets[@]}" -gt 0
+          gh release create "$tag" "${assets[@]}" \
+            --title "Release ${tag}" \
+            --generate-notes

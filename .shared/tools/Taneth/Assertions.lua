@@ -15,7 +15,7 @@ local function Fail(result, messageFunc)
 end
 internal.Fail = Fail
 
-local function DeepCompare(t1, t2)
+local function DeepCompare(t1, t2, visited)
     if type(t1) ~= type(t2) then
         return false
     end
@@ -23,13 +23,27 @@ local function DeepCompare(t1, t2)
         return t1 == t2
     end
 
+    if t1 == t2 then
+        return true
+    end
+
+    visited = visited or {}
+    local seen = visited[t1]
+    if not seen then
+        seen = {}
+        visited[t1] = seen
+    elseif seen[t2] then
+        return true
+    end
+    seen[t2] = true
+
     for k, v in pairs(t1) do
-        if not DeepCompare(v, t2[k]) then
+        if not DeepCompare(v, t2[k], visited) then
             return false
         end
     end
     for k, v in pairs(t2) do
-        if not DeepCompare(v, t1[k]) then
+        if not DeepCompare(v, t1[k], visited) then
             return false
         end
     end

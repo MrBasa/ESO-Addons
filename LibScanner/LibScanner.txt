@@ -1,11 +1,10 @@
 ## Title: |cFF69B4LibScanner|r
 ## Author: mrbasa
-## Version: 3.1.0
-## AddOnVersion: 31000
+## Version: 3.2.0
+## AddOnVersion: 32000
 ## APIVersion: 101050 101051
-## Description: Scans for missing/unused dependencies and shows addon status in BasaTools.
-## DependsOn: BasaTools
-## OptionalDependsOn: LibDebugLogger
+## Description: Scans enabled add-ons for missing, outdated, and unused library dependencies.
+## OptionalDependsOn: LibAddonMenu-2.0>=38 LibDebugLogger
 ## SavedVariables: LibScannerSavedVars
 
 LibScanner.xml

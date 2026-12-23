@@ -9,8 +9,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 DEST_ROOT="${ESO_ADDONS_DIR:-${ESO_ADDONS:-$HOME/.steam/steam/steamapps/compatdata/306130/pfx/drive_c/users/steamuser/Documents/Elder Scrolls Online/live/AddOns}}"
-SKIP_NAMES=".shared .cursor .vscode docs scripts data dist"
+SKIP_NAMES=".shared .vscode docs scripts dist"
 PRUNE=0
+WITH_TESTS=0
 
 # shellcheck source=lib/mocha.sh
 source "${SCRIPT_DIR}/lib/mocha.sh"
@@ -19,7 +20,7 @@ MOCHA_TAG="deploy-eso-addons"
 
 usage() {
   cat <<'EOF'
-Usage: deploy_steam_eso_addons.sh [--prune] [--help]
+Usage: deploy_steam_eso_addons.sh [--prune] [--with-tests] [--help]
 
   Copies repo add-on folders into the Steam Proton live/AddOns tree.
   Default is additive (cp -a); stale files are left in place.
@@ -27,6 +28,9 @@ Usage: deploy_steam_eso_addons.sh [--prune] [--help]
   --prune          After copy, delete files under each deployed folder that
                    are not present in the matching repo folder.
   DEPLOY_PRUNE=1   Same as --prune (env).
+  --with-tests     Also deploy each add-on's tests/ folder as its own
+                   <SuiteName>/ library add-on for in-game /taneth runs.
+  DEPLOY_TESTS=1   Same as --with-tests (env).
 
   ESO_ADDONS_DIR / ESO_ADDONS override the destination root.
 EOF
@@ -35,6 +39,7 @@ EOF
 for arg in "$@"; do
   case "$arg" in
     --prune) PRUNE=1 ;;
+    --with-tests) WITH_TESTS=1 ;;
     -h|--help)
       usage
       exit 0
@@ -49,6 +54,9 @@ done
 
 if [[ "${DEPLOY_PRUNE:-0}" == "1" ]]; then
   PRUNE=1
+fi
+if [[ "${DEPLOY_TESTS:-0}" == "1" ]]; then
+  WITH_TESTS=1
 fi
 
 skip_member() {
@@ -123,6 +131,22 @@ for dir in */; do
   fi
   log_ok "${name}"
   copied=$((copied + 1))
+
+  if ((WITH_TESTS)) && [[ -d "$name/tests" ]]; then
+    for test_manifest in "$name"/tests/*_Tests.txt; do
+      [[ -f "$test_manifest" ]] || continue
+      suite_name="$(basename "$test_manifest" .txt)"
+      test_dest="$DEST_ROOT/$suite_name"
+      log "${C_LAVENDER}${suite_name}${C_RST} ${C_SUB}→ ${test_dest} (test suite)${C_RST}"
+      mkdir -p "$test_dest"
+      cp -a "$name/tests"/. "$test_dest/"
+      if ((PRUNE)); then
+        prune_orphans "$suite_name" "$REPO/$name/tests" "$test_dest"
+      fi
+      log_ok "${suite_name}"
+      copied=$((copied + 1))
+    done
+  fi
 done
 
 if ((copied == 0)); then

@@ -1,5 +1,0 @@
-## Title: LootTrackTest Tests
-## IsLibrary: true
-## DependsOn: LibLootTracker LootTrackTest
-
-LootTrackUI_spec.lua

@@ -61,42 +61,19 @@ local function ChatSystem(msg)
 end
 
 local function ReportMissingOptionals()
+    -- Standalone add-ons (PortAuthority, DungeonDash, MaterialWorld, LibScanner)
+    -- are completely optional and dynamically hosted when installed.
+    -- Log only optional crafting/debugging enhancers that are absent.
     local missing = {}
-    local function note(label, detail)
-        missing[#missing + 1] = label .. " (" .. detail .. ")"
-    end
-    local writMatch = rawget(_G, "WritMatch")
-    if not (type(writMatch) == "table" and type(writMatch.Run) == "function") then
-        note("WritMatch", "tab hidden")
-    end
-    local libScanner = rawget(_G, "LibScanner")
-    if not (type(libScanner) == "table" and type(libScanner.Run) == "function") then
-        note("LibScanner", "tab hidden")
-    end
-    local matLog = rawget(_G, "MatLog")
-    if not (type(matLog) == "table" and type(matLog.BindPanel) == "function") then
-        note("MatLog", "tab hidden")
-    end
     if type(rawget(_G, "WritWorthy")) ~= "table" then
-        note("WritWorthy", "g/v overlay limited")
+        missing[#missing + 1] = "WritWorthy (g/v overlay unavailable)"
     end
     if type(rawget(_G, "LibPrice")) ~= "table" then
-        note("LibPrice", "MatLog gold blank")
-    end
-    if type(rawget(_G, "LibDataEncode")) ~= "table" then
-        note("LibDataEncode", "required for MatLog")
-    end
-    if type(rawget(_G, "WritCreater")) ~= "table" then
-        note("DolgubonsLazyWritCreator", "MatLog writ-coffer names limited")
+        missing[#missing + 1] = "LibPrice (pricing blank)"
     end
     if #missing == 0 then
         return
     end
-    ChatSystem(
-        "BasaTools: optional missing — "
-            .. table.concat(missing, ", ")
-            .. ". Install from the suite zip or Minion/ESOUI as applicable."
-    )
     GetLogger():Info("optional missing: " .. table.concat(missing, ", "))
 end
 
@@ -476,11 +453,13 @@ local function BindSinks()
 end
 
 local function UnbindSinks()
-    if WritMatch and type(WritMatch.SetOutputSink) == "function" then
-        WritMatch.SetOutputSink(nil)
+    local wm = rawget(_G, "WritMatch")
+    if wm and type(wm.SetOutputSink) == "function" then
+        wm.SetOutputSink(nil)
     end
-    if LibScanner and type(LibScanner.SetOutputSink) == "function" then
-        LibScanner.SetOutputSink(nil)
+    local ls = rawget(_G, "LibScanner")
+    if ls and type(ls.SetOutputSink) == "function" then
+        ls.SetOutputSink(nil)
     end
 end
 
@@ -753,13 +732,30 @@ function BasaTools.Toggle()
     end
 end
 
-local SUITE_SLASH_COMMANDS = {
-    { cmd = "/basatools", desc = "Toggle the BasaTools window." },
-    { cmd = "/writmatch [queues, crafts, kick, orphans]", desc = "Reconcile sealed writs or manage LibLazyCrafting queues." },
-    { cmd = "/libscan", desc = "Scan installed add-ons and show library versions." },
-    { cmd = "/libscanexport", desc = "Scan add-ons and export a TSV snapshot to LibScanner SavedVars." },
-    { cmd = "/speedrun <minutes, reset, stop, clear>", desc = "Set/save timer minutes, reset, stop, or clear saved zone limit." },
-}
+local function BuildSlashCommands()
+    local cmds = {
+        { cmd = "/basatools", desc = "Toggle the BasaTools window." },
+    }
+    if type(rawget(_G, "LibLazyCrafting")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/writmatch [queues, crafts, kick, orphans]", desc = "Reconcile sealed writs or manage LibLazyCrafting queues." }
+    end
+    if type(rawget(_G, "LibLootTracker")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/ltt  |  /loottrack", desc = "Open the LootTrack debug log and data table." }
+    end
+    if type(rawget(_G, "PortAuthority")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/portauthority  |  /portauth", desc = "Open PortAuthority settings & favorites list." }
+    end
+    if type(rawget(_G, "DungeonDash")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/dungeondash  |  /ddash [minutes|reset|stop]", desc = "Open settings or control the speedrun / general timer." }
+    end
+    if type(rawget(_G, "MaterialWorld")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/materialworld  |  /mw", desc = "Toggle MaterialWorld material & writ tracker." }
+    end
+    if type(rawget(_G, "LibScanner")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/libscan  |  /libscanexport  |  /libscandebug", desc = "Scan installed add-ons and export TSV snapshots." }
+    end
+    return cmds
+end
 
 local function FormatHelpPopupText(spec, tabName)
     local lines = {}
@@ -888,7 +884,7 @@ local function RefreshPopupSlashList(popup)
         popupSlashListReady = true
     end
     if BasaTools.CommitScrollList then
-        BasaTools.CommitScrollList(list, SUITE_SLASH_COMMANDS, 1, true)
+        BasaTools.CommitScrollList(list, BuildSlashCommands(), 1, true)
     end
 end
 
@@ -949,13 +945,6 @@ function BasaTools.RunWritMatch(op)
     WritMatch.Run(op)
 end
 
-function BasaTools.RunLibScanner(op)
-    if not (LibScanner and type(LibScanner.Run) == "function") then
-        return
-    end
-    LibScanner.Run(op)
-end
-
 function BasaTools_SetTab(tabName)
     BasaTools.SetTab(tabName)
 end
@@ -966,10 +955,6 @@ end
 
 function BasaTools_RunWritMatch(op)
     BasaTools.RunWritMatch(op)
-end
-
-function BasaTools_RunLibScanner(op)
-    BasaTools.RunLibScanner(op)
 end
 
 function BasaTools_ClearOutput()
@@ -1053,7 +1038,7 @@ end
 
 local function Initialize()
     local defaults = {
-        lastTab = "WritMatch",
+        lastTab = "UITweaks",
         width = WIN_DEFAULT_W,
         height = WIN_DEFAULT_H,
         uiTweaks = {
@@ -1063,7 +1048,13 @@ local function Initialize()
             freeCursorOnShow = false,
         },
         iconPos = { x = 40, y = 200 },
-        libScannerTab = "Libs",
+        lootTrack = {
+            enabled = true,
+            chatOutput = true,
+            view = "log",
+            sortKey = "time",
+            sortAsc = false,
+        },
     }
     local profile = nil
     if type(GetWorldName) == "function" then
@@ -1079,7 +1070,11 @@ local function Initialize()
             displayName = name
         end
     end
-    saved = ZO_SavedVars:NewAccountWide("BasaToolsSaved", 2, nil, defaults, profile, displayName)
+    if ZO_SavedVars and type(ZO_SavedVars.NewAccountWide) == "function" and type(GetDisplayName) == "function" then
+        saved = ZO_SavedVars:NewAccountWide("BasaToolsSaved", 2, nil, defaults, profile, displayName)
+    else
+        saved = defaults
+    end
 
     for i = 1, #registeredTabs do
         local spec = registeredTabs[i]
@@ -1142,23 +1137,29 @@ local function Initialize()
         RefreshTabs()
     end
 
-    SLASH_COMMANDS["/basatools"] = function()
-        BasaTools.Toggle()
+    if SLASH_COMMANDS then
+        SLASH_COMMANDS["/basatools"] = function()
+            BasaTools.Toggle()
+        end
     end
 
-    ZO_CreateStringId(
-        "SI_BINDING_CATEGORY_BASATOOLS",
-        string.format("|c%sBasaTools|r", BasaTools.BRAND_COLOR_HEX or "FF69B4")
-    )
-    ZO_CreateStringId("SI_BINDING_NAME_BASATOOLS_TOGGLE", "Toggle BasaTools")
+    if type(ZO_CreateStringId) == "function" then
+        ZO_CreateStringId(
+            "SI_BINDING_CATEGORY_BASATOOLS",
+            string.format("|c%sBasaTools|r", BasaTools.BRAND_COLOR_HEX or "FF69B4")
+        )
+        ZO_CreateStringId("SI_BINDING_NAME_BASATOOLS_TOGGLE", "Toggle BasaTools")
+    end
 
     ReportMissingOptionals()
     GetLogger():Info("loaded")
 end
 
-EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addonName)
-    if addonName == ADDON_NAME then
-        Initialize()
-        EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
-    end
-end)
+if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent then
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addonName)
+        if addonName == ADDON_NAME then
+            Initialize()
+            EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
+        end
+    end)
+end

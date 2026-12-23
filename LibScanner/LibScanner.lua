@@ -14,8 +14,12 @@ local latestBrokenDeps = {}
 local lastManifestReadCount = 0
 local SetupRow
 
---- Optional line sink (BasaTools). Status/summary go to the sink; lists render in the host UI.
+--- Optional line sink. Status/summary go to the sink; lists render in the panel UI.
 local outputSink = nil
+local logger = nil
+local boundChecks = {}
+local standaloneBuilt = false
+local windowGeomBound = false
 local host = {
     versionsList = nil,
     libsEdit = nil,
@@ -25,8 +29,127 @@ local host = {
     versionsTypeReady = false,
 }
 
+local function Child(parent, name)
+    if parent and parent.GetNamedChild then
+        return parent:GetNamedChild(name)
+    end
+    return nil
+end
+
 local function GetLogger()
-    return BasaTools.GetLogger(ADDON_NAME)
+    if logger then
+        return logger
+    end
+    local lib = rawget(_G, "LibDebugLogger")
+    if type(lib) == "function" then
+        logger = lib(ADDON_NAME)
+    elseif type(lib) == "table" and type(lib.Create) == "function" then
+        logger = lib.Create(ADDON_NAME)
+    else
+        logger = {
+            Debug = function(_, ...) end,
+            Info = function(_, ...) end,
+            Warn = function(_, msg, ...)
+                if type(d) == "function" then
+                    d(ADDON_NAME .. ": " .. tostring(msg))
+                end
+            end,
+            Error = function(_, msg, ...)
+                if type(d) == "function" then
+                    d(ADDON_NAME .. " ERROR: " .. tostring(msg))
+                end
+            end,
+        }
+    end
+    return logger
+end
+
+local function ColorByte(x)
+    local n = math.floor((tonumber(x) or 1) * 255 + 0.5)
+    if n < 0 then
+        n = 0
+    elseif n > 255 then
+        n = 255
+    end
+    return n
+end
+
+local function SanitizeMarkup(text, opts)
+    opts = opts or {}
+    if text == nil then
+        return ""
+    end
+    local s = tostring(text)
+    if opts.stripItemLinks then
+        s = string.gsub(s, "(|H.-|h.-|h)", function(link)
+            if type(GetItemLinkName) == "function" then
+                local name = GetItemLinkName(link)
+                if type(name) == "string" and name ~= "" then
+                    return name
+                end
+            end
+            local inner = string.match(link, "|h(.-)|h")
+            if inner and inner ~= "" then
+                return inner
+            end
+            return "[item]"
+        end)
+    end
+    s = string.gsub(s, "|c%x%x%x%x%x%x%x%x", "")
+    s = string.gsub(s, "|C%x%x%x%x%x%x%x%x", "")
+    s = string.gsub(s, "|r", "")
+    s = string.gsub(s, "|R", "")
+    if opts.editBoxStrict then
+        s = string.gsub(s, "/c%x%x%x%x%x%x%x%x", "")
+        s = string.gsub(s, "/C%x%x%x%x%x%x%x%x", "")
+        s = string.gsub(s, "/r", "")
+        s = string.gsub(s, "/R", "")
+    end
+    s = string.gsub(s, "|", " ")
+    s = string.gsub(s, "%[", "(")
+    s = string.gsub(s, "%]", ")")
+    if opts.editBoxStrict then
+        s = string.gsub(s, "^%s+", "")
+        s = string.gsub(s, "%s+$", "")
+    end
+    return s
+end
+
+local function BindCheck(control, label, tooltip, getFn, setFn)
+    if not control then
+        return
+    end
+    if not boundChecks[control] then
+        ZO_CheckButton_SetLabelText(control, label)
+        ZO_CheckButton_SetToggleFunction(control, function(_, checked)
+            local on = checked
+            if on == nil then
+                on = ZO_CheckButton_IsChecked(control)
+            end
+            setFn(on and true or false)
+        end)
+        if tooltip then
+            local tipLabel = control.label or Child(control, "Label")
+            if tipLabel and tipLabel.SetHandler then
+                tipLabel:SetHandler("OnMouseEnter", function()
+                    if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                        ZO_Tooltips_ShowTextTooltip(tipLabel, TOP, tooltip)
+                    end
+                end)
+                tipLabel:SetHandler("OnMouseExit", function()
+                    if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                        ZO_Tooltips_HideTextTooltip()
+                    end
+                end)
+            end
+        end
+        boundChecks[control] = true
+    end
+    if getFn() then
+        ZO_CheckButton_SetChecked(control)
+    else
+        ZO_CheckButton_SetUnchecked(control)
+    end
 end
 
 LibScanner.GetLogger = GetLogger
@@ -118,16 +241,25 @@ local function ReadManifestDependsOptional(addOnManager, i, folderName)
 end
 
 local function SanitizeForPanelText(text)
-    return BasaTools.SanitizeMarkup(text, { stripItemLinks = false, editBoxStrict = false })
+    return SanitizeMarkup(text, { stripItemLinks = false, editBoxStrict = false })
 end
 
 local function ColorizeLine(text, r, g, b)
-    return BasaTools.ColorizeLine(text, r, g, b)
+    if type(text) ~= "string" or text == "" then
+        return text or ""
+    end
+    if ZO_ColorDef and ZO_ColorDef.New then
+        local def = ZO_ColorDef:New(r, g, b, 1)
+        if def and def.Colorize then
+            return def:Colorize(text)
+        end
+    end
+    return string.format("|cFF%02X%02X%02X%s|r", ColorByte(r), ColorByte(g), ColorByte(b), text)
 end
 
 -- ZO EditBox rich text: `|c…|r`, `|H…|h`, `[…]` etc. can truncate or eat the rest of the string.
 local function SanitizeForEditBox(text)
-    return BasaTools.SanitizeMarkup(text, { stripItemLinks = false, editBoxStrict = true })
+    return SanitizeMarkup(text, { stripItemLinks = false, editBoxStrict = true })
 end
 
 local function GetVersionsList()
@@ -336,8 +468,64 @@ function LibScanner.IsDebug()
     return LibScannerSavedVars and LibScannerSavedVars.showDebug and true or false
 end
 
--- Tab Switching (hosted BasaTools panels)
+local function BindDebugCheck(panel)
+    local control = Child(panel, "CheckDebug")
+    if not control then
+        return
+    end
+    BindCheck(
+        control,
+        "Debug",
+        "Verbose LibScanner chat. Default is off. Same as /libscandebug.",
+        function()
+            return LibScanner.IsDebug()
+        end,
+        function(checked)
+            LibScanner.SetDebug(checked and true or false)
+        end
+    )
+end
+
+function LibScanner.SetHostShow(fn)
+    if fn == nil or type(fn) == "function" then
+        host.show = fn
+    end
+end
+
+function LibScanner.BindPanel(panel, opts)
+    if not panel then
+        return
+    end
+    opts = opts or {}
+    local libsPane = Child(panel, "LibsPane")
+    local versionsPane = Child(panel, "VersionsPane")
+    local libsBackdrop = Child(libsPane, "Backdrop")
+    local libsEdit = Child(libsBackdrop, "Edit")
+    local versionsList = Child(versionsPane, "List")
+    LibScanner.SetHost({
+        versionsList = versionsList,
+        libsEdit = libsEdit,
+        libsPanel = libsPane,
+        versionsPanel = versionsPane,
+        show = opts.show ~= nil and opts.show or host.show,
+    })
+    local inner = (LibScannerSavedVars and LibScannerSavedVars.activeTab) or "Libs"
+    LibScanner_SetTab(inner)
+    BindDebugCheck(panel)
+end
+
+function LibScanner.OnPanelShown(panel)
+    BindDebugCheck(panel)
+    if LibScannerSavedVars and LibScannerSavedVars.activeTab then
+        LibScanner_SetTab(LibScannerSavedVars.activeTab)
+    end
+end
+
+-- Tab Switching (standalone or hosted panels)
 function LibScanner_SetTab(tabName)
+    if LibScannerSavedVars and type(tabName) == "string" and tabName ~= "" then
+        LibScannerSavedVars.activeTab = tabName
+    end
     if host.libsPanel and host.libsPanel.SetHidden then
         host.libsPanel:SetHidden(tabName ~= "Libs")
     end
@@ -783,7 +971,7 @@ function LibScanner.GetHelpEntries()
             { text = "/scan is an alias for /libscan. Existing slash commands still work." },
         },
         rows = {
-            { action = "Scan add-ons", slash = "/libscan", effect = "Run scan and show Versions + Libraries in BasaTools" },
+            { action = "Scan add-ons", slash = "/libscan", effect = "Run scan and show Versions + Libraries" },
             { action = "Export TSV", slash = "/libscanexport", effect = "Same scan, persist TSV in LibScannerSavedVars" },
             { action = "Debug", slash = "/libscandebug", effect = "Toggle verbose chat (default off)" },
         },
@@ -806,13 +994,81 @@ function LibScanner.GetHelpText()
     return table.concat(lines, "\n")
 end
 
+local function SaveStandaloneWindowGeom(win)
+    if not win or not LibScannerSavedVars then
+        return
+    end
+    if type(LibScannerSavedVars.window) ~= "table" then
+        LibScannerSavedVars.window = {}
+    end
+    LibScannerSavedVars.window.left = win:GetLeft()
+    LibScannerSavedVars.window.top = win:GetTop()
+    LibScannerSavedVars.window.width = win:GetWidth()
+    LibScannerSavedVars.window.height = win:GetHeight()
+end
+
+local function RestoreStandaloneWindowGeom(win)
+    if not win or not LibScannerSavedVars or type(LibScannerSavedVars.window) ~= "table" then
+        return
+    end
+    local g = LibScannerSavedVars.window
+    if type(g.width) == "number" and type(g.height) == "number" then
+        win:SetDimensions(math.max(640, math.min(1400, g.width)), math.max(420, math.min(1000, g.height)))
+    end
+    if type(g.left) == "number" and type(g.top) == "number" then
+        win:ClearAnchors()
+        win:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, g.left, g.top)
+    end
+end
+
+local function EnsureStandaloneWindow()
+    local win = rawget(_G, "LibScannerWindow")
+    if not win then
+        return nil
+    end
+    if not standaloneBuilt and WINDOW_MANAGER and type(WINDOW_MANAGER.CreateControlFromVirtual) == "function" then
+        local content = Child(win, "Content") or win
+        local panel = WINDOW_MANAGER:CreateControlFromVirtual("LibScannerStandalonePanel", content, "LibScannerPanel")
+        if panel then
+            panel:ClearAnchors()
+            panel:SetAnchorFill(content)
+            LibScanner.BindPanel(panel)
+            standaloneBuilt = true
+        end
+    end
+    if not windowGeomBound then
+        RestoreStandaloneWindowGeom(win)
+        if win.SetHandler then
+            win:SetHandler("OnMoveStop", function(ctrl)
+                SaveStandaloneWindowGeom(ctrl)
+            end)
+            win:SetHandler("OnResizeStop", function(ctrl)
+                SaveStandaloneWindowGeom(ctrl)
+                if host.versionsList and type(ZO_ScrollList_Commit) == "function" then
+                    ZO_ScrollList_Commit(host.versionsList)
+                end
+            end)
+            win:SetHandler("OnShow", function()
+                local panel = rawget(_G, "LibScannerStandalonePanel")
+                LibScanner.OnPanelShown(panel)
+            end)
+        end
+        windowGeomBound = true
+    end
+    return win
+end
+
 function LibScanner.ShowWindow()
     if type(host.show) == "function" then
         host.show()
         LibsOutputScrollToTopDeferred()
         return
     end
-    EmitStatus("LibScanner: enable BasaTools to see Versions / Libraries.")
+    local win = EnsureStandaloneWindow()
+    if win then
+        win:SetHidden(false)
+        LibsOutputScrollToTopDeferred()
+    end
 end
 
 function LibScanner.ShowHostHelp()
@@ -885,36 +1141,162 @@ local function Initialize()
             displayName = name
         end
     end
-    LibScannerSavedVars = ZO_SavedVars:NewAccountWide("LibScannerSavedVars", 1, nil, {
+    local defaults = {
         lastExport = "",
         lastExportChunks = {},
         lastExportChunkCount = 0,
         lastExportVersion = 0,
         showDebug = false,
-    }, profile, displayName)
-
-    SLASH_COMMANDS["/libscan"] = function()
-        LibScanner.Run("scan")
-    end
-    SLASH_COMMANDS["/scan"] = function()
-        LibScanner.Run("scan")
-    end
-
-    SLASH_COMMANDS["/libscanexport"] = function()
-        LibScanner.Run("export")
+        activeTab = "Libs",
+        window = {},
+    }
+    if ZO_SavedVars and type(ZO_SavedVars.NewAccountWide) == "function" and type(GetDisplayName) == "function" then
+        LibScannerSavedVars = ZO_SavedVars:NewAccountWide("LibScannerSavedVars", 1, nil, defaults, profile, displayName)
+    else
+        LibScannerSavedVars = defaults
     end
 
-    SLASH_COMMANDS["/libscandebug"] = function()
-        LibScanner.Run("debug")
+    local lam = rawget(_G, "LibAddonMenu2")
+    if lam and type(lam.RegisterAddonPanel) == "function" then
+        lam:RegisterAddonPanel("LibScannerSettingsPanel", {
+            type = "panel",
+            name = "LibScanner",
+            displayName = "|cFF69B4LibScanner|r",
+            author = "mrbasa",
+            version = "3.2.0",
+            registerForRefresh = true,
+            registerForDefaults = false,
+        })
+        lam:RegisterOptionControls("LibScannerSettingsPanel", {
+            {
+                type = "checkbox",
+                name = "Debug logging",
+                tooltip = "Verbose LibScanner chat output. Same as /libscandebug.",
+                getFunc = function()
+                    return LibScanner.IsDebug()
+                end,
+                setFunc = function(checked)
+                    LibScanner.SetDebug(checked and true or false)
+                end,
+            },
+            {
+                type = "button",
+                name = "Scan Add-Ons",
+                tooltip = "Run dependency scan and open the LibScanner window (same as /libscan).",
+                width = "half",
+                func = function()
+                    LibScanner.Run("scan")
+                end,
+            },
+            {
+                type = "button",
+                name = "Export TSV",
+                tooltip = "Run scan and persist a chunked TSV snapshot in SavedVariables (same as /libscanexport).",
+                width = "half",
+                func = function()
+                    LibScanner.Run("export")
+                end,
+            },
+            {
+                type = "description",
+                title = "How to Use",
+                text = "Type /libscan (or /scan) to inspect missing dependencies, outdated API versions, and candidate unused Lib* folders. On live clients Lua's io library is unavailable, so OptionalDependsOn entries cannot be read from disk — always verify manifests before deleting libraries. Use /libscanexport to save TSV chunks for scripts/merge_libscan_tsv.py.",
+            },
+        })
+    end
+
+    if SLASH_COMMANDS then
+        SLASH_COMMANDS["/libscan"] = function()
+            LibScanner.Run("scan")
+        end
+        SLASH_COMMANDS["/scan"] = function()
+            LibScanner.Run("scan")
+        end
+
+        SLASH_COMMANDS["/libscanexport"] = function()
+            LibScanner.Run("export")
+        end
+
+        SLASH_COMMANDS["/libscandebug"] = function()
+            LibScanner.Run("debug")
+        end
     end
 
     GetLogger():Info("loaded")
 end
 
+LibScanner._test = {
+    AddManifestDependencyTokensToSet = AddManifestDependencyTokensToSet,
+    SanitizeMarkup = SanitizeMarkup,
+    ColorizeLine = ColorizeLine,
+    SortAddonData = SortAddonData,
+    RunScan = RunScan,
+    GetAddonData = function()
+        return addonData
+    end,
+    GetLatestBrokenDeps = function()
+        return latestBrokenDeps
+    end,
+    GetLatestUnusedLibs = function()
+        return latestUnusedLibs
+    end,
+    GetLatestOptionalLibs = function()
+        return latestOptionalLibs
+    end,
+    GetSavedVars = function()
+        return LibScannerSavedVars
+    end,
+    SetSavedVars = function(sv)
+        LibScannerSavedVars = sv
+    end,
+    SnapshotState = function()
+        return {
+            saved = LibScannerSavedVars,
+            addonData = addonData,
+            currentSort = currentSort,
+            sortAsc = sortAsc,
+            libsOutputLines = libsOutputLines,
+            latestOptionalLibs = latestOptionalLibs,
+            latestUnusedLibs = latestUnusedLibs,
+            latestBrokenDeps = latestBrokenDeps,
+            lastManifestReadCount = lastManifestReadCount,
+            outputSink = outputSink,
+            host = {
+                versionsList = host.versionsList,
+                libsEdit = host.libsEdit,
+                libsPanel = host.libsPanel,
+                versionsPanel = host.versionsPanel,
+                show = host.show,
+                versionsTypeReady = host.versionsTypeReady,
+            },
+        }
+    end,
+    RestoreState = function(snap)
+        LibScannerSavedVars = snap.saved
+        addonData = snap.addonData
+        currentSort = snap.currentSort
+        sortAsc = snap.sortAsc
+        libsOutputLines = snap.libsOutputLines
+        latestOptionalLibs = snap.latestOptionalLibs
+        latestUnusedLibs = snap.latestUnusedLibs
+        latestBrokenDeps = snap.latestBrokenDeps
+        lastManifestReadCount = snap.lastManifestReadCount
+        outputSink = snap.outputSink
+        host.versionsList = snap.host.versionsList
+        host.libsEdit = snap.host.libsEdit
+        host.libsPanel = snap.host.libsPanel
+        host.versionsPanel = snap.host.versionsPanel
+        host.show = snap.host.show
+        host.versionsTypeReady = snap.host.versionsTypeReady
+    end,
+}
+
 -- Wait for the addon to load before initializing
-EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(event, addonName)
-    if addonName == ADDON_NAME then
-        Initialize()
-        EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
-    end
-end)
+if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent then
+    EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(event, addonName)
+        if addonName == ADDON_NAME then
+            Initialize()
+            EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
+        end
+    end)
+end

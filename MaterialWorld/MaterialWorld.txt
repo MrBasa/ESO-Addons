@@ -1,0 +1,17 @@
+## Title: |cFF69B4MaterialWorld|r
+## Author: mrbasa
+## Version: 1.0.0
+## AddOnVersion: 10000
+## APIVersion: 101050 101051
+## Description: Track gathered materials, surveys, hireling mail, and master writs with daily pricing summaries.
+## DependsOn: LibDataEncode LibLootTracker
+## OptionalDependsOn: LibAddonMenu-2.0>=38 LibPrice LibDebugLogger
+## SavedVariables: MaterialWorldSaved
+
+MaterialWorld.xml
+MaterialWorld_Const.lua
+MaterialWorld_Data.lua
+MaterialWorld_Classify.lua
+MaterialWorld_Track.lua
+MaterialWorld_UI.lua
+MaterialWorld.lua

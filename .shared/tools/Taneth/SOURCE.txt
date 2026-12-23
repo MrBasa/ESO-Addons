@@ -1,0 +1,7 @@
+Vendored ESO-Taneth testing framework.
+Upstream: https://codeberg.org/sirinsidiator/ESO-Taneth
+ESOUI: https://www.esoui.com/downloads/info3584-Taneth-TestingFramwork.html
+Version: 2.0.2 (build 91; ESOUI lists 2.0.1)
+Commit: c7857370b781d99994cda4b08c1e49f32b276979
+Fetched: 2026-12-23T23:05:30Z
+Note: Local LuaLS annotation fixes in Taneth.api.doc.lua are preserved.

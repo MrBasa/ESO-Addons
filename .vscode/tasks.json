@@ -5,6 +5,22 @@
             "FORCE_COLOR": "1"
         }
     },
+    "inputs": [
+        {
+            "id": "addonName",
+            "type": "pickString",
+            "description": "Select add-on to package for ESOUI / Minion",
+            "options": [
+                "PortAuthority",
+                "DungeonDash",
+                "MaterialWorld",
+                "LibScanner",
+                "LibLootTracker",
+                "BasaTools"
+            ],
+            "default": "PortAuthority"
+        }
+    ],
     "tasks": [
         {
             "label": "Deploy: Steam ESO addons",
@@ -26,10 +42,43 @@
             }
         },
         {
-            "label": "Package: BasaTools suite",
-            "detail": "Build dist/BasaToolsSuite-v*.zip for GitHub Releases dry-run",
+            "label": "Deploy: Steam ESO addons (with Taneth tests)",
+            "detail": "Copy repo add-ons and *_Tests libraries into Steam Proton live/AddOns",
             "type": "process",
-            "command": "${workspaceFolder}/scripts/package_basatools_suite.sh",
+            "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
+            "args": ["--prune", "--with-tests"],
+            "problemMatcher": [],
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true
+            }
+        },
+        {
+            "label": "Package: All standalone zips",
+            "detail": "Build dist/<Addon>-v*.zip for every publishable add-on",
+            "type": "process",
+            "command": "${workspaceFolder}/scripts/package_addon.sh",
+            "args": ["--all"],
+            "problemMatcher": [],
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true
+            }
+        },
+        {
+            "label": "Package: Single addon",
+            "detail": "Build dist/<Addon>-v*.zip for a single add-on",
+            "type": "process",
+            "command": "${workspaceFolder}/scripts/package_addon.sh",
+            "args": ["${input:addonName}"],
             "problemMatcher": [],
             "presentation": {
                 "echo": false,
@@ -66,6 +115,18 @@
             "detail": "Run offline ESO-Taneth tests via ESOLua + local ESOUI",
             "type": "shell",
             "command": "${workspaceFolder}/scripts/run_tests.sh",
+            "presentation": {
+                "reveal": "always",
+                "panel": "shared"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "Test: Refresh test tools",
+            "detail": "Update esoui/esoui reference tree and rebuild latest ESOLua",
+            "type": "shell",
+            "command": "${workspaceFolder}/scripts/setup_test_tools.sh",
+            "args": ["--update"],
             "presentation": {
                 "reveal": "always",
                 "panel": "shared"

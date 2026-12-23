@@ -1,21 +1,19 @@
 ## Title: |cFF69B4BasaTools|r
 ## Author: mrbasa
-## Version: 1.5.3
-## AddOnVersion: 1503
+## Version: 2.0.0
+## AddOnVersion: 2000
 ## APIVersion: 101050 101051
-## Description: Control panel for WritMatch, LibScanner, MatLog, SpeedRun, and FavoriteLocations, plus UI Tweaks.
-## OptionalDependsOn: WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger LibDataEncode
-# WritMatch / LibScanner / MatLog / SpeedRun / FavoriteLocations DependsOn BasaTools — do not list them here (circular load).
+## Description: Control panel for UI Tweaks, WritMatch, and LootTrack, plus optional unified tabs for PortAuthority, DungeonDash, MaterialWorld, and LibScanner.
+## OptionalDependsOn: LibLazyCrafting LibLootTracker WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger PortAuthority DungeonDash MaterialWorld LibScanner
 ## SavedVariables: BasaToolsSaved
 
 BasaTools.xml
+BasaToolsLootTrack.xml
 Bindings.xml
 BasaToolsShared.lua
+BasaToolsOptionsHost.lua
 BasaTools.lua
 BasaToolsTweaks.lua
-BasaToolsFavoriteLocations.lua
 BasaToolsWritMatch.lua
-BasaToolsLibScanner.lua
-BasaToolsSpeedRun.lua
-BasaToolsMatLog.lua
-BasaToolsLootTrackTest.lua
+BasaToolsLootTrack.lua
+BasaToolsStandaloneTabs.lua

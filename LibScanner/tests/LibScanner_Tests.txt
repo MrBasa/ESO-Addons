@@ -1,0 +1,6 @@
+## Title: LibScanner Tests
+## APIVersion: 101050 101051
+## IsLibrary: true
+## DependsOn: Taneth LibScanner
+
+LibScanner_spec.lua
