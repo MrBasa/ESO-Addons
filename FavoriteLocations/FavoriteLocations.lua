@@ -4,6 +4,8 @@ local DIALOG_HOUSE = "FAVORITELOCATIONS_HOUSE_DIALOG"
 local STAR_TEXTURE = "EsoUI/Art/Collections/Favorite_StarOnly.dds"
 local WAYSHRINE_ICON = "EsoUI/Art/Icons/poi/poi_wayshrine_complete.dds"
 local HOUSE_ICON = "EsoUI/Art/WorldMap/map_indexIcon_housing_up.dds"
+local QUEST_ICON = "EsoUI/Art/Compass/quest_icon_assisted.dds"
+local QUEST_OBJECTIVE_KEY = "special:quest_objective"
 
 local LOC_FAV_HEADER_TYPE = 100
 local LOC_FAV_ROW_TYPE = 101
@@ -20,6 +22,7 @@ local panelListReady = false
 local locationsTypesReady = false
 local hooksInstalled = false
 local dialogRegistered = false
+local pendingQuestTravel = nil
 
 local nodesByKey = {}
 local nodesByName = {}
@@ -74,6 +77,12 @@ local function SettingsTable()
     end
     if st.sortByMostRecent == nil then
         st.sortByMostRecent = false
+    end
+    if st.enableQuestTravel == nil then
+        st.enableQuestTravel = true
+    end
+    if st.questUseNearestHouse == nil then
+        st.questUseNearestHouse = true
     end
     return st
 end
@@ -273,6 +282,9 @@ local function ResolveLiveNode(fav)
 end
 
 local function FormatFavoriteTitle(fav, live)
+    if fav and (fav.kind == "quest" or fav.key == QUEST_OBJECTIVE_KEY) then
+        return "Travel to Quest Objective"
+    end
     local zoneName = (live and live.zoneName ~= "" and live.zoneName)
         or (fav.zoneName and fav.zoneName ~= "" and fav.zoneName)
         or FormatZoneName(fav.zoneId)
@@ -322,6 +334,50 @@ local function GetFavoriteByKey(key)
         return FavoritesList()[idx], idx
     end
     return nil, nil
+end
+
+local function IsQuestEntry(fav)
+    return type(fav) == "table" and (fav.kind == "quest" or fav.key == QUEST_OBJECTIVE_KEY)
+end
+
+local function EnsureQuestObjectiveEntry()
+    local list = FavoritesList()
+    if not list then
+        return
+    end
+    if not FindFavoriteIndex(QUEST_OBJECTIVE_KEY) then
+        table.insert(list, 1, {
+            key = QUEST_OBJECTIVE_KEY,
+            kind = "quest",
+        })
+    end
+end
+
+local function GetAssistedQuestInfo()
+    if type(GetNumJournalQuests) ~= "function" or type(GetTrackedIsAssisted) ~= "function" then
+        return nil
+    end
+    local count = GetNumJournalQuests()
+    for i = 1, count do
+        if GetTrackedIsAssisted(TRACK_TYPE_QUEST, i) then
+            local questName = (type(GetJournalQuestInfo) == "function" and GetJournalQuestInfo(i)) or ""
+            local zoneName = ""
+            if type(GetJournalQuestLocationInfo) == "function" then
+                local rawZone = GetJournalQuestLocationInfo(i)
+                if type(rawZone) == "string" and rawZone ~= "" then
+                    zoneName = (type(zo_strformat) == "function" and SI_ZONE_NAME)
+                        and zo_strformat(SI_ZONE_NAME, rawZone)
+                        or rawZone
+                end
+            end
+            return {
+                questIndex = i,
+                questName = questName,
+                zoneName = zoneName,
+            }
+        end
+    end
+    return nil
 end
 
 local function ResolvePinNode(pin)
@@ -434,27 +490,59 @@ end
 
 local function GetOrderedFavorites()
     local list = FavoritesList() or {}
-    local total = #list
     local st = SettingsTable()
     local sortByRecent = st and st.sortByMostRecent and true or false
+    local showQuest = st and st.enableQuestTravel and true or false
+    if showQuest then
+        EnsureQuestObjectiveEntry()
+    end
+    local questInfo = showQuest and GetAssistedQuestInfo() or nil
     local rows = {}
-    for i = 1, total do
+    for i = 1, #list do
         local fav = list[i]
-        local live = ResolveLiveNode(fav)
-        local kind = fav.kind or (live and live.kind) or "wayshrine"
-        rows[#rows + 1] = {
-            fav = fav,
-            live = live,
-            index = i,
-            total = total,
-            sortByRecent = sortByRecent,
-            lastUsed = tonumber(fav.lastUsed) or 0,
-            title = FormatFavoriteTitle(fav, live),
-            note = Trim(fav.note or ""),
-            displayNote = FormatDisplayNote(fav, kind),
-            kind = kind,
-            owner = NormalizeOwner(fav.owner),
-        }
+        if IsQuestEntry(fav) then
+            if showQuest then
+                local subtitle = "(no active quest)"
+                if questInfo then
+                    if questInfo.zoneName ~= "" and questInfo.questName ~= "" then
+                        subtitle = questInfo.zoneName .. ": " .. questInfo.questName
+                    elseif questInfo.questName ~= "" then
+                        subtitle = questInfo.questName
+                    end
+                end
+                rows[#rows + 1] = {
+                    fav = fav,
+                    live = nil,
+                    questInfo = questInfo,
+                    sortByRecent = sortByRecent,
+                    lastUsed = tonumber(fav.lastUsed) or 0,
+                    title = "Travel to Quest Objective",
+                    note = subtitle,
+                    displayNote = subtitle,
+                    kind = "quest",
+                    owner = nil,
+                }
+            end
+        else
+            local live = ResolveLiveNode(fav)
+            local kind = fav.kind or (live and live.kind) or "wayshrine"
+            rows[#rows + 1] = {
+                fav = fav,
+                live = live,
+                sortByRecent = sortByRecent,
+                lastUsed = tonumber(fav.lastUsed) or 0,
+                title = FormatFavoriteTitle(fav, live),
+                note = Trim(fav.note or ""),
+                displayNote = FormatDisplayNote(fav, kind),
+                kind = kind,
+                owner = NormalizeOwner(fav.owner),
+            }
+        end
+    end
+    local total = #rows
+    for i = 1, total do
+        rows[i].index = i
+        rows[i].total = total
     end
     if sortByRecent then
         table.sort(rows, function(a, b)
@@ -463,6 +551,9 @@ local function GetOrderedFavorites()
             end
             return a.index < b.index
         end)
+        for i = 1, total do
+            rows[i].index = i
+        end
     end
     return rows
 end
@@ -748,26 +839,43 @@ end
 
 local function MoveFavorite(key, delta, toEdge)
     local list = FavoritesList()
-    local idx = FindFavoriteIndex(key)
-    if not list or not idx or #list < 2 then
+    if not list or #list < 2 then
         return
     end
-    local targetIdx
+    local st = SettingsTable()
+    local showQuest = st and st.enableQuestTravel and true or false
+    local visibleIndices = {}
+    local visPos = nil
+    for i = 1, #list do
+        local fav = list[i]
+        if showQuest or not IsQuestEntry(fav) then
+            visibleIndices[#visibleIndices + 1] = i
+            if fav.key == key then
+                visPos = #visibleIndices
+            end
+        end
+    end
+    if not visPos or #visibleIndices < 2 then
+        return
+    end
+    local targetVisPos
     if toEdge then
-        targetIdx = (delta < 0) and 1 or #list
+        targetVisPos = (delta < 0) and 1 or #visibleIndices
     else
-        targetIdx = idx + delta
+        targetVisPos = visPos + delta
     end
-    if targetIdx < 1 then
-        targetIdx = 1
-    elseif targetIdx > #list then
-        targetIdx = #list
+    if targetVisPos < 1 then
+        targetVisPos = 1
+    elseif targetVisPos > #visibleIndices then
+        targetVisPos = #visibleIndices
     end
-    if targetIdx == idx then
+    if targetVisPos == visPos then
         return
     end
-    local item = table.remove(list, idx)
-    table.insert(list, targetIdx, item)
+    local srcIdx = visibleIndices[visPos]
+    local dstIdx = visibleIndices[targetVisPos]
+    local item = table.remove(list, srcIdx)
+    table.insert(list, dstIdx, item)
     RefreshAllViews()
 end
 
@@ -857,74 +965,48 @@ local function TravelToOtherHouse(houseId, owner)
     end
 end
 
-local function TravelToFavorite(row, overrideJumpOutside)
-    if not row then
-        return
-    end
-    local fav = row.fav
-    local owner = NormalizeOwner(fav.owner)
-    if owner and (fav.kind == "house" or row.kind == "house") and type(fav.houseId) == "number" and fav.houseId > 0 then
-        TravelToOtherHouse(fav.houseId, owner)
-        return
-    end
-
-    local live = ResolveLiveNode(fav)
-    if not live then
-        AlertError("Could not find fast-travel node for " .. tostring(row.title) .. ".")
-        return
-    end
-
+local function TravelToOwnHouse(houseId, rawName, jumpOutside, owned)
     local st = SettingsTable()
     local bypass = st and st.bypassTravelConfirm and true or false
     local isAtWayshrine = (type(ZO_Map_GetFastTravelNode) == "function" and ZO_Map_GetFastTravelNode() ~= nil)
-
-    if live.kind == "house" and live.houseId and live.houseId > 0 then
-        if not isAtWayshrine then
-            local ok, reason = CanRecallCheck()
-            if not ok then
-                AlertError(reason)
-                return
-            end
+    if not isAtWayshrine then
+        local ok, reason = CanRecallCheck()
+        if not ok then
+            AlertError(reason)
+            return
         end
-        local jumpOutside = overrideJumpOutside
-        if jumpOutside == nil then
-            jumpOutside = (fav and fav.jumpOutside) and true or false
-        end
-        if not live.owned then
-            jumpOutside = false
-        end
-        if bypass then
-            if type(RequestJumpToHouse) == "function" then
-                RequestJumpToHouse(live.houseId, jumpOutside)
-                if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
-                    SCENE_MANAGER:ShowBaseScene()
-                end
-            end
-        else
-            if type(ZO_Dialogs_ReleaseDialog) == "function" then
-                ZO_Dialogs_ReleaseDialog("FAST_TRAVEL_CONFIRM")
-                ZO_Dialogs_ReleaseDialog("RECALL_CONFIRM")
-                ZO_Dialogs_ReleaseDialog("TRAVEL_TO_HOUSE_CONFIRM")
-            end
-            if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
-                ZO_Dialogs_ShowPlatformDialog("TRAVEL_TO_HOUSE_CONFIRM", {
-                    houseId = live.houseId,
-                    travelOutside = jumpOutside,
-                }, {
-                    mainTextParams = { live.rawName },
-                })
-            end
-        end
-        return
     end
-
-    if not live.known then
-        AlertError("Wayshrine not yet discovered on this character.")
-        return
+    local outside = jumpOutside and true or false
+    if not owned then
+        outside = false
     end
+    if bypass then
+        if type(RequestJumpToHouse) == "function" then
+            RequestJumpToHouse(houseId, outside)
+            if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
+                SCENE_MANAGER:ShowBaseScene()
+            end
+        end
+    else
+        if type(ZO_Dialogs_ReleaseDialog) == "function" then
+            ZO_Dialogs_ReleaseDialog("FAST_TRAVEL_CONFIRM")
+            ZO_Dialogs_ReleaseDialog("RECALL_CONFIRM")
+            ZO_Dialogs_ReleaseDialog("TRAVEL_TO_HOUSE_CONFIRM")
+        end
+        if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
+            ZO_Dialogs_ShowPlatformDialog("TRAVEL_TO_HOUSE_CONFIRM", {
+                houseId = houseId,
+                travelOutside = outside,
+            }, {
+                mainTextParams = { rawName },
+            })
+        end
+    end
+end
 
+local function TravelToWayshrineNode(nodeIndex, rawName)
     if type(GetFastTravelNodeOutboundOnlyInfo) == "function" then
-        local isOutboundOnly, errId = GetFastTravelNodeOutboundOnlyInfo(live.nodeIndex)
+        local isOutboundOnly, errId = GetFastTravelNodeOutboundOnlyInfo(nodeIndex)
         if isOutboundOnly then
             local msg = (type(GetErrorString) == "function" and GetErrorString(errId)) or "Cannot travel to this wayshrine."
             AlertError(msg)
@@ -932,13 +1014,17 @@ local function TravelToFavorite(row, overrideJumpOutside)
         end
     end
 
+    local st = SettingsTable()
+    local bypass = st and st.bypassTravelConfirm and true or false
+    local isAtWayshrine = (type(ZO_Map_GetFastTravelNode) == "function" and ZO_Map_GetFastTravelNode() ~= nil)
+
     if isAtWayshrine then
         if bypass then
             if type(PlaySound) == "function" and SOUNDS and SOUNDS.MAP_WAYSHRINE_TELEPORT then
                 PlaySound(SOUNDS.MAP_WAYSHRINE_TELEPORT)
             end
             if type(FastTravelToNode) == "function" then
-                FastTravelToNode(live.nodeIndex)
+                FastTravelToNode(nodeIndex)
             end
             if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
                 SCENE_MANAGER:ShowBaseScene()
@@ -951,9 +1037,9 @@ local function TravelToFavorite(row, overrideJumpOutside)
             end
             if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
                 ZO_Dialogs_ShowPlatformDialog("FAST_TRAVEL_CONFIRM", {
-                    nodeIndex = live.nodeIndex,
+                    nodeIndex = nodeIndex,
                 }, {
-                    mainTextParams = { live.rawName },
+                    mainTextParams = { rawName },
                 })
             end
         end
@@ -974,7 +1060,7 @@ local function TravelToFavorite(row, overrideJumpOutside)
         if type(ZO_FormatTimeMilliseconds) == "function" and SI_FAST_TRAVEL_RECALL_COOLDOWN and type(zo_strformat) == "function" then
             AlertError(zo_strformat(
                 SI_FAST_TRAVEL_RECALL_COOLDOWN,
-                live.rawName,
+                rawName,
                 ZO_FormatTimeMilliseconds(premiumTimeLeft, TIME_FORMAT_STYLE_DESCRIPTIVE, TIME_FORMAT_PRECISION_SECONDS)
             ))
         else
@@ -984,16 +1070,16 @@ local function TravelToFavorite(row, overrideJumpOutside)
     end
 
     if bypass then
-        local cost = (type(GetRecallCost) == "function" and GetRecallCost(live.nodeIndex)) or 0
+        local cost = (type(GetRecallCost) == "function" and GetRecallCost(nodeIndex)) or 0
         if cost > 0 and type(GetRecallCurrency) == "function" and type(GetCurrencyAmount) == "function" then
-            local currency = GetRecallCurrency(live.nodeIndex)
+            local currency = GetRecallCurrency(nodeIndex)
             if cost > GetCurrencyAmount(currency, CURRENCY_LOCATION_CHARACTER) then
                 AlertError("Not enough gold to fast-travel.")
                 return
             end
         end
         if type(FastTravelToNode) == "function" then
-            FastTravelToNode(live.nodeIndex)
+            FastTravelToNode(nodeIndex)
         end
         if SCENE_MANAGER and SCENE_MANAGER.ShowBaseScene then
             SCENE_MANAGER:ShowBaseScene()
@@ -1006,16 +1092,342 @@ local function TravelToFavorite(row, overrideJumpOutside)
         end
         if type(ZO_Dialogs_ShowPlatformDialog) == "function" then
             ZO_Dialogs_ShowPlatformDialog("RECALL_CONFIRM", {
-                nodeIndex = live.nodeIndex,
+                nodeIndex = nodeIndex,
             }, {
-                mainTextParams = { live.rawName },
+                mainTextParams = { rawName },
             })
         end
     end
 end
 
+local function RestoreMapId(mapId)
+    if mapId and type(SetMapToMapId) == "function" and type(GetCurrentMapId) == "function" and GetCurrentMapId() ~= mapId then
+        SetMapToMapId(mapId)
+    end
+end
+
+local function CancelPendingQuestTravel()
+    if not pendingQuestTravel then
+        return
+    end
+    local req = pendingQuestTravel
+    pendingQuestTravel = nil
+    if req.taskId and type(CancelRequestJournalQuestConditionAssistance) == "function" then
+        CancelRequestJournalQuestConditionAssistance(req.taskId)
+    end
+    RestoreMapId(req.prevMapId)
+end
+
+local function IsDungeonOrTrialNode(nodeIndex, poiType)
+    if poiType == POI_TYPE_GROUP_DUNGEON then
+        return true
+    end
+    if type(GetFastTravelNodePOIIndicies) == "function" and type(GetPOIInstanceType) == "function" then
+        local zIdx, pIdx = GetFastTravelNodePOIIndicies(nodeIndex)
+        if zIdx and pIdx then
+            local instanceType = GetPOIInstanceType(zIdx, pIdx)
+            if instanceType == INSTANCE_TYPE_GROUP or instanceType == INSTANCE_TYPE_RAID then
+                return true
+            end
+        end
+    end
+    if type(GetFastTravelNodeZoneDisplayType) == "function" then
+        local zdt = GetFastTravelNodeZoneDisplayType(nodeIndex)
+        if zdt == ZONE_DISPLAY_TYPE_DUNGEON or zdt == ZONE_DISPLAY_TYPE_RAID or zdt == ZONE_DISPLAY_TYPE_ENDLESS_DUNGEON then
+            return true
+        end
+    end
+    return false
+end
+
+local function IsDungeonOrTrialZoneDisplayType(zdt)
+    return zdt == ZONE_DISPLAY_TYPE_DUNGEON
+        or zdt == ZONE_DISPLAY_TYPE_RAID
+        or zdt == ZONE_DISPLAY_TYPE_ENDLESS_DUNGEON
+end
+
+local function FindDungeonOrTrialNodeByMapName(rawMapName)
+    if type(rawMapName) ~= "string" or rawMapName == "" then
+        return nil
+    end
+    if type(GetNumFastTravelNodes) ~= "function" or type(GetFastTravelNodeInfo) ~= "function" then
+        return nil
+    end
+    local targetLower = string.lower(FormatNodeName(rawMapName))
+    local rawLower = string.lower(rawMapName)
+    local count = GetNumFastTravelNodes()
+    for i = 1, count do
+        local known, rawName, _, _, _, _, poiType, _, linkedCollectibleIsLocked = GetFastTravelNodeInfo(i)
+        if known and not linkedCollectibleIsLocked and type(rawName) == "string" and rawName ~= "" and IsDungeonOrTrialNode(i, poiType) then
+            local outboundOnly = (type(GetFastTravelNodeOutboundOnlyInfo) == "function" and GetFastTravelNodeOutboundOnlyInfo(i)) or false
+            if not outboundOnly then
+                local nodeLower = string.lower(FormatNodeName(rawName))
+                local nodeRawLower = string.lower(rawName)
+                local nodeAfterColon = nodeLower:match("^[^:]+:%s*(.+)$")
+                if nodeLower == targetLower
+                    or nodeRawLower == rawLower
+                    or (nodeAfterColon and (nodeAfterColon == targetLower or nodeAfterColon == rawLower)) then
+                    return { kind = "dungeon", nodeIndex = i, rawName = rawName }
+                end
+            end
+        end
+    end
+    return nil
+end
+
+local function FindNearestFastTravelNode(targetX, targetY, includeOwnedHouses, allowDungeonMatch)
+    if type(GetNumFastTravelNodes) ~= "function" or type(GetFastTravelNodeInfo) ~= "function" then
+        return nil
+    end
+    local best = nil
+    local bestDistSq = nil
+    local bestDungeon = nil
+    local bestDungeonDistSq = nil
+    local count = GetNumFastTravelNodes()
+    for i = 1, count do
+        local known, rawName, nx, ny, _, _, poiType, isLocatedInCurrentMap, linkedCollectibleIsLocked = GetFastTravelNodeInfo(i)
+        if isLocatedInCurrentMap and type(nx) == "number" and type(ny) == "number" then
+            local dx = nx - targetX
+            local dy = ny - targetY
+            local distSq = dx * dx + dy * dy
+            local houseId = (type(GetFastTravelNodeHouseId) == "function" and GetFastTravelNodeHouseId(i)) or 0
+            if houseId > 0 or poiType == POI_TYPE_HOUSE then
+                if includeOwnedHouses and houseId > 0 and type(GetCollectibleIdForHouse) == "function" and type(IsCollectibleUnlocked) == "function" then
+                    local collectibleId = GetCollectibleIdForHouse(houseId)
+                    if collectibleId and collectibleId > 0 and IsCollectibleUnlocked(collectibleId) then
+                        if bestDistSq == nil or distSq < bestDistSq then
+                            bestDistSq = distSq
+                            best = { kind = "house", houseId = houseId, nodeIndex = i, rawName = rawName }
+                        end
+                    end
+                end
+            elseif poiType == POI_TYPE_WAYSHRINE and known and not linkedCollectibleIsLocked then
+                local outboundOnly = (type(GetFastTravelNodeOutboundOnlyInfo) == "function" and GetFastTravelNodeOutboundOnlyInfo(i)) or false
+                if not outboundOnly then
+                    if bestDistSq == nil or distSq < bestDistSq then
+                        bestDistSq = distSq
+                        best = { kind = "wayshrine", nodeIndex = i, rawName = rawName }
+                    end
+                end
+            elseif allowDungeonMatch and known and not linkedCollectibleIsLocked and IsDungeonOrTrialNode(i, poiType) then
+                local outboundOnly = (type(GetFastTravelNodeOutboundOnlyInfo) == "function" and GetFastTravelNodeOutboundOnlyInfo(i)) or false
+                if not outboundOnly then
+                    if bestDungeonDistSq == nil or distSq < bestDungeonDistSq then
+                        bestDungeonDistSq = distSq
+                        bestDungeon = { kind = "dungeon", nodeIndex = i, rawName = rawName }
+                    end
+                end
+            end
+        end
+    end
+    -- Prefer a direct dungeon/trial instance port when the objective breadcrumb sits on that entrance (within ~2% map width).
+    if bestDungeon and bestDungeonDistSq and bestDungeonDistSq <= 0.0004 then
+        return bestDungeon
+    end
+    return best
+end
+
+local function OnQuestPositionRequestComplete(_, taskId, _, xLoc, yLoc)
+    if not pendingQuestTravel or pendingQuestTravel.taskId ~= taskId then
+        return
+    end
+    local req = pendingQuestTravel
+    pendingQuestTravel = nil
+
+    if req.mapId and type(SetMapToMapId) == "function" and type(GetCurrentMapId) == "function" and GetCurrentMapId() ~= req.mapId then
+        SetMapToMapId(req.mapId)
+    end
+
+    local st = SettingsTable()
+    local includeHouses = st and st.questUseNearestHouse and true or false
+    local validPos = type(xLoc) == "number" and type(yLoc) == "number" and (xLoc ~= 0 or yLoc ~= 0)
+    local best = validPos and FindNearestFastTravelNode(xLoc, yLoc, includeHouses, req.allowDungeonMatch) or nil
+
+    RestoreMapId(req.prevMapId)
+
+    if not validPos then
+        AlertError("Could not locate quest objective coordinates on the map.")
+        return
+    end
+    if not best then
+        AlertError(includeHouses
+            and "No discovered wayshrines or owned houses found in this quest's zone."
+            or "No discovered wayshrines found in this quest's zone.")
+        return
+    end
+
+    RecordFavoriteUsedByKey(QUEST_OBJECTIVE_KEY)
+    if best.kind == "house" then
+        TravelToOwnHouse(best.houseId, best.rawName, true, true)
+    else
+        TravelToWayshrineNode(best.nodeIndex, best.rawName)
+    end
+end
+
+local function TravelToQuestObjective()
+    local questInfo = GetAssistedQuestInfo()
+    if not questInfo then
+        AlertError("No active quest selected.")
+        return
+    end
+    if type(RequestJournalQuestConditionAssistance) ~= "function" then
+        AlertError("Quest location assistance is unavailable.")
+        return
+    end
+
+    CancelPendingQuestTravel()
+
+    local questIndex = questInfo.questIndex
+    local prevMapId = (type(GetCurrentMapId) == "function" and GetCurrentMapId()) or nil
+    local result = SET_MAP_RESULT_FAILED
+    local targetStep = QUEST_MAIN_STEP_INDEX or 1
+    local targetCond = 1
+
+    local numSteps = (type(GetJournalQuestNumSteps) == "function" and GetJournalQuestNumSteps(questIndex)) or 0
+    for stepIndex = (QUEST_MAIN_STEP_INDEX or 1), numSteps do
+        local numConds = (type(GetJournalQuestNumConditions) == "function" and GetJournalQuestNumConditions(questIndex, stepIndex)) or 0
+        for conditionIndex = 1, numConds do
+            local _, _, isFail, isComplete, _, isVisible = GetJournalQuestConditionValues(questIndex, stepIndex, conditionIndex)
+            if (isVisible ~= false) and not isFail and not isComplete then
+                result = SetMapToQuestCondition(questIndex, stepIndex, conditionIndex)
+                if result ~= SET_MAP_RESULT_FAILED then
+                    targetStep = stepIndex
+                    targetCond = conditionIndex
+                    break
+                end
+            end
+        end
+        if result ~= SET_MAP_RESULT_FAILED then
+            break
+        end
+        if type(IsJournalQuestStepEnding) == "function" and IsJournalQuestStepEnding(questIndex, stepIndex) then
+            result = SetMapToQuestStepEnding(questIndex, stepIndex)
+            if result ~= SET_MAP_RESULT_FAILED then
+                targetStep = stepIndex
+                targetCond = 1
+                break
+            end
+        end
+    end
+
+    if result == SET_MAP_RESULT_FAILED then
+        for stepIndex = (QUEST_MAIN_STEP_INDEX or 1), numSteps do
+            local numConds = (type(GetJournalQuestNumConditions) == "function" and GetJournalQuestNumConditions(questIndex, stepIndex)) or 0
+            for conditionIndex = 1, numConds do
+                result = SetMapToQuestCondition(questIndex, stepIndex, conditionIndex)
+                if result ~= SET_MAP_RESULT_FAILED then
+                    targetStep = stepIndex
+                    targetCond = conditionIndex
+                    break
+                end
+            end
+            if result ~= SET_MAP_RESULT_FAILED then
+                break
+            end
+        end
+    end
+
+    if result == SET_MAP_RESULT_FAILED and type(SetMapToQuestZone) == "function" then
+        result = SetMapToQuestZone(questIndex)
+        targetStep = QUEST_MAIN_STEP_INDEX or 1
+        targetCond = 1
+    end
+
+    if result == SET_MAP_RESULT_FAILED then
+        RestoreMapId(prevMapId)
+        AlertError("Could not locate a map position for the active quest.")
+        return
+    end
+
+    local origMapContentType = (type(GetMapContentType) == "function" and GetMapContentType()) or nil
+    local origMapName = (type(GetMapName) == "function" and GetMapName()) or ""
+    local questZdt = (type(GetJournalQuestZoneDisplayType) == "function" and GetJournalQuestZoneDisplayType(questIndex)) or nil
+    local isDungeonContext = (origMapContentType == MAP_CONTENT_DUNGEON) or IsDungeonOrTrialZoneDisplayType(questZdt)
+
+    if isDungeonContext then
+        local directInstance = FindDungeonOrTrialNodeByMapName(origMapName)
+        if directInstance then
+            RestoreMapId(prevMapId)
+            RecordFavoriteUsedByKey(QUEST_OBJECTIVE_KEY)
+            TravelToWayshrineNode(directInstance.nodeIndex, directInstance.rawName)
+            return
+        end
+    end
+
+    local guard = 0
+    while type(GetMapType) == "function" and GetMapType() == MAPTYPE_SUBZONE and guard < 5 do
+        if type(MapZoomOut) ~= "function" or MapZoomOut() == SET_MAP_RESULT_FAILED then
+            break
+        end
+        guard = guard + 1
+    end
+
+    local questMapId = (type(GetCurrentMapId) == "function" and GetCurrentMapId()) or nil
+    local taskId = RequestJournalQuestConditionAssistance(questIndex, targetStep, targetCond)
+    if not taskId then
+        RestoreMapId(prevMapId)
+        AlertError("Could not request quest objective coordinates.")
+        return
+    end
+
+    local req = {
+        taskId = taskId,
+        questIndex = questIndex,
+        prevMapId = prevMapId,
+        mapId = questMapId,
+        allowDungeonMatch = isDungeonContext,
+    }
+    pendingQuestTravel = req
+    if type(zo_callLater) == "function" then
+        zo_callLater(function()
+            if pendingQuestTravel == req then
+                CancelPendingQuestTravel()
+                AlertError("Timed out locating quest objective.")
+            end
+        end, 2000)
+    end
+end
+
+local function TravelToFavorite(row, overrideJumpOutside)
+    if not row then
+        return
+    end
+    local fav = row.fav
+    if IsQuestEntry(fav) or row.kind == "quest" then
+        TravelToQuestObjective()
+        return
+    end
+    local owner = NormalizeOwner(fav.owner)
+    if owner and (fav.kind == "house" or row.kind == "house") and type(fav.houseId) == "number" and fav.houseId > 0 then
+        TravelToOtherHouse(fav.houseId, owner)
+        return
+    end
+
+    local live = ResolveLiveNode(fav)
+    if not live then
+        AlertError("Could not find fast-travel node for " .. tostring(row.title) .. ".")
+        return
+    end
+
+    if live.kind == "house" and live.houseId and live.houseId > 0 then
+        local jumpOutside = overrideJumpOutside
+        if jumpOutside == nil then
+            jumpOutside = (fav and fav.jumpOutside) and true or false
+        end
+        TravelToOwnHouse(live.houseId, live.rawName, jumpOutside, live.owned)
+        return
+    end
+
+    if not live.known then
+        AlertError("Wayshrine not yet discovered on this character.")
+        return
+    end
+
+    TravelToWayshrineNode(live.nodeIndex, live.rawName)
+end
+
 local function ShowRowContextMenu(ownerCtrl, row)
-    if not row or type(ClearMenu) ~= "function" or type(ShowMenu) ~= "function" then
+    if not row or row.kind == "quest" or IsQuestEntry(row.fav) or type(ClearMenu) ~= "function" or type(ShowMenu) ~= "function" then
         return
     end
     local fav = row.fav
@@ -1061,10 +1473,16 @@ function FavoriteLocations.SetupLocationRow(control, data)
     local live = data.live or ResolveLiveNode(data.fav)
     data.live = live
 
+    local isQuest = (data.kind == "quest")
     local isHouse = (data.kind == "house")
     local owner = data.owner
-    local available = isHouse or (live and live.known)
-    local iconPath = isHouse and HOUSE_ICON or WAYSHRINE_ICON
+    local available
+    if isQuest then
+        available = data.questInfo ~= nil
+    else
+        available = isHouse or (live and live.known)
+    end
+    local iconPath = isQuest and QUEST_ICON or (isHouse and HOUSE_ICON or WAYSHRINE_ICON)
     if iconCtrl and iconCtrl.SetTexture then
         iconCtrl:SetTexture(iconPath)
         if iconCtrl.SetDesaturation then
@@ -1094,12 +1512,14 @@ function FavoriteLocations.SetupLocationRow(control, data)
                 return
             end
             if button == MOUSE_BUTTON_INDEX_LEFT then
-                if available then
+                if isQuest then
+                    TravelToQuestObjective()
+                elseif available then
                     TravelToFavorite(data, nil)
                 else
                     AlertError("Wayshrine not yet discovered on this character.")
                 end
-            elseif button == MOUSE_BUTTON_INDEX_RIGHT then
+            elseif button == MOUSE_BUTTON_INDEX_RIGHT and not isQuest then
                 ShowRowContextMenu(control, data)
             end
         end)
@@ -1108,6 +1528,21 @@ function FavoriteLocations.SetupLocationRow(control, data)
                 return
             end
             local lines = { data.title }
+            if isQuest then
+                if data.questInfo then
+                    lines[#lines + 1] = "Active Quest: " .. (data.displayNote or data.questInfo.questName or "")
+                    local st = SettingsTable()
+                    if st and st.questUseNearestHouse then
+                        lines[#lines + 1] = "Click to travel to the nearest discovered wayshrine or owned house."
+                    else
+                        lines[#lines + 1] = "Click to travel to the nearest discovered wayshrine."
+                    end
+                else
+                    lines[#lines + 1] = "|cFF8888No active quest selected.|r"
+                end
+                ZO_Tooltips_ShowTextTooltip(control, LEFT, table.concat(lines, "\n"))
+                return
+            end
             if (data.displayNote or "") ~= "" then
                 lines[#lines + 1] = "Note: " .. data.displayNote
             elseif data.note ~= "" then
@@ -1154,11 +1589,17 @@ function FavoriteLocations.SetupPanelRow(control, data)
     local editBtn = Child(control, "Edit")
     local removeBtn = Child(control, "Remove")
 
-    local live = data.live or ResolveLiveNode(data.fav)
+    local live = (not IsQuestEntry(data.fav)) and (data.live or ResolveLiveNode(data.fav)) or nil
     data.live = live
+    local isQuest = (data.kind == "quest")
     local isHouse = (data.kind == "house")
     local owner = data.owner
-    local available = isHouse or (live and live.known)
+    local available
+    if isQuest then
+        available = data.questInfo ~= nil
+    else
+        available = isHouse or (live and live.known)
+    end
     local shownNote = data.displayNote or data.note or ""
     local sortByRecent = data.sortByRecent and true or false
     local canMoveUp = (not sortByRecent) and ((data.index or 1) > 1)
@@ -1220,7 +1661,7 @@ function FavoriteLocations.SetupPanelRow(control, data)
     end
 
     if iconCtrl and iconCtrl.SetTexture then
-        iconCtrl:SetTexture(isHouse and HOUSE_ICON or WAYSHRINE_ICON)
+        iconCtrl:SetTexture(isQuest and QUEST_ICON or (isHouse and HOUSE_ICON or WAYSHRINE_ICON))
         if iconCtrl.SetDesaturation then
             iconCtrl:SetDesaturation(available and 0 or 1)
         end
@@ -1269,7 +1710,17 @@ function FavoriteLocations.SetupPanelRow(control, data)
             end)
             travelBtn:SetHandler("OnMouseEnter", function()
                 if type(ZO_Tooltips_ShowTextTooltip) == "function" then
-                    if not available then
+                    if isQuest then
+                        if not available then
+                            ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, "No active quest selected.")
+                        else
+                            local st = SettingsTable()
+                            local tip = (st and st.questUseNearestHouse)
+                                and "Travel to the nearest discovered wayshrine or owned house for your active quest."
+                                or "Travel to the nearest discovered wayshrine for your active quest."
+                            ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, tip)
+                        end
+                    elseif not available then
                         ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, "Not yet discovered on this character.")
                     elseif isHouse and owner then
                         ZO_Tooltips_ShowTextTooltip(travelBtn, TOP, "Visit " .. owner .. "'s house.")
@@ -1289,27 +1740,37 @@ function FavoriteLocations.SetupPanelRow(control, data)
         end
     end
     if editBtn then
-        if editBtn.SetText then
-            editBtn:SetText((isHouse and not owner) and "Edit" or "Edit Note")
+        if editBtn.SetHidden then
+            editBtn:SetHidden(isQuest)
         end
-        if editBtn.SetHandler then
-            editBtn:SetHandler("OnClicked", function()
-                ShowAddOrEditDialog({
-                    key = data.fav.key,
-                    kind = data.kind,
-                    zoneId = data.fav.zoneId,
-                    houseId = data.fav.houseId,
-                    owner = owner,
-                    rawName = data.fav.name,
-                    zoneName = data.fav.zoneName,
-                })
-            end)
+        if not isQuest then
+            if editBtn.SetText then
+                editBtn:SetText((isHouse and not owner) and "Edit" or "Edit Note")
+            end
+            if editBtn.SetHandler then
+                editBtn:SetHandler("OnClicked", function()
+                    ShowAddOrEditDialog({
+                        key = data.fav.key,
+                        kind = data.kind,
+                        zoneId = data.fav.zoneId,
+                        houseId = data.fav.houseId,
+                        owner = owner,
+                        rawName = data.fav.name,
+                        zoneName = data.fav.zoneName,
+                    })
+                end)
+            end
         end
     end
-    if removeBtn and removeBtn.SetHandler then
-        removeBtn:SetHandler("OnClicked", function()
-            RemoveFavoriteByKey(data.fav.key)
-        end)
+    if removeBtn then
+        if removeBtn.SetHidden then
+            removeBtn:SetHidden(isQuest)
+        end
+        if not isQuest and removeBtn.SetHandler then
+            removeBtn:SetHandler("OnClicked", function()
+                RemoveFavoriteByKey(data.fav.key)
+            end)
+        end
     end
 end
 
@@ -1568,6 +2029,16 @@ local function InstallHooks()
             end)
         end
     end
+
+    if FOCUSED_QUEST_TRACKER and type(FOCUSED_QUEST_TRACKER.RegisterCallback) == "function" then
+        FOCUSED_QUEST_TRACKER:RegisterCallback("QuestTrackerAssistStateChanged", function()
+            local st = SettingsTable()
+            if st and st.enableQuestTravel then
+                FavoriteLocations.RefreshLocationsList()
+                FavoriteLocations.RefreshPanelList()
+            end
+        end)
+    end
 end
 
 local function WidenCheckLabel(control)
@@ -1630,6 +2101,42 @@ function FavoriteLocations.BindPanel(panel)
         end
     )
     WidenCheckLabel(Child(panelRef, "CheckSortRecent"))
+
+    local questHouseCheck = Child(panelRef, "CheckQuestHouse")
+    local function SyncQuestHouseState()
+        if questHouseCheck and type(ZO_CheckButton_SetEnableState) == "function" then
+            ZO_CheckButton_SetEnableState(questHouseCheck, st.enableQuestTravel and true or false)
+        end
+    end
+
+    BasaTools.BindCheck(
+        Child(panelRef, "CheckQuestTravel"),
+        "Show 'Travel to Quest Objective' in favorites list",
+        "Include an uneditable 'Travel to Quest Objective' entry in Favorites and the World Map Locations tab that travels to the nearest discovered wayshrine for your active quest.",
+        function()
+            return st.enableQuestTravel and true or false
+        end,
+        function(checked)
+            st.enableQuestTravel = checked and true or false
+            SyncQuestHouseState()
+            RefreshAllViews()
+        end
+    )
+    WidenCheckLabel(Child(panelRef, "CheckQuestTravel"))
+
+    BasaTools.BindCheck(
+        questHouseCheck,
+        "Travel to nearest owned house if closer (outside)",
+        "When using 'Travel to Quest Objective', jump outside one of your owned houses if it is closer than the nearest discovered wayshrine.",
+        function()
+            return st.questUseNearestHouse and true or false
+        end,
+        function(checked)
+            st.questUseNearestHouse = checked and true or false
+        end
+    )
+    WidenCheckLabel(questHouseCheck)
+    SyncQuestHouseState()
 
     local sortBtn = Child(panelRef, "SortAlpha")
     if sortBtn and sortBtn.SetHandler then
@@ -1726,6 +2233,9 @@ function FavoriteLocations.Initialize(savedVars)
     SettingsTable()
     FavoritesList()
     MigrateFromBasaToolsSaved()
+    if SettingsTable().enableQuestTravel then
+        EnsureQuestObjectiveEntry()
+    end
 
     local evTag = ADDON_NAME
     EVENT_MANAGER:RegisterForEvent(evTag, EVENT_PLAYER_ACTIVATED, function()
@@ -1745,6 +2255,27 @@ function FavoriteLocations.Initialize(savedVars)
             RefreshAllViews()
         end)
     end
+    if EVENT_QUEST_POSITION_REQUEST_COMPLETE then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_QUEST_POSITION_REQUEST_COMPLETE, OnQuestPositionRequestComplete)
+    end
+    local function OnQuestListChanged()
+        if SettingsTable().enableQuestTravel then
+            FavoriteLocations.RefreshLocationsList()
+            FavoriteLocations.RefreshPanelList()
+        end
+    end
+    if EVENT_QUEST_ADDED then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_QUEST_ADDED, OnQuestListChanged)
+    end
+    if EVENT_QUEST_REMOVED then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_QUEST_REMOVED, OnQuestListChanged)
+    end
+    if EVENT_QUEST_ADVANCED then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_QUEST_ADVANCED, OnQuestListChanged)
+    end
+    if EVENT_QUEST_COMPLETE then
+        EVENT_MANAGER:RegisterForEvent(evTag, EVENT_QUEST_COMPLETE, OnQuestListChanged)
+    end
 end
 
 EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addonName)
@@ -1759,6 +2290,8 @@ EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addo
             bypassTravelConfirm = false,
             showMapStars = true,
             sortByMostRecent = false,
+            enableQuestTravel = true,
+            questUseNearestHouse = true,
         },
         migratedFromBasaTools = false,
     }

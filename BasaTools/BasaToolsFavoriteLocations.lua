@@ -34,6 +34,7 @@ BasaTools.RegisterTab({
             "Favorited wayshrines and own houses appear with a gold star badge on the World Map and under 'Favorite Wayshrines & Houses' at the top of the map's Locations tab.",
             "Left-click an entry in Locations (or click Travel / Visit here) to travel. Right-click a Locations entry to edit or remove it.",
             "Use the Up/Down arrow buttons here to reorder favorites (Shift-click to move to top/bottom), click Sort A-Z, or enable 'Order favorites by most-recent usage' to automatically float recently visited favorites to the top.",
+            "Enable 'Travel to Quest Objective' (on by default) to include an uneditable entry that fast-travels to the nearest discovered wayshrine (or special fast-travel spot like The Harborage), ports directly into a Group Dungeon / Trial instance when the objective is inside one, or jumps outside the nearest owned house if closer.",
             "Favorites are saved account-wide; wayshrines not yet discovered on an alt character appear dimmed.",
         }, "\n")
     end,

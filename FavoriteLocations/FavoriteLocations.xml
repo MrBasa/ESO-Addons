@@ -140,9 +140,15 @@
                 <Button name="$(parent)CheckSortRecent" inherits="ZO_CheckButton">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckShowStars" relativePoint="BOTTOMLEFT" offsetY="8" />
                 </Button>
+                <Button name="$(parent)CheckQuestTravel" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckSortRecent" relativePoint="BOTTOMLEFT" offsetY="8" />
+                </Button>
+                <Button name="$(parent)CheckQuestHouse" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckQuestTravel" relativePoint="BOTTOMLEFT" offsetX="20" offsetY="6" />
+                </Button>
                 <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="98" />
-                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Intro" relativePoint="BOTTOMRIGHT" offsetY="98" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="150" />
+                    <Anchor point="TOPRIGHT" relativeTo="$(parent)Intro" relativePoint="BOTTOMRIGHT" offsetY="150" />
                     <Dimensions y="4" />
                 </Texture>
                 <Label name="$(parent)ListHeader" font="ZoFontGameBold" color="EEDB8C" text="Saved Favorites">
