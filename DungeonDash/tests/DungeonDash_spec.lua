@@ -8,6 +8,9 @@ Taneth("DungeonDash", function()
     local snap
     local activeStubs
     local nowS
+    local epochS
+    local playedSounds
+    local registeredUpdates
 
     local function StubGlobal(name, val)
         local orig = rawget(REAL_G, name)
@@ -28,14 +31,112 @@ Taneth("DungeonDash", function()
         }
     end
 
+    local function MakeMockLabel()
+        local obj = { text = nil, color = nil, hidden = false, anchors = {} }
+        obj.SetText = function(self, t) self.text = t end
+        obj.GetText = function(self) return self.text end
+        obj.SetColor = function(self, r, g, b, a) self.color = { r, g, b, a } end
+        obj.SetHidden = function(self, h) self.hidden = h end
+        obj.SetAlpha = function(self, a) self.alpha = a end
+        obj.SetTexture = function(self, tex) self.texture = tex end
+        obj.SetLinkEnabled = function() end
+        obj.ClearAnchors = function(self) self.anchors = {} end
+        obj.SetAnchor = function(self, ...) table.insert(self.anchors, { ... }) end
+        obj.SetEdgeColor = function(self, r, g, b, a) self.edgeColor = { r, g, b, a } end
+        return obj
+    end
+
+    local function MakeMockHud()
+        local children = {
+            BG = MakeMockLabel(),
+            Glow1 = MakeMockLabel(),
+            Glow2 = MakeMockLabel(),
+            Glow3 = MakeMockLabel(),
+            StatusIcon = MakeMockLabel(),
+            Title = MakeMockLabel(),
+            Timer = MakeMockLabel(),
+        }
+        local hud = {
+            hidden = true,
+            alpha = 1,
+            movable = true,
+            left = 250,
+            top = 350,
+            anchors = {},
+            children = children,
+        }
+        hud.GetNamedChild = function(_, name) return children[name] end
+        hud.SetHidden = function(self, h) self.hidden = h end
+        hud.IsHidden = function(self) return self.hidden end
+        hud.SetAlpha = function(self, a) self.alpha = a end
+        hud.SetMovable = function(self, m) self.movable = m end
+        hud.GetLeft = function(self) return self.left end
+        hud.GetTop = function(self) return self.top end
+        hud.ClearAnchors = function(self) self.anchors = {} end
+        hud.SetAnchor = function(self, ...) table.insert(self.anchors, { ... }) end
+        return hud
+    end
+
+    local function MakeMockAnimationManager()
+        local stats = { plays = 0, stops = 0, durations = {} }
+        local mgr = {
+            CreateTimeline = function()
+                local anims = {}
+                local tl = {
+                    SetPlaybackType = function() end,
+                    InsertAnimation = function()
+                        local anim = {
+                            SetAlphaValues = function() end,
+                            SetDuration = function(_, ms) table.insert(stats.durations, ms) end,
+                            SetEasingFunction = function() end,
+                        }
+                        table.insert(anims, anim)
+                        return anim
+                    end,
+                    PlayFromStart = function() stats.plays = stats.plays + 1 end,
+                    Stop = function() stats.stops = stats.stops + 1 end,
+                }
+                return tl
+            end,
+        }
+        return mgr, stats
+    end
+
     before_each(function()
         snap = T.SnapshotState()
         activeStubs = {}
         nowS = 100
+        epochS = 10000
+        playedSounds = {}
+        registeredUpdates = {}
+        T.ClearAchievementCache()
         StubGlobal("GetFrameTimeSeconds", function() return nowS end)
-        StubGlobal("PlaySound", function() end)
+        StubGlobal("GetTimeStamp", function() return epochS end)
+        StubGlobal("SOUNDS", {
+            BATTLEGROUND_FINAL_ROUND_STARTING = "start_sfx",
+            BATTLEGROUND_ONE_MINUTE_WARNING = "warn_sfx",
+            BATTLEGROUND_COUNTDOWN_FINISH = "expired_sfx",
+        })
+        StubGlobal("PlaySound", function(key) table.insert(playedSounds, key) end)
+        StubGlobal("EVENT_MANAGER", {
+            RegisterForUpdate = function(_, name, ms, fn)
+                registeredUpdates[name] = { ms = ms, fn = fn }
+            end,
+            UnregisterForUpdate = function(_, name)
+                registeredUpdates[name] = nil
+            end,
+            RegisterForEvent = function() end,
+            UnregisterForEvent = function() end,
+        })
         StubGlobal("DUNGEON_DIFFICULTY_NORMAL", 1)
         StubGlobal("DUNGEON_DIFFICULTY_VETERAN", 2)
+        StubGlobal("ZO_SimpleSceneFragment", nil)
+        StubGlobal("HUD_SCENE", nil)
+        StubGlobal("HUD_UI_SCENE", nil)
+        StubGlobal("DungeonDashHud", nil)
+        StubGlobal("DungeonDashLamStatus", nil)
+        StubGlobal("BasaTools", nil)
+        StubGlobal("CALLBACK_MANAGER", nil)
         T.SetSaved(NewScratchSaved())
     end)
 
@@ -47,7 +148,7 @@ Taneth("DungeonDash", function()
         T.RestoreState(snap)
     end)
 
-    describe("Catalog & Helpers", function()
+    describe("Catalog, Defaults & Helpers", function()
         it("looks up base-game, DLC, and aliased dungeon durations", function()
             local min1 = DD.LookupCatalog(nil, "Fungal Grotto I")
             assert.equals(20, min1)
@@ -80,6 +181,29 @@ Taneth("DungeonDash", function()
             assert.equals(50, T.NormalizeThreshold(99))
         end)
 
+        it("SRTable backfills defaults and clamps hudAlpha to 0.2..1.0", function()
+            T.SetSaved({ hudAlpha = 0.05, warningThreshold = 23 })
+            local sr = T.SRTable()
+            assert.is_true(sr.enabled)
+            assert.is_true(sr.incompleteOnly)
+            assert.is_false(sr.lockHud)
+            assert.is_true(sr.enableSounds)
+            assert.is_true(sr.enablePulse)
+            assert.equals(0.2, sr.hudAlpha)
+            assert.equals(25, sr.warningThreshold)
+            assert.equals(400, sr.hudPos.x)
+            assert.equals(120, sr.hudPos.y)
+
+            T.SetSaved({ hudAlpha = 5.0 })
+            assert.equals(1.0, T.SRTable().hudAlpha)
+
+            T.SetSaved({ hudAlpha = "bad" })
+            assert.equals(0.95, T.SRTable().hudAlpha)
+
+            T.SetSaved(nil)
+            assert.is_nil(T.SRTable())
+        end)
+
         it("formats MM:SS durations and nil minute labels", function()
             assert.equals("00:00", T.FormatTimeMMSS(0))
             assert.equals("01:05", T.FormatTimeMMSS(65))
@@ -110,7 +234,7 @@ Taneth("DungeonDash", function()
         end)
     end)
 
-    describe("Achievement Matching & Eligibility", function()
+    describe("Achievement Matching, Discovery & Eligibility", function()
         it("matches timed speedrun descriptions and rejects no-death achievements", function()
             local ok1, exact1 = T.MatchesSpeedrunDescription(
                 "defeat all bosses in fang lair within 30 minutes.",
@@ -135,6 +259,40 @@ Taneth("DungeonDash", function()
             assert.is_false(ok3)
         end)
 
+        it("scans top-level and subcategory achievements, preferring exact limit match and caching", function()
+            local scanCalls = 0
+            local achs = {
+                [101] = "Complete Fang Lair within 30 minutes without suffering a death.",
+                [102] = "Complete Fang Lair within 45 minutes.",
+                [103] = "Defeat all bosses in Fang Lair within 30 minutes.",
+            }
+            StubGlobal("GetNumAchievementCategories", function()
+                scanCalls = scanCalls + 1
+                return 1
+            end)
+            StubGlobal("GetAchievementCategoryInfo", function() return "", 1, 1 end)
+            StubGlobal("GetAchievementSubCategoryInfo", function() return "", 2 end)
+            StubGlobal("GetAchievementId", function(_, subIdx, achIdx)
+                if subIdx == nil then return 101 end
+                return achIdx == 1 and 102 or 103
+            end)
+            StubGlobal("GetAchievementInfo", function(id) return "Name", achs[id] or "" end)
+
+            local id = T.LookupSpeedrunAchievementId("Fang Lair", 30)
+            assert.equals(103, id)
+            assert.equals(1, scanCalls)
+
+            -- Cached lookup does not re-scan
+            assert.equals(103, T.LookupSpeedrunAchievementId("Fang Lair", 30))
+            assert.equals(1, scanCalls)
+
+            -- Cached miss returns nil without re-scanning
+            assert.is_nil(T.LookupSpeedrunAchievementId("No Such Dungeon", 20))
+            assert.equals(2, scanCalls)
+            assert.is_nil(T.LookupSpeedrunAchievementId("No Such Dungeon", 20))
+            assert.equals(2, scanCalls)
+        end)
+
         it("resolves Trial target time from raidTargetMs when not in dungeon catalog", function()
             local mins, src = T.ResolveZoneSpeedrun({
                 zoneId = 9999,
@@ -145,7 +303,7 @@ Taneth("DungeonDash", function()
             assert.equals("Trial", src)
         end)
 
-        it("enforces enabled, Veteran difficulty, and incompleteOnly checks", function()
+        it("enforces enabled, Veteran difficulty, Trial eligibility, and incompleteOnly checks", function()
             StubGlobal("IsAchievementComplete", function(id) return id == 777 end)
             StubGlobal("GetNumAchievementCategories", function() return 0 end)
 
@@ -174,7 +332,9 @@ Taneth("DungeonDash", function()
             }
             assert.is_false(T.IsZoneEligible(normInfo))
 
-            -- Inject an achievementId via catalog fallback test by overriding LookupCatalog
+            -- No achievement found -> ineligible
+            assert.is_false(T.IsZoneEligible(info))
+
             local origLookup = DD.LookupCatalog
             DD.LookupCatalog = function() return 25, 777 end
             sv.incompleteOnly = true
@@ -183,39 +343,326 @@ Taneth("DungeonDash", function()
 
             sv.incompleteOnly = false
             local okAllowed = T.IsZoneEligible(info)
-            DD.LookupCatalog = origLookup
             assert.is_true(okAllowed)
+
+            -- Trial eligible even if inDungeon is false
+            local trialInfo = {
+                zoneId = 900,
+                zoneName = "Trial",
+                difficulty = 1,
+                inDungeon = false,
+                raidTargetMs = 1800000,
+                raidInProgress = false,
+            }
+            local okTrial, isTrial = T.IsZoneEligible(trialInfo)
+            DD.LookupCatalog = origLookup
+            assert.is_true(okTrial)
+            assert.is_true(isTrial)
         end)
     end)
 
-    describe("General Timer, Preview, Position & LAM Contract", function()
+    describe("Speedrun State Machine, Combat, Reload Recovery & Completion", function()
+        local function SetupVetDungeon(zoneId, zoneName, achId, mins, opts)
+            opts = opts or {}
+            StubGlobal("GetUnitZoneIndex", function() return 1 end)
+            StubGlobal("GetZoneId", function() return zoneId end)
+            StubGlobal("GetZoneNameById", function() return zoneName end)
+            StubGlobal("GetCurrentZoneDungeonDifficulty", function() return opts.difficulty or 2 end)
+            StubGlobal("IsUnitInDungeon", function() return opts.inDungeon ~= false end)
+            StubGlobal("GetRaidTargetTime", function() return opts.raidTargetMs or 0 end)
+            StubGlobal("IsRaidInProgress", function() return opts.raidInProgress or false end)
+            StubGlobal("IsAchievementComplete", function() return false end)
+            StubGlobal("IsUnitInCombat", function(tag)
+                if opts.combatTag then return tag == opts.combatTag end
+                return opts.inCombat or false
+            end)
+            StubGlobal("GetGroupSize", function() return opts.groupSize or 0 end)
+            StubGlobal("GetGroupUnitTagByIndex", function(i) return "group" .. i end)
+            local origLookup = DD.LookupCatalog
+            DD.LookupCatalog = function() return mins, achId end
+            return origLookup
+        end
+
+        it("arms on zone entry, displays Ready, starts on combat, saves activeRun, and plays start sound", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+            T.GetSaved().enableSounds = true
+            local origLookup = SetupVetDungeon(1228, "Black Drake Villa", 500, 25)
+
+            T.EvaluateZone(false)
+            DD.LookupCatalog = origLookup
+
+            local st = T.GetState()
+            assert.equals("ARMED", st.mode)
+            assert.equals(1228, st.zoneId)
+            assert.is_not_nil(registeredUpdates["DungeonDashArmedTick"])
+            assert.equals("Ready (25:00)", hud.children.Timer.text)
+            assert.is_false(hud.hidden)
+
+            -- Group member in combat triggers start via BeginRunning
+            StubGlobal("IsUnitInCombat", function(tag) return tag == "group2" end)
+            StubGlobal("GetGroupSize", function() return 3 end)
+            assert.is_true(T.IsGroupInCombat())
+
+            T.BeginRunning()
+            assert.equals("RUNNING", st.mode)
+            assert.is_nil(registeredUpdates["DungeonDashArmedTick"])
+            assert.is_not_nil(registeredUpdates["DungeonDashTick"])
+            assert.is_not_nil(T.GetSaved().activeRun)
+            assert.equals(1228, T.GetSaved().activeRun.zoneId)
+            assert.equals("start_sfx", playedSounds[1])
+
+            -- Calling BeginRunning again while RUNNING is a no-op
+            local prevStart = st.startTimeS
+            nowS = 200
+            T.BeginRunning()
+            assert.equals(prevStart, st.startTimeS)
+        end)
+
+        it("recovers activeRun on reload within maxAgeS and discards stale or mismatched activeRun", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+            local origLookup = SetupVetDungeon(1228, "Black Drake Villa", 500, 25)
+
+            T.GetSaved().activeRun = {
+                zoneId = 1228,
+                difficulty = 2,
+                startEpochS = epochS - 300,
+                warned = true,
+                expiredSoundPlayed = false,
+            }
+            T.EvaluateZone(true)
+            local st = T.GetState()
+            assert.equals("RUNNING", st.mode)
+            assert.is_true(st.warned)
+            assert.is_true(math.abs((nowS - st.startTimeS) - 300) < 0.01)
+
+            -- Stale activeRun (> limit + 1800s) is cleared and re-armed
+            T.GetSaved().activeRun = {
+                zoneId = 1228,
+                difficulty = 2,
+                startEpochS = epochS - 10000,
+                warned = true,
+                expiredSoundPlayed = true,
+            }
+            T.EvaluateZone(true)
+            assert.equals("ARMED", st.mode)
+            assert.is_nil(T.GetSaved().activeRun)
+            DD.LookupCatalog = origLookup
+        end)
+
+        it("starts immediately in RUNNING when entering a Trial already in progress", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+            local origLookup = SetupVetDungeon(1000, "Cloudrest", 600, 15, {
+                inDungeon = false,
+                raidTargetMs = 900000,
+                raidInProgress = true,
+            })
+            T.EvaluateZone(false)
+            DD.LookupCatalog = origLookup
+            assert.equals("RUNNING", T.GetState().mode)
+            assert.is_true(T.GetState().isTrial)
+        end)
+
+        it("freezes elapsed time on FinishActiveRun, resets inside/outside, and keeps general timer on zone exit", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+            StubGlobal("CHAT_ROUTER", { AddSystemMessage = function() end, AddDebugMessage = rawget(REAL_G, "CHAT_ROUTER") and rawget(REAL_G, "CHAT_ROUTER").AddDebugMessage or function() end })
+            local origLookup = SetupVetDungeon(1228, "Black Drake Villa", 500, 10)
+
+            T.EvaluateZone(false)
+            T.BeginRunning()
+            nowS = nowS + 120
+            T.FinishActiveRun()
+            assert.equals("FINISHED", T.GetState().mode)
+            assert.is_nil(T.GetSaved().activeRun)
+            assert.is_nil(registeredUpdates["DungeonDashTick"])
+            assert.equals("08:00", hud.children.Timer.text)
+
+            -- Advancing clock does not change frozen FINISHED readout
+            nowS = nowS + 60
+            T.UpdateHudDisplay()
+            assert.equals("08:00", hud.children.Timer.text)
+
+            -- Reset inside eligible zone re-arms
+            DD.Reset()
+            assert.equals("ARMED", T.GetState().mode)
+
+            -- Leaving eligible zone resets speedrun to IDLE
+            StubGlobal("IsUnitInDungeon", function() return false end)
+            StubGlobal("GetRaidTargetTime", function() return 0 end)
+            T.EvaluateZone(false)
+            assert.equals("IDLE", T.GetState().mode)
+
+            -- General timer persists when outside eligible instance
+            DD.StartGeneral(5)
+            T.EvaluateZone(false)
+            assert.equals("RUNNING", T.GetState().mode)
+            assert.is_true(T.GetState().isGeneral)
+            DD.LookupCatalog = origLookup
+        end)
+    end)
+
+    describe("Warning Threshold, Expiry, Pulse & Sound Triggers", function()
+        it("triggers warning sound & pulse once, accelerates pulse, and triggers expired sound & negative time", function()
+            local hud = MakeMockHud()
+            local animMgr, stats = MakeMockAnimationManager()
+            StubGlobal("DungeonDashHud", hud)
+            StubGlobal("ANIMATION_MANAGER", animMgr)
+            StubGlobal("ANIMATION_PLAYBACK_PING_PONG", 1)
+            StubGlobal("LOOP_INDEFINITELY", -1)
+            StubGlobal("ANIMATION_ALPHA", 1)
+            StubGlobal("ZO_EaseInOutQuadratic", function(p) return p end)
+
+            local sv = T.GetSaved()
+            sv.enableSounds = true
+            sv.enablePulse = true
+            sv.warningThreshold = 20
+
+            DD.StartGeneral(10) -- 600s; warn window <= 120s
+            assert.equals(0, #playedSounds)
+            assert.is_false(T.GetPulseState().active)
+            assert.is_true(hud.children.Glow1.hidden)
+
+            -- Enter warning window (100s remaining)
+            nowS = nowS + 500
+            T.UpdateHudDisplay()
+            assert.equals(1, #playedSounds)
+            assert.equals("warn_sfx", playedSounds[1])
+            assert.is_true(T.GetState().warned)
+            assert.is_true(T.GetPulseState().active)
+            assert.is_false(hud.children.Glow1.hidden)
+            assert.equals(1, stats.plays)
+            local firstDuration = T.GetPulseState().durationMs
+
+            -- Second tick in warning window does not replay warning sound; pulse speeds up
+            nowS = nowS + 60 -- 40s remaining
+            T.UpdateHudDisplay()
+            assert.equals(1, #playedSounds)
+            assert.is_true(T.GetPulseState().durationMs < firstDuration)
+
+            -- Cross expiry (-15s remaining)
+            nowS = nowS + 55
+            T.UpdateHudDisplay()
+            assert.equals(2, #playedSounds)
+            assert.equals("expired_sfx", playedSounds[2])
+            assert.is_true(T.GetState().expiredSoundPlayed)
+            assert.equals("-00:15", hud.children.Timer.text)
+            assert.is_false(T.GetPulseState().active)
+            assert.is_true(hud.children.Glow1.hidden)
+            assert.equals(1, stats.stops)
+
+            -- Repeat tick past expiry does not replay expired sound
+            nowS = nowS + 10
+            T.UpdateHudDisplay()
+            assert.equals(2, #playedSounds)
+        end)
+
+        it("suppresses pulse when enablePulse=false or warningThreshold=0 and suppresses sounds when enableSounds=false", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+            local sv = T.GetSaved()
+            sv.enableSounds = false
+            sv.enablePulse = false
+            sv.warningThreshold = 20
+
+            DD.StartGeneral(10)
+            nowS = nowS + 550 -- 50s remaining
+            T.UpdateHudDisplay()
+            assert.equals(0, #playedSounds)
+            assert.is_false(T.GetPulseState().active)
+            assert.is_true(hud.children.Glow1.hidden)
+
+            sv.enablePulse = true
+            sv.warningThreshold = 0
+            T.UpdateHudDisplay()
+            assert.is_false(T.GetPulseState().active)
+        end)
+    end)
+
+    describe("HUD Formatting, Alpha, Lock, Position & General Timer", function()
         it("starts general countdown or stopwatch and stops cleanly", function()
-            StubGlobal("CHAT_ROUTER", { AddSystemMessage = function() end })
+            StubGlobal("CHAT_ROUTER", { AddSystemMessage = function() end, AddDebugMessage = rawget(REAL_G, "CHAT_ROUTER") and rawget(REAL_G, "CHAT_ROUTER").AddDebugMessage or function() end })
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
             DD.StartGeneral(10)
             local st = T.GetState()
             assert.equals("RUNNING", st.mode)
             assert.is_true(st.isGeneral)
             assert.equals(10, st.limitMinutes)
             assert.equals("General", st.limitSource)
+            assert.equals("Timer", hud.children.Title.text)
+            assert.is_true(hud.children.StatusIcon.hidden)
 
             DD.StartGeneral("")
             st = T.GetState()
             assert.equals("RUNNING", st.mode)
             assert.is_nil(st.limitMinutes)
             assert.equals("Stopwatch", st.limitSource)
+            assert.equals("Stopwatch", hud.children.Title.text)
 
             DD.Stop()
             st = T.GetState()
             assert.is_true(st.stopped)
+            assert.is_true(hud.hidden)
         end)
 
-        it("resets HUD position and toggles preview only when idle", function()
-            StubGlobal("CHAT_ROUTER", { AddSystemMessage = function() end })
+        it("renders speedrun HUD achievement link fallback and completion status icon", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+            local st = T.GetState()
+            st.mode = "RUNNING"
+            st.stopped = false
+            st.isGeneral = false
+            st.isTrial = false
+            st.zoneName = "Fang Lair"
+            st.difficulty = 2
+            st.limitMinutes = 30
+            st.startTimeS = nowS
+            st.achievementId = 1234
+            st.achievementLink = nil
+            st.achievementCompleted = false
+
+            T.UpdateHudDisplay()
+            assert.is_false(hud.children.StatusIcon.hidden)
+            assert.is_not_nil(hud.children.StatusIcon.texture:find("decline_up", 1, true))
+            assert.equals("Fang Lair (Vet)", hud.children.Title.text)
+
+            st.achievementCompleted = true
+            st.achievementLink = "|H1:achievement:1234:0:0|h|h"
+            T.UpdateHudDisplay()
+            assert.is_not_nil(hud.children.StatusIcon.texture:find("accept_up", 1, true))
+            assert.equals("|H1:achievement:1234:0:0|h|h", hud.children.Title.text)
+        end)
+
+        it("applies HUD alpha, lock, save position, reset position, and preview toggle", function()
+            StubGlobal("CHAT_ROUTER", { AddSystemMessage = function() end, AddDebugMessage = rawget(REAL_G, "CHAT_ROUTER") and rawget(REAL_G, "CHAT_ROUTER").AddDebugMessage or function() end })
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
             local sv = T.GetSaved()
+
+            sv.hudAlpha = 0.65
+            T.ApplyHudAlpha()
+            assert.equals(1, hud.alpha)
+            assert.equals(0.65, hud.children.BG.alpha)
+
+            sv.lockHud = true
+            T.ApplyHudLock()
+            assert.is_false(hud.movable)
+            sv.lockHud = false
+            T.ApplyHudLock()
+            assert.is_true(hud.movable)
+
+            T.SaveHudPos()
+            assert.equals(250, sv.hudPos.x)
+            assert.equals(350, sv.hudPos.y)
+
             sv.hudPos = { x = 900, y = 700 }
             DD.ResetHudPosition()
             assert.equals(400, sv.hudPos.x)
             assert.equals(120, sv.hudPos.y)
+            assert.equals(1, #hud.anchors)
 
             local st = T.GetState()
             st.mode = "IDLE"
@@ -223,6 +670,9 @@ Taneth("DungeonDash", function()
             assert.is_false(T.IsPreviewActive())
             DD.TogglePreview()
             assert.is_true(T.IsPreviewActive())
+            assert.is_false(hud.hidden)
+            assert.equals("15:00", hud.children.Timer.text)
+            assert.is_true(hud.children.StatusIcon.hidden)
             DD.TogglePreview()
             assert.is_false(T.IsPreviewActive())
 
@@ -230,6 +680,77 @@ Taneth("DungeonDash", function()
             st.stopped = false
             DD.TogglePreview()
             assert.is_false(T.IsPreviewActive())
+        end)
+    end)
+
+    describe("Slash Commands & LAM Contract", function()
+        it("dispatches /dungeondash subcommands cleanly inside and outside eligible instances", function()
+            local messages = {}
+            local opened = 0
+            local resets = 0
+            local stops = 0
+            local origOpen = DD.OpenSettings
+            local origReset = DD.Reset
+            local origStop = DD.Stop
+            DD.OpenSettings = function() opened = opened + 1 end
+            DD.Reset = function() resets = resets + 1 end
+            DD.Stop = function() stops = stops + 1 end
+            StubGlobal("CHAT_ROUTER", {
+                AddSystemMessage = function(_, msg) table.insert(messages, msg) end,
+                AddDebugMessage = rawget(REAL_G, "CHAT_ROUTER") and rawget(REAL_G, "CHAT_ROUTER").AddDebugMessage or function() end,
+            })
+            StubGlobal("IsUnitInDungeon", function() return false end)
+            StubGlobal("GetRaidTargetTime", function() return 0 end)
+            StubGlobal("IsRaidInProgress", function() return false end)
+
+            T.HandleSlashCommand("")
+            T.HandleSlashCommand("  SETTINGS  ")
+            assert.equals(2, opened)
+
+            T.HandleSlashCommand("help")
+            assert.is_not_nil(messages[1]:find("usage", 1, true))
+
+            T.HandleSlashCommand("reset")
+            T.HandleSlashCommand("stop")
+            assert.equals(1, resets)
+            assert.equals(1, stops)
+
+            T.HandleSlashCommand("start")
+            assert.is_true(T.GetState().isGeneral)
+            assert.is_nil(T.GetState().limitMinutes)
+
+            T.HandleSlashCommand("start 15")
+            assert.equals(15, T.GetState().limitMinutes)
+
+            T.HandleSlashCommand("25")
+            assert.equals(25, T.GetState().limitMinutes)
+
+            T.HandleSlashCommand("0")
+            T.HandleSlashCommand("-5")
+            T.HandleSlashCommand("start 0")
+            assert.equals(25, T.GetState().limitMinutes)
+            assert.is_not_nil(messages[#messages]:find("positive", 1, true))
+
+            T.HandleSlashCommand("foobar")
+            assert.is_not_nil(messages[#messages]:find("usage", 1, true))
+
+            -- Inside eligible instance, start 15 does not override
+            local origLookup = DD.LookupCatalog
+            DD.LookupCatalog = function() return 20, 999 end
+            StubGlobal("GetUnitZoneIndex", function() return 1 end)
+            StubGlobal("GetZoneId", function() return 10 end)
+            StubGlobal("GetZoneNameById", function() return "Fungal Grotto I" end)
+            StubGlobal("GetCurrentZoneDungeonDifficulty", function() return 2 end)
+            StubGlobal("IsUnitInDungeon", function() return true end)
+            StubGlobal("IsAchievementComplete", function() return false end)
+            local prevCount = #messages
+            T.HandleSlashCommand("start 15")
+            DD.LookupCatalog = origLookup
+            DD.OpenSettings = origOpen
+            DD.Reset = origReset
+            DD.Stop = origStop
+            assert.equals(prevCount + 1, #messages)
+            assert.is_not_nil(messages[#messages]:find("usage", 1, true))
         end)
 
         it("disables Pulse checkbox when warningThreshold is 0 in GetLamOptions", function()

@@ -1228,11 +1228,22 @@ end
 LibScanner._test = {
     AddManifestDependencyTokensToSet = AddManifestDependencyTokensToSet,
     SanitizeMarkup = SanitizeMarkup,
+    SanitizeForPanelText = SanitizeForPanelText,
+    SanitizeForEditBox = SanitizeForEditBox,
+    ReadManifestDependsOptional = ReadManifestDependsOptional,
+    PutCommaSeparatedFolderNamesInChat = PutCommaSeparatedFolderNamesInChat,
+    SetupRow = SetupRow,
     ColorizeLine = ColorizeLine,
     SortAddonData = SortAddonData,
     RunScan = RunScan,
     GetAddonData = function()
         return addonData
+    end,
+    GetLibsOutputLines = function()
+        return libsOutputLines
+    end,
+    GetLastManifestReadCount = function()
+        return lastManifestReadCount
     end,
     GetLatestBrokenDeps = function()
         return latestBrokenDeps

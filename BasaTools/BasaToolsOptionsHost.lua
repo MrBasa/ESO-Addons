@@ -753,3 +753,10 @@ end
 function BasaTools.LayoutOptionsTab(tabId)
     LayoutHost(tabId)
 end
+
+OptionsHost._test = {
+    GetHost = function(tabId) return hosts[tabId] end,
+    ClearHost = function(tabId) hosts[tabId] = nil end,
+    FormatSliderValue = FormatSliderValue,
+    EvalDisabled = EvalDisabled,
+}

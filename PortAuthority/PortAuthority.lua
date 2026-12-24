@@ -2414,6 +2414,28 @@ PortAuthority._test = {
     IsDungeonOrTrialNode = IsDungeonOrTrialNode,
     EnsureQuestObjectiveEntry = EnsureQuestObjectiveEntry,
     RefreshNodeCache = RefreshNodeCache,
+    SettingsTable = SettingsTable,
+    FavoritesList = FavoritesList,
+    SaveFavoriteFromDialog = SaveFavoriteFromDialog,
+    ResolveLiveNode = ResolveLiveNode,
+    ExtractLinkAndButton = ExtractLinkAndButton,
+    TryHandleHousingLinkRightClick = TryHandleHousingLinkRightClick,
+    FindDungeonOrTrialNodeByMapName = FindDungeonOrTrialNodeByMapName,
+    TravelToQuestObjective = TravelToQuestObjective,
+    OnQuestPositionRequestComplete = OnQuestPositionRequestComplete,
+    CancelPendingQuestTravel = CancelPendingQuestTravel,
+    GetPendingQuestTravel = function()
+        return pendingQuestTravel
+    end,
+    CanRecallCheck = CanRecallCheck,
+    TravelToWayshrineNode = TravelToWayshrineNode,
+    TravelToOwnHouse = TravelToOwnHouse,
+    TravelToOtherHouse = TravelToOtherHouse,
+    TravelToFavorite = TravelToFavorite,
+    ApplyFavoritesToLocationsList = ApplyFavoritesToLocationsList,
+    UpdatePinStar = UpdatePinStar,
+    HidePinStar = HidePinStar,
+    TryShowMapPinContextMenu = TryShowMapPinContextMenu,
     GetSaved = function()
         return saved
     end,
@@ -2422,6 +2444,39 @@ PortAuthority._test = {
     end,
     GetQuestObjectiveKey = function()
         return QUEST_OBJECTIVE_KEY
+    end,
+    ResetCache = function()
+        nodesByKey = {}
+        nodesByName = {}
+        nodesByIndex = {}
+        nodesByPOI = {}
+        cacheBuilt = false
+    end,
+    SnapshotState = function()
+        return {
+            saved = saved,
+            pendingQuestTravel = pendingQuestTravel,
+            nodesByKey = nodesByKey,
+            nodesByName = nodesByName,
+            nodesByIndex = nodesByIndex,
+            nodesByPOI = nodesByPOI,
+            cacheBuilt = cacheBuilt,
+            locationsTypesReady = locationsTypesReady,
+            mountedViews = mountedViews,
+            mountedViewCount = mountedViewCount,
+        }
+    end,
+    RestoreState = function(snap)
+        saved = snap.saved
+        pendingQuestTravel = snap.pendingQuestTravel
+        nodesByKey = snap.nodesByKey
+        nodesByName = snap.nodesByName
+        nodesByIndex = snap.nodesByIndex
+        nodesByPOI = snap.nodesByPOI
+        cacheBuilt = snap.cacheBuilt
+        locationsTypesReady = snap.locationsTypesReady
+        mountedViews = snap.mountedViews
+        mountedViewCount = snap.mountedViewCount
     end,
 }
 

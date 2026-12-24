@@ -23,14 +23,12 @@
     ],
     "tasks": [
         {
-            "label": "Deploy: Steam ESO addons",
-            "detail": "Copy repo add-ons with valid manifests into Steam Proton live/AddOns",
+            "label": "Deploy: Full BasaTools (debug + tests)",
+            "detail": "Deploy BasaTools, all standalone add-ons/libs, *_Tests libraries, and Taneth (prunes stale files)",
             "type": "process",
             "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
-            "group": {
-                "kind": "build",
-                "isDefault": true
-            },
+            "args": ["--prune", "--with-tests"],
+            "group": "build",
             "problemMatcher": [],
             "presentation": {
                 "echo": false,
@@ -42,11 +40,46 @@
             }
         },
         {
-            "label": "Deploy: Steam ESO addons (with Taneth tests)",
-            "detail": "Copy repo add-ons and *_Tests libraries into Steam Proton live/AddOns",
+            "label": "Deploy: Full BasaTools (non-debug)",
+            "detail": "Deploy BasaTools and all standalone add-ons/libs without tests or Taneth (prunes excluded & stale files)",
             "type": "process",
             "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
-            "args": ["--prune", "--with-tests"],
+            "args": ["--prune"],
+            "group": "build",
+            "problemMatcher": [],
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true
+            }
+        },
+        {
+            "label": "Deploy: Standalone & libs (debug + tests)",
+            "detail": "Deploy only standalone add-ons/libs, their *_Tests libraries, and Taneth (prunes BasaTools & stale files)",
+            "type": "process",
+            "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
+            "args": ["--standalone-only", "--prune", "--with-tests"],
+            "group": "build",
+            "problemMatcher": [],
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true
+            }
+        },
+        {
+            "label": "Deploy: Standalone & libs (non-debug)",
+            "detail": "Deploy only standalone add-ons/libs without BasaTools, tests, or Taneth (prunes excluded & stale files)",
+            "type": "process",
+            "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
+            "args": ["--standalone-only", "--prune"],
+            "group": "build",
             "problemMatcher": [],
             "presentation": {
                 "echo": false,

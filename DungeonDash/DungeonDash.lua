@@ -1355,6 +1355,17 @@ local function HandleSlashCommand(arg)
     ChatSystem(lang.CHAT_USAGE or "DungeonDash usage: /dungeondash [settings | help | reset | stop | start [minutes] | <minutes>]")
 end
 
+local function FinishActiveRun()
+    ClearActiveRun()
+    if state.mode == STATE_RUNNING then
+        state.mode = STATE_FINISHED
+        state.endTimeS = GetFrameTimeSeconds()
+        StopTick()
+        UpdateHudDisplay()
+        UpdatePanelMode()
+    end
+end
+
 function DungeonDash.Initialize(savedVars)
     saved = savedVars
     SRTable()
@@ -1387,17 +1398,6 @@ function DungeonDash.Initialize(savedVars)
                 BeginRunning()
             end
         end)
-
-        local function FinishActiveRun()
-            ClearActiveRun()
-            if state.mode == STATE_RUNNING then
-                state.mode = STATE_FINISHED
-                state.endTimeS = GetFrameTimeSeconds()
-                StopTick()
-                UpdateHudDisplay()
-                UpdatePanelMode()
-            end
-        end
 
         EVENT_MANAGER:RegisterForEvent(EVENT_TAG, EVENT_RAID_TRIAL_COMPLETE, FinishActiveRun)
         EVENT_MANAGER:RegisterForEvent(EVENT_TAG, EVENT_RAID_TRIAL_FAILED, FinishActiveRun)
@@ -1436,6 +1436,26 @@ DungeonDash._test = {
     ResolveZoneSpeedrun = ResolveZoneSpeedrun,
     IsZoneEligible = IsZoneEligible,
     GetStatusText = GetStatusText,
+    SRTable = SRTable,
+    LookupSpeedrunAchievementId = LookupSpeedrunAchievementId,
+    IsGroupInCombat = IsGroupInCombat,
+    EvaluateZone = EvaluateZone,
+    ArmForZone = ArmForZone,
+    BeginRunning = BeginRunning,
+    FinishActiveRun = FinishActiveRun,
+    ResetToIdle = ResetToIdle,
+    UpdateHudDisplay = UpdateHudDisplay,
+    ApplyHudAlpha = ApplyHudAlpha,
+    ApplyHudLock = ApplyHudLock,
+    RestoreHudPos = RestoreHudPos,
+    SaveHudPos = SaveHudPos,
+    HandleSlashCommand = HandleSlashCommand,
+    GetPulseState = function()
+        return pulseState
+    end,
+    ClearAchievementCache = function()
+        achievementCache = {}
+    end,
     GetSaved = function()
         return saved
     end,
@@ -1453,9 +1473,20 @@ DungeonDash._test = {
         for k, v in pairs(state) do
             stateCopy[k] = v
         end
+        local pulseCopy = {}
+        for k, v in pairs(pulseState) do
+            pulseCopy[k] = v
+        end
+        local achCopy = {}
+        for k, v in pairs(achievementCache) do
+            achCopy[k] = v
+        end
         return {
             saved = saved,
             state = stateCopy,
+            pulseState = pulseCopy,
+            achievementCache = achCopy,
+            hudFragment = hudFragment,
             previewActive = previewActive,
             generalMinutesText = generalMinutesText,
         }
@@ -1470,6 +1501,14 @@ DungeonDash._test = {
         for k, v in pairs(snap.state) do
             state[k] = v
         end
+        for k in pairs(pulseState) do
+            pulseState[k] = nil
+        end
+        for k, v in pairs(snap.pulseState) do
+            pulseState[k] = v
+        end
+        achievementCache = snap.achievementCache
+        hudFragment = snap.hudFragment
         previewActive = snap.previewActive
         generalMinutesText = snap.generalMinutesText
     end,

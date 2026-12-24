@@ -963,6 +963,69 @@ local function InitWritMatch()
     GetLogger():Info("loaded")
 end
 
+WritMatch._test = {
+    ParseSmithingWrit = ParseSmithingWrit,
+    ExpectedItemLink = ExpectedItemLink,
+    ItemMatchesWrit = ItemMatchesWrit,
+    IsPlayerCrafted = IsPlayerCrafted,
+    FindGear = FindGear,
+    WantString = WantString,
+    RequestHint = RequestHint,
+    IsCraftNew = IsCraftNew,
+    CollectOrphans = CollectOrphans,
+    OrphanHint = OrphanHint,
+    CountOwnImproves = CountOwnImproves,
+    RefreshImproveSlots = RefreshImproveSlots,
+    CancelAllCraftNew = CancelAllCraftNew,
+    ClearWritWorthyQueuedFlags = ClearWritWorthyQueuedFlags,
+    IsAlreadyComplete = IsAlreadyComplete,
+    MarkComplete = MarkComplete,
+    GetExpertiseRank = GetExpertiseRank,
+    TryKick = TryKick,
+    KickImprove = KickImprove,
+    EnsureOwnLLC = EnsureOwnLLC,
+    Reconcile = Reconcile,
+    DumpQueues = DumpQueues,
+    CancelCraftNews = CancelCraftNews,
+    CancelOrphans = CancelOrphans,
+    BuildWritStationMap = BuildWritStationMap,
+    GetKickName = function()
+        return KICK_NAME
+    end,
+    GetKickState = function()
+        return kickPending, kickTries
+    end,
+    SetKickState = function(pending, tries)
+        kickPending = pending and true or false
+        kickTries = tries or 0
+    end,
+    SetOwnLLC = function(tbl)
+        ownLLC = tbl
+    end,
+    ClearWritStationMap = function()
+        writStationByName = nil
+    end,
+    SnapshotState = function()
+        return {
+            outputSink = outputSink,
+            ownLLC = ownLLC,
+            writStationByName = writStationByName,
+            kickPending = kickPending,
+            kickTries = kickTries,
+        }
+    end,
+    RestoreState = function(snap)
+        if EVENT_MANAGER and type(EVENT_MANAGER.UnregisterForUpdate) == "function" then
+            EVENT_MANAGER:UnregisterForUpdate(KICK_NAME)
+        end
+        outputSink = snap.outputSink
+        ownLLC = snap.ownLLC
+        writStationByName = snap.writStationByName
+        kickPending = snap.kickPending
+        kickTries = snap.kickTries
+    end,
+}
+
 BasaTools = BasaTools or {}
 if type(BasaTools.RegisterTab) == "function" then
     BasaTools.RegisterTab({

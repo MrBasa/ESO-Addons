@@ -1,0 +1,7 @@
+## Title: BasaTools Core & WritMatch Tests
+## APIVersion: 101050 101051
+## IsLibrary: true
+## DependsOn: Taneth BasaTools
+
+BasaToolsWritMatch_spec.lua
+BasaToolsCore_spec.lua

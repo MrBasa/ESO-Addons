@@ -103,6 +103,9 @@ function MaterialWorld.ToggleWindow()
 end
 
 local function RegisterLamPanel()
+    if S.lamPanel then
+        return
+    end
     local lam = rawget(_G, "LibAddonMenu2")
     if not lam or type(lam.RegisterAddonPanel) ~= "function" then
         return

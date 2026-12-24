@@ -754,6 +754,17 @@ function BasaTools.Toggle()
     end
 end
 
+local OUR_TANETH_SUITES = {
+    "LibLootTracker",
+    "BasaTools LootTrack",
+    "BasaTools WritMatch",
+    "BasaTools Core",
+    "PortAuthority",
+    "DungeonDash",
+    "MaterialWorld",
+    "LibScanner",
+}
+
 local function BuildSlashCommands()
     local cmds = {
         { cmd = "/basatools", desc = "Toggle the BasaTools window." },
@@ -777,7 +788,10 @@ local function BuildSlashCommands()
         cmds[#cmds + 1] = { cmd = "/libscan  |  /libscanexport  |  /libscandebug", desc = "Scan installed add-ons and export TSV snapshots." }
     end
     if type(rawget(_G, "Taneth")) == "table" then
-        cmds[#cmds + 1] = { cmd = "/bttest [suite|all]", desc = "Run our 6 Taneth suites (or a named suite / all) and save results." }
+        cmds[#cmds + 1] = {
+            cmd = "/bttest [suite|all]",
+            desc = string.format("Run our %d Taneth suites (or a named suite / all) and save results.", #OUR_TANETH_SUITES),
+        }
     end
     return cmds
 end
@@ -1070,15 +1084,6 @@ local function StripColors(text)
     return s
 end
 
-local OUR_TANETH_SUITES = {
-    "LibLootTracker",
-    "BasaTools LootTrack",
-    "PortAuthority",
-    "DungeonDash",
-    "MaterialWorld",
-    "LibScanner",
-}
-
 local function PrintChat(msg)
     local chatRouter = rawget(_G, "CHAT_ROUTER")
     if type(chatRouter) == "table" and type(chatRouter.AddSystemMessage) == "function" then
@@ -1086,6 +1091,96 @@ local function PrintChat(msg)
     elseif type(d) == "function" then
         d(msg)
     end
+end
+
+local function RecordTanethDebugMessage(message)
+    if tanethCapturing and type(message) == "string" then
+        local clean = StripColors(message)
+        if #clean > 1800 then
+            clean = string.sub(clean, 1, 1800) .. "... (truncated)"
+        end
+        tanethCapturedErrors[#tanethCapturedErrors + 1] = clean
+    end
+end
+
+local function HandleTanethResultDialog(name)
+    if name ~= "Taneth_Result" then
+        return
+    end
+    tanethCapturing = false
+    local capturedErrors = tanethCapturedErrors
+    tanethCapturedErrors = {}
+
+    local dialogs = rawget(_G, "ESO_Dialogs")
+    local dialog = dialogs and dialogs[name]
+    local rawText = dialog and dialog.mainText and dialog.mainText.text
+    if type(rawText) ~= "string" then
+        return
+    end
+
+    local cleanText = StripColors(rawText)
+    local lines = {}
+    for line in string.gmatch(cleanText .. "\n", "([^\n]*)\n") do
+        lines[#lines + 1] = string.gsub(line, "%s+$", "")
+    end
+
+    local ts = (type(GetTimeStamp) == "function" and GetTimeStamp()) or 0
+    local dt = ""
+    if type(GetDateStringFromTimestamp) == "function" and type(GetTimeString) == "function" then
+        dt = GetDateStringFromTimestamp(ts) .. " " .. GetTimeString()
+    end
+
+    if type(saved) == "table" then
+        saved.tanethLastRun = {
+            timestamp = ts,
+            dateTime = dt,
+            summary = cleanText,
+            lines = lines,
+            errors = capturedErrors,
+        }
+    end
+
+    local logger = GetLogger()
+    for i = 1, #lines do
+        if lines[i] ~= "" then
+            logger:Info("[Taneth] " .. lines[i])
+        end
+    end
+    for i = 1, #capturedErrors do
+        logger:Warn("[Taneth Error] " .. capturedErrors[i])
+    end
+
+    local currentSuite = nil
+    local failedSuite = false
+    local suiteCount = 0
+    for i = 1, #lines do
+        local line = lines[i]
+        local okName = string.match(line, "^Results for suite '([^']+)':$")
+        local failName = string.match(line, "^Failed to run suite '([^']+)':$")
+        if okName then
+            currentSuite = okName
+            failedSuite = false
+        elseif failName then
+            currentSuite = failName
+            failedSuite = true
+            suiteCount = suiteCount + 1
+        elseif failedSuite and line ~= "" then
+            PrintChat(string.format("|cFF69B4[BasaTools]|r |cFF6655%s|r: %s", currentSuite or "Suite", line))
+            failedSuite = false
+        else
+            local _, _, failures, errors = string.match(line, "^(%d+) successes / (%d+) pending / (%d+) failures / (%d+) errors")
+            if failures and errors then
+                local color = (tonumber(failures) == 0 and tonumber(errors) == 0) and "|c59D959" or "|cFF6655"
+                PrintChat(string.format("|cFF69B4[BasaTools]|r %s%s|r: %s", color, currentSuite or "Suite", line))
+                suiteCount = suiteCount + 1
+            end
+        end
+    end
+
+    PrintChat(string.format(
+        "|cFF69B4[BasaTools]|r Taneth complete (%d suite(s)) — saved to BasaToolsSaved.tanethLastRun. Run /reloadui to flush to disk.",
+        suiteCount
+    ))
 end
 
 local function InstallTanethRecorder()
@@ -1122,95 +1217,13 @@ local function InstallTanethRecorder()
     local chatRouter = rawget(_G, "CHAT_ROUTER")
     if type(chatRouter) == "table" and type(chatRouter.AddDebugMessage) == "function" then
         ZO_PreHook(chatRouter, "AddDebugMessage", function(_, message)
-            if tanethCapturing and type(message) == "string" then
-                local clean = StripColors(message)
-                if #clean > 1800 then
-                    clean = string.sub(clean, 1, 1800) .. "... (truncated)"
-                end
-                tanethCapturedErrors[#tanethCapturedErrors + 1] = clean
-            end
+            RecordTanethDebugMessage(message)
         end)
     end
 
     if type(rawget(_G, "ZO_Dialogs_ShowPlatformDialog")) == "function" then
         ZO_PreHook("ZO_Dialogs_ShowPlatformDialog", function(name)
-            if name ~= "Taneth_Result" then
-                return
-            end
-            tanethCapturing = false
-            local capturedErrors = tanethCapturedErrors
-            tanethCapturedErrors = {}
-
-            local dialogs = rawget(_G, "ESO_Dialogs")
-            local dialog = dialogs and dialogs[name]
-            local rawText = dialog and dialog.mainText and dialog.mainText.text
-            if type(rawText) ~= "string" then
-                return
-            end
-
-            local cleanText = StripColors(rawText)
-            local lines = {}
-            for line in string.gmatch(cleanText .. "\n", "([^\n]*)\n") do
-                lines[#lines + 1] = string.gsub(line, "%s+$", "")
-            end
-
-            local ts = (type(GetTimeStamp) == "function" and GetTimeStamp()) or 0
-            local dt = ""
-            if type(GetDateStringFromTimestamp) == "function" and type(GetTimeString) == "function" then
-                dt = GetDateStringFromTimestamp(ts) .. " " .. GetTimeString()
-            end
-
-            if type(saved) == "table" then
-                saved.tanethLastRun = {
-                    timestamp = ts,
-                    dateTime = dt,
-                    summary = cleanText,
-                    lines = lines,
-                    errors = capturedErrors,
-                }
-            end
-
-            local logger = GetLogger()
-            for i = 1, #lines do
-                if lines[i] ~= "" then
-                    logger:Info("[Taneth] " .. lines[i])
-                end
-            end
-            for i = 1, #capturedErrors do
-                logger:Warn("[Taneth Error] " .. capturedErrors[i])
-            end
-
-            local currentSuite = nil
-            local failedSuite = false
-            local suiteCount = 0
-            for i = 1, #lines do
-                local line = lines[i]
-                local okName = string.match(line, "^Results for suite '([^']+)':$")
-                local failName = string.match(line, "^Failed to run suite '([^']+)':$")
-                if okName then
-                    currentSuite = okName
-                    failedSuite = false
-                elseif failName then
-                    currentSuite = failName
-                    failedSuite = true
-                    suiteCount = suiteCount + 1
-                elseif failedSuite and line ~= "" then
-                    PrintChat(string.format("|cFF69B4[BasaTools]|r |cFF6655%s|r: %s", currentSuite or "Suite", line))
-                    failedSuite = false
-                else
-                    local _, _, failures, errors = string.match(line, "^(%d+) successes / (%d+) pending / (%d+) failures / (%d+) errors")
-                    if failures and errors then
-                        local color = (tonumber(failures) == 0 and tonumber(errors) == 0) and "|c59D959" or "|cFF6655"
-                        PrintChat(string.format("|cFF69B4[BasaTools]|r %s%s|r: %s", color, currentSuite or "Suite", line))
-                        suiteCount = suiteCount + 1
-                    end
-                end
-            end
-
-            PrintChat(string.format(
-                "|cFF69B4[BasaTools]|r Taneth complete (%d suite(s)) — saved to BasaToolsSaved.tanethLastRun. Run /reloadui to flush to disk.",
-                suiteCount
-            ))
+            HandleTanethResultDialog(name)
         end)
     end
 
@@ -1222,7 +1235,7 @@ local function InstallTanethRecorder()
                 for i = 1, #OUR_TANETH_SUITES do
                     copy[i] = OUR_TANETH_SUITES[i]
                 end
-                PrintChat("|cFF69B4[BasaTools]|r Running 6 add-on Taneth suites...")
+                PrintChat(string.format("|cFF69B4[BasaTools]|r Running %d add-on Taneth suites...", #OUR_TANETH_SUITES))
                 taneth:RunTestSuites(copy)
             elseif string.lower(trimmed) == "all" then
                 PrintChat("|cFF69B4[BasaTools]|r Running all registered Taneth suites...")
@@ -1354,6 +1367,62 @@ local function Initialize()
     ReportMissingOptionals()
     GetLogger():Info("loaded")
 end
+
+BasaTools._test = {
+    BuildTabs = BuildTabs,
+    RefreshTabs = RefreshTabs,
+    LayoutTabs = LayoutTabs,
+    InferColor = InferColor,
+    SanitizeForPanel = SanitizeForPanel,
+    FormatHelpPopupText = FormatHelpPopupText,
+    BuildSlashCommands = BuildSlashCommands,
+    StripColors = StripColors,
+    RecordTanethDebugMessage = RecordTanethDebugMessage,
+    HandleTanethResultDialog = HandleTanethResultDialog,
+    GetOurTanethSuites = function()
+        return OUR_TANETH_SUITES
+    end,
+    GetTanethCaptureState = function()
+        return tanethCapturing, tanethCapturedErrors
+    end,
+    SetTanethCaptureState = function(capturing, errors)
+        tanethCapturing = capturing and true or false
+        tanethCapturedErrors = errors or {}
+    end,
+    SetSaved = function(s)
+        saved = s
+    end,
+    SetRegisteredTabs = function(t)
+        registeredTabs = t
+    end,
+    GetRegisteredTabs = function()
+        return registeredTabs
+    end,
+    SnapshotState = function()
+        return {
+            saved = saved,
+            registeredTabs = registeredTabs,
+            outputLines = outputLines,
+            helpEntries = helpEntries,
+            showingHelp = showingHelp,
+            hScroll = hScroll,
+            lastShowHScroll = lastShowHScroll,
+            tanethCapturing = tanethCapturing,
+            tanethCapturedErrors = tanethCapturedErrors,
+        }
+    end,
+    RestoreState = function(snap)
+        saved = snap.saved
+        registeredTabs = snap.registeredTabs
+        outputLines = snap.outputLines
+        helpEntries = snap.helpEntries
+        showingHelp = snap.showingHelp
+        hScroll = snap.hScroll
+        lastShowHScroll = snap.lastShowHScroll
+        tanethCapturing = snap.tanethCapturing
+        tanethCapturedErrors = snap.tanethCapturedErrors
+    end,
+}
 
 if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent then
     EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(_, addonName)
