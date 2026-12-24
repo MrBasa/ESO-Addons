@@ -139,29 +139,6 @@ local function GetHud()
     return rawget(_G, "DungeonDashHud")
 end
 
-local function IsInEligibleInstance()
-    local info = GetCurrentZoneInfo()
-    return IsZoneEligible(info)
-end
-
-local function GetStatusText()
-    local lang = L()
-    local info = GetCurrentZoneInfo()
-    local zoneText = info.zoneName ~= "" and info.zoneName or (lang.STATUS_INSTANCE or "Instance")
-    local modeText
-    if previewActive and state.mode == STATE_IDLE then
-        modeText = lang.STATUS_PREVIEW or "PREVIEW"
-    elseif state.stopped then
-        modeText = lang.STATUS_STOPPED or "STOPPED"
-    else
-        modeText = state.mode
-    end
-    local limitText = state.limitMinutes
-        and string.format(lang.LIMIT_FORMAT or "%.2g min (%s)", state.limitMinutes, state.limitSource)
-        or (lang.STATUS_NONE or "None")
-    return string.format(lang.STATUS_FORMAT or "Zone: %s\nLimit: %s  |  State: %s", zoneText, limitText, modeText)
-end
-
 local function FormatTimeMMSS(totalSeconds)
     local s = math.floor(math.abs(totalSeconds) + 0.5)
     local mins = math.floor(s / 60)
@@ -388,6 +365,29 @@ local function IsZoneEligible(info)
         return false, isTrial, limitMinutes, limitSource, achievementId
     end
     return true, isTrial, limitMinutes, limitSource, achievementId
+end
+
+local function IsInEligibleInstance()
+    local info = GetCurrentZoneInfo()
+    return IsZoneEligible(info)
+end
+
+local function GetStatusText()
+    local lang = L()
+    local info = GetCurrentZoneInfo()
+    local zoneText = info.zoneName ~= "" and info.zoneName or (lang.STATUS_INSTANCE or "Instance")
+    local modeText
+    if previewActive and state.mode == STATE_IDLE then
+        modeText = lang.STATUS_PREVIEW or "PREVIEW"
+    elseif state.stopped then
+        modeText = lang.STATUS_STOPPED or "STOPPED"
+    else
+        modeText = state.mode
+    end
+    local limitText = state.limitMinutes
+        and string.format(lang.LIMIT_FORMAT or "%.2g min (%s)", state.limitMinutes, state.limitSource)
+        or (lang.STATUS_NONE or "None")
+    return string.format(lang.STATUS_FORMAT or "Zone: %s\nLimit: %s  |  State: %s", zoneText, limitText, modeText)
 end
 
 local function EnsureHudFragment()

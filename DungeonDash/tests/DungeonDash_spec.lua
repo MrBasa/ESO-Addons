@@ -253,5 +253,32 @@ Taneth("DungeonDash", function()
             sv.warningThreshold = 20
             assert.is_false(pulseOpt.disabled())
         end)
+
+        it("evaluates GetStatusText and every dynamic LAM callback without error", function()
+            local status = T.GetStatusText()
+            assert.equals("string", type(status))
+            assert.is_true(status ~= "")
+
+            local function EvalAll(list)
+                for i = 1, #list do
+                    local opt = list[i]
+                    if type(opt.text) == "function" then
+                        opt.text()
+                    end
+                    if type(opt.disabled) == "function" then
+                        opt.disabled()
+                    end
+                    if type(opt.getFunc) == "function" then
+                        opt.getFunc()
+                    end
+                    if type(opt.controls) == "table" then
+                        EvalAll(opt.controls)
+                    end
+                end
+            end
+            assert.has_no_error(function()
+                EvalAll(DD.GetLamOptions())
+            end)
+        end)
     end)
 end)

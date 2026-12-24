@@ -1,15 +1,15 @@
 <GuiXml>
     <Controls>
         <Control name="BasaToolsTab" virtual="true" mouseEnabled="true">
-            <Dimensions x="150" y="32" />
+            <Dimensions x="176" y="30" />
             <Controls>
                 <Texture name="$(parent)Icon">
                     <Anchor point="LEFT" offsetX="2" />
-                    <Dimensions x="28" y="28" />
+                    <Dimensions x="24" y="24" />
                 </Texture>
-                <Label name="$(parent)Label" font="ZoFontHeader3" mouseEnabled="false">
-                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="114" y="28" />
+                <Label name="$(parent)Label" font="ZoFontHeader" verticalAlignment="CENTER" wrapMode="ELLIPSIS" mouseEnabled="false">
+                    <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="8" />
+                    <Dimensions x="140" y="26" />
                 </Label>
             </Controls>
         </Control>
@@ -150,8 +150,8 @@
         </Control>
 
         <TopLevelControl name="BasaToolsWindow" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true" resizeHandleSize="16">
-            <Dimensions x="820" y="660" />
-            <DimensionConstraints minX="820" minY="500" maxX="1600" maxY="1100" />
+            <Dimensions x="860" y="660" />
+            <DimensionConstraints minX="840" minY="500" maxX="1600" maxY="1100" />
             <Anchor point="CENTER" />
             <Controls>
                 <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop">
@@ -196,13 +196,13 @@
                 </Texture>
 
                 <Texture name="$(parent)SidebarDivider" color="CFDCBD" alpha="0.22">
-                    <Anchor point="TOPLEFT" offsetX="182" offsetY="56" />
-                    <Anchor point="BOTTOMLEFT" offsetX="182" offsetY="-18" />
+                    <Anchor point="TOPLEFT" offsetX="198" offsetY="56" />
+                    <Anchor point="BOTTOMLEFT" offsetX="198" offsetY="-18" />
                     <Dimensions x="1" />
                 </Texture>
 
                 <Label name="$(parent)OutputLabel" font="ZoFontGame" text="Output">
-                    <Anchor point="TOPLEFT" offsetX="198" offsetY="160" />
+                    <Anchor point="TOPLEFT" offsetX="214" offsetY="160" />
                 </Label>
                 <Button name="$(parent)ClearOutput" inherits="ZO_DefaultButton" text="Clear">
                     <Anchor point="TOPRIGHT" offsetX="-20" offsetY="156" />
@@ -213,7 +213,7 @@
                 </Button>
 
                 <Backdrop name="$(parent)OutputBackdrop" inherits="ZO_MultiLineEditBackdrop_Keyboard">
-                    <Anchor point="TOPLEFT" offsetX="198" offsetY="188" />
+                    <Anchor point="TOPLEFT" offsetX="214" offsetY="188" />
                     <Anchor point="BOTTOMRIGHT" offsetX="-20" offsetY="-20" />
                     <Controls>
                         <EditBox name="$(parent)Edit" editEnabled="false" inherits="ZO_DefaultEditMultiLineForBackdrop" maxInputCharacters="50000" mouseEnabled="true" />

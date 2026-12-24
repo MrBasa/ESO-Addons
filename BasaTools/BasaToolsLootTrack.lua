@@ -656,6 +656,18 @@ function LTT.Initialize(rootSaved)
     end
 end
 
+LTT._test = {
+    SnapshotPanel = function()
+        return { boundPanel = boundPanel, currentView = currentView, saved = saved }
+    end,
+    RestorePanel = function(snap)
+        if type(snap) ~= "table" then return end
+        boundPanel = snap.boundPanel
+        currentView = snap.currentView
+        saved = snap.saved
+    end,
+}
+
 BasaTools = BasaTools or {}
 if type(BasaTools.RegisterTab) == "function" then
     BasaTools.RegisterTab({

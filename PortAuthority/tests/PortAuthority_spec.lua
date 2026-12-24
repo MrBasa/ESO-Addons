@@ -274,6 +274,27 @@ Taneth("PortAuthority", function()
             assert.is_true(houseOpt.disabled())
             sv.settings.enableQuestTravel = true
             assert.is_false(houseOpt.disabled())
+
+            local function EvalAll(list)
+                for i = 1, #list do
+                    local opt = list[i]
+                    if type(opt.text) == "function" then
+                        opt.text()
+                    end
+                    if type(opt.disabled) == "function" then
+                        opt.disabled()
+                    end
+                    if type(opt.getFunc) == "function" then
+                        opt.getFunc()
+                    end
+                    if type(opt.controls) == "table" then
+                        EvalAll(opt.controls)
+                    end
+                end
+            end
+            assert.has_no_error(function()
+                EvalAll(opts)
+            end)
         end)
     end)
 end)

@@ -10,11 +10,16 @@ Taneth("BasaTools LootTrack", function()
     local origChatOutput
     local origSessionLog
     local origTableRows
+    local origPanelSnap
 
     before_each(function()
         origChatOutput = LTT.ChatOutputEnabled
         origSessionLog = LTT.SessionLogText
         origTableRows = LTT.TableRows
+        origPanelSnap = LTT._test and LTT._test.SnapshotPanel() or nil
+        if LTT._test then
+            LTT._test.RestorePanel({ boundPanel = nil, currentView = "log", saved = nil })
+        end
         LTT.SessionLogText = {}
         LTT.TableRows = {}
     end)
@@ -23,6 +28,9 @@ Taneth("BasaTools LootTrack", function()
         LTT.ChatOutputEnabled = origChatOutput
         LTT.SessionLogText = origSessionLog
         LTT.TableRows = origTableRows
+        if origPanelSnap and LTT._test then
+            LTT._test.RestorePanel(origPanelSnap)
+        end
     end)
 
     describe("Metadata", function()
@@ -154,6 +162,7 @@ Taneth("BasaTools LootTrack", function()
         end)
 
         it("refreshes the Data Table scroll list on OnPanelResized when in table view", function()
+            LTT.SetView("table")
             local setHeightCalls = 0
             local commitCalls = 0
             local savedSetHeight = REAL_G.ZO_ScrollList_SetHeight
@@ -195,11 +204,11 @@ Taneth("BasaTools LootTrack", function()
                 end
             }
 
-            LTT.SetView("table")
-            LTT.OnPanelResized(mockPanel)
+            local ok, err = pcall(LTT.OnPanelResized, mockPanel)
             REAL_G.ZO_ScrollList_SetHeight = savedSetHeight
             REAL_G.ZO_ScrollList_Commit = savedCommit
 
+            assert(ok, err)
             assert.equals(1, setHeightCalls)
             assert.equals(1, commitCalls)
         end)

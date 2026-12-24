@@ -34,6 +34,12 @@ Taneth("LibLootTracker", function()
         Lib:SetDebugMode(false)
         capturedLogs = {}
         activeStubs = {}
+        StubGlobal("GetItemLinkName", function(link)
+            if type(link) ~= "string" then return "" end
+            local inner = link:match("|H.-|h(.-)|h")
+            if not inner or inner == "" then return "" end
+            return inner:gsub("^%[", ""):gsub("%]$", "")
+        end)
         lootCallback = function(payload)
             table.insert(capturedLogs, {
                 sourceType = payload.sourceType,

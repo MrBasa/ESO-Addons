@@ -4,8 +4,10 @@ BasaTools = BasaTools or {}
 
 local saved = nil
 local registeredTabs = {}
-local tabsBuilt = false
 local outputLines = {}
+local tanethHooked = false
+local tanethCapturing = false
+local tanethCapturedErrors = {}
 local helpEntries = {}
 local listTypesReady = false
 local outputChromeBound = false
@@ -21,15 +23,15 @@ local HELP_SLASH_W = 190
 local HELP_EFFECT_MIN_W = 726
 local HELP_MIN_WIDTH = HELP_PAD + HELP_ACTION_W + HELP_GAP + HELP_SLASH_W + HELP_GAP + HELP_EFFECT_MIN_W + HELP_PAD
 
-local WIN_MIN_W, WIN_MIN_H = 820, 500
+local WIN_MIN_W, WIN_MIN_H = 840, 500
 local WIN_MAX_W, WIN_MAX_H = 1600, 1100
-local WIN_DEFAULT_W, WIN_DEFAULT_H = 820, 660
-local TAB_GAP = 8
-local TAB_HEIGHT = 32
+local WIN_DEFAULT_W, WIN_DEFAULT_H = 860, 660
+local TAB_GAP = 6
+local TAB_HEIGHT = 30
 local SIDEBAR_X = 16
 local SIDEBAR_Y = 58
-local SIDEBAR_W = 160
-local PANEL_LEFT = 198
+local SIDEBAR_W = 176
+local PANEL_LEFT = 214
 local PANEL_TOP = 58
 local BUTTONS_PANEL_H = 92
 local COMPACT_PANEL_H = 40
@@ -514,7 +516,7 @@ local function FitTabWidth(tab, spec)
             label:SetText(title)
         end
         if label.SetDimensions then
-            label:SetDimensions(SIDEBAR_W - 42, 28)
+            label:SetDimensions(SIDEBAR_W - 36, 26)
         end
     end
     tab:SetDimensions(SIDEBAR_W, TAB_HEIGHT)
@@ -589,65 +591,85 @@ local function FirstAvailableId()
 end
 
 local function BuildTabs()
-    if tabsBuilt then
-        return
-    end
     local win = GetWindow()
     if not win or not WINDOW_MANAGER or not WINDOW_MANAGER.CreateControlFromVirtual then
         return
     end
+    local winName = win:GetName()
     for i = 1, #registeredTabs do
         local spec = registeredTabs[i]
         if SpecAvailable(spec) then
-            local tab = WINDOW_MANAGER:CreateControlFromVirtual(win:GetName() .. "Tab" .. spec.id, win, "BasaToolsTab")
+            local tabSuffix = "Tab" .. spec.id
+            local tabName = winName .. tabSuffix
+            local tab = spec.tabControl or Child(win, tabSuffix) or rawget(_G, tabName)
+            if not tab then
+                tab = WINDOW_MANAGER:CreateControlFromVirtual(tabName, win, "BasaToolsTab")
+            end
             spec.tabControl = tab
-            local icon = Child(tab, "Icon")
-            local label = Child(tab, "Label")
-            if icon and icon.SetTexture and spec.texture then
-                icon:SetTexture(spec.texture)
-            end
-            if label and label.SetText then
-                label:SetText(spec.title or spec.id)
-            end
-            if tab.SetHandler then
-                tab:SetHandler("OnMouseUp", function(_, button, upInside)
-                    if upInside and button == MOUSE_BUTTON_INDEX_LEFT then
-                        BasaTools.SetTab(spec.id)
-                    end
-                end)
-                tab:SetHandler("OnMouseEnter", function()
-                    ApplyTabVisuals(saved and saved.lastTab, spec.id)
-                    ZO_Tooltips_ShowTextTooltip(tab, BOTTOM, spec.tooltip or spec.title or spec.id)
-                end)
-                tab:SetHandler("OnMouseExit", function()
-                    ZO_Tooltips_HideTextTooltip()
-                    ApplyTabVisuals(saved and saved.lastTab, nil)
-                end)
+            if tab and not spec.tabBound then
+                spec.tabBound = true
+                local icon = Child(tab, "Icon")
+                local label = Child(tab, "Label")
+                if icon and icon.SetTexture and spec.texture then
+                    icon:SetTexture(spec.texture)
+                end
+                if label and label.SetText then
+                    label:SetText(spec.title or spec.id)
+                end
+                if tab.SetHandler then
+                    tab:SetHandler("OnMouseUp", function(_, button, upInside)
+                        if upInside and button == MOUSE_BUTTON_INDEX_LEFT then
+                            BasaTools.SetTab(spec.id)
+                        end
+                    end)
+                    tab:SetHandler("OnMouseEnter", function()
+                        ApplyTabVisuals(saved and saved.lastTab, spec.id)
+                        ZO_Tooltips_ShowTextTooltip(tab, BOTTOM, spec.tooltip or spec.title or spec.id)
+                    end)
+                    tab:SetHandler("OnMouseExit", function()
+                        ZO_Tooltips_HideTextTooltip()
+                        ApplyTabVisuals(saved and saved.lastTab, nil)
+                    end)
+                end
             end
 
+            local panelSuffix = "Panel" .. spec.id
+            local panelName = winName .. panelSuffix
             local template = spec.panelTemplate or "BasaToolsWritMatchPanel"
-            local panel = WINDOW_MANAGER:CreateControlFromVirtual(win:GetName() .. "Panel" .. spec.id, win, template)
+            local panel = spec.panelControl or Child(win, panelSuffix) or rawget(_G, panelName)
+            if not panel then
+                panel = WINDOW_MANAGER:CreateControlFromVirtual(panelName, win, template)
+            end
             spec.panelControl = panel
             if panel then
-                panel:SetHidden(true)
-                if spec.fillPanel then
-                    panel:ClearAnchors()
-                    panel:SetAnchor(TOPLEFT, win, TOPLEFT, PANEL_LEFT, PANEL_TOP)
-                    panel:SetAnchor(BOTTOMRIGHT, win, BOTTOMRIGHT, -20, -20)
-                else
-                    local height = spec.usesOutput and BUTTONS_PANEL_H or COMPACT_PANEL_H
-                    panel:ClearAnchors()
-                    panel:SetAnchor(TOPLEFT, win, TOPLEFT, PANEL_LEFT, PANEL_TOP)
-                    panel:SetAnchor(TOPRIGHT, win, TOPRIGHT, -20, PANEL_TOP)
-                    panel:SetHeight(height)
+                if not spec.panelAnchored then
+                    spec.panelAnchored = true
+                    panel:SetHidden(true)
+                    if spec.fillPanel then
+                        panel:ClearAnchors()
+                        panel:SetAnchor(TOPLEFT, win, TOPLEFT, PANEL_LEFT, PANEL_TOP)
+                        panel:SetAnchor(BOTTOMRIGHT, win, BOTTOMRIGHT, -20, -20)
+                    else
+                        local height = spec.usesOutput and BUTTONS_PANEL_H or COMPACT_PANEL_H
+                        panel:ClearAnchors()
+                        panel:SetAnchor(TOPLEFT, win, TOPLEFT, PANEL_LEFT, PANEL_TOP)
+                        panel:SetAnchor(TOPRIGHT, win, TOPRIGHT, -20, PANEL_TOP)
+                        panel:SetHeight(height)
+                    end
                 end
-                if type(spec.buildPanel) == "function" then
-                    spec.buildPanel(panel)
+                if not spec.panelBuilt and type(spec.buildPanel) == "function" then
+                    spec.panelBuilt = true
+                    local ok, err = pcall(spec.buildPanel, panel)
+                    if not ok then
+                        GetLogger():Error("Tab '%s' failed to build: %s", tostring(spec.id), tostring(err))
+                        if type(d) == "function" then
+                            d(string.format("[BasaTools] Tab '%s' failed to build: %s", tostring(spec.id), tostring(err)))
+                        end
+                    end
                 end
             end
         end
     end
-    tabsBuilt = true
 end
 
 local function ShowOutputChrome(show)
@@ -688,7 +710,7 @@ local function RefreshTabs()
     ShowOutputChrome(showOutput)
     ApplyTabVisuals(tab, nil)
 
-    if spec and type(spec.onShown) == "function" then
+    if spec and spec.panelControl and type(spec.onShown) == "function" then
         spec.onShown(spec.panelControl)
     end
 end
@@ -753,6 +775,9 @@ local function BuildSlashCommands()
     end
     if type(rawget(_G, "LibScanner")) == "table" then
         cmds[#cmds + 1] = { cmd = "/libscan  |  /libscanexport  |  /libscandebug", desc = "Scan installed add-ons and export TSV snapshots." }
+    end
+    if type(rawget(_G, "Taneth")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/bttest [suite|all]", desc = "Run our 6 Taneth suites (or a named suite / all) and save results." }
     end
     return cmds
 end
@@ -1036,6 +1061,180 @@ local function BindWindowResize()
     end)
 end
 
+local function StripColors(text)
+    if type(text) ~= "string" then
+        return ""
+    end
+    local s = string.gsub(text, "|c%x%x%x%x%x%x", "")
+    s = string.gsub(s, "|r", "")
+    return s
+end
+
+local OUR_TANETH_SUITES = {
+    "LibLootTracker",
+    "BasaTools LootTrack",
+    "PortAuthority",
+    "DungeonDash",
+    "MaterialWorld",
+    "LibScanner",
+}
+
+local function PrintChat(msg)
+    local chatRouter = rawget(_G, "CHAT_ROUTER")
+    if type(chatRouter) == "table" and type(chatRouter.AddSystemMessage) == "function" then
+        chatRouter:AddSystemMessage(msg)
+    elseif type(d) == "function" then
+        d(msg)
+    end
+end
+
+local function InstallTanethRecorder()
+    if tanethHooked then
+        return
+    end
+    local taneth = rawget(_G, "Taneth")
+    if type(taneth) ~= "table" then
+        return
+    end
+    if type(taneth.IsExternal) == "function" and taneth.IsExternal() then
+        return
+    end
+    if type(ZO_PreHook) ~= "function" then
+        return
+    end
+    tanethHooked = true
+
+    local function BeginCapture()
+        tanethCapturedErrors = {}
+        tanethCapturing = true
+    end
+
+    if type(taneth.RunAll) == "function" then
+        ZO_PreHook(taneth, "RunAll", BeginCapture)
+    end
+    if type(taneth.RunTestSuite) == "function" then
+        ZO_PreHook(taneth, "RunTestSuite", BeginCapture)
+    end
+    if type(taneth.RunTestSuites) == "function" then
+        ZO_PreHook(taneth, "RunTestSuites", BeginCapture)
+    end
+
+    local chatRouter = rawget(_G, "CHAT_ROUTER")
+    if type(chatRouter) == "table" and type(chatRouter.AddDebugMessage) == "function" then
+        ZO_PreHook(chatRouter, "AddDebugMessage", function(_, message)
+            if tanethCapturing and type(message) == "string" then
+                local clean = StripColors(message)
+                if #clean > 1800 then
+                    clean = string.sub(clean, 1, 1800) .. "... (truncated)"
+                end
+                tanethCapturedErrors[#tanethCapturedErrors + 1] = clean
+            end
+        end)
+    end
+
+    if type(rawget(_G, "ZO_Dialogs_ShowPlatformDialog")) == "function" then
+        ZO_PreHook("ZO_Dialogs_ShowPlatformDialog", function(name)
+            if name ~= "Taneth_Result" then
+                return
+            end
+            tanethCapturing = false
+            local capturedErrors = tanethCapturedErrors
+            tanethCapturedErrors = {}
+
+            local dialogs = rawget(_G, "ESO_Dialogs")
+            local dialog = dialogs and dialogs[name]
+            local rawText = dialog and dialog.mainText and dialog.mainText.text
+            if type(rawText) ~= "string" then
+                return
+            end
+
+            local cleanText = StripColors(rawText)
+            local lines = {}
+            for line in string.gmatch(cleanText .. "\n", "([^\n]*)\n") do
+                lines[#lines + 1] = string.gsub(line, "%s+$", "")
+            end
+
+            local ts = (type(GetTimeStamp) == "function" and GetTimeStamp()) or 0
+            local dt = ""
+            if type(GetDateStringFromTimestamp) == "function" and type(GetTimeString) == "function" then
+                dt = GetDateStringFromTimestamp(ts) .. " " .. GetTimeString()
+            end
+
+            if type(saved) == "table" then
+                saved.tanethLastRun = {
+                    timestamp = ts,
+                    dateTime = dt,
+                    summary = cleanText,
+                    lines = lines,
+                    errors = capturedErrors,
+                }
+            end
+
+            local logger = GetLogger()
+            for i = 1, #lines do
+                if lines[i] ~= "" then
+                    logger:Info("[Taneth] " .. lines[i])
+                end
+            end
+            for i = 1, #capturedErrors do
+                logger:Warn("[Taneth Error] " .. capturedErrors[i])
+            end
+
+            local currentSuite = nil
+            local failedSuite = false
+            local suiteCount = 0
+            for i = 1, #lines do
+                local line = lines[i]
+                local okName = string.match(line, "^Results for suite '([^']+)':$")
+                local failName = string.match(line, "^Failed to run suite '([^']+)':$")
+                if okName then
+                    currentSuite = okName
+                    failedSuite = false
+                elseif failName then
+                    currentSuite = failName
+                    failedSuite = true
+                    suiteCount = suiteCount + 1
+                elseif failedSuite and line ~= "" then
+                    PrintChat(string.format("|cFF69B4[BasaTools]|r |cFF6655%s|r: %s", currentSuite or "Suite", line))
+                    failedSuite = false
+                else
+                    local _, _, failures, errors = string.match(line, "^(%d+) successes / (%d+) pending / (%d+) failures / (%d+) errors")
+                    if failures and errors then
+                        local color = (tonumber(failures) == 0 and tonumber(errors) == 0) and "|c59D959" or "|cFF6655"
+                        PrintChat(string.format("|cFF69B4[BasaTools]|r %s%s|r: %s", color, currentSuite or "Suite", line))
+                        suiteCount = suiteCount + 1
+                    end
+                end
+            end
+
+            PrintChat(string.format(
+                "|cFF69B4[BasaTools]|r Taneth complete (%d suite(s)) — saved to BasaToolsSaved.tanethLastRun. Run /reloadui to flush to disk.",
+                suiteCount
+            ))
+        end)
+    end
+
+    if SLASH_COMMANDS then
+        SLASH_COMMANDS["/bttest"] = function(arg)
+            local trimmed = string.gsub(tostring(arg or ""), "^%s*(.-)%s*$", "%1")
+            if trimmed == "" then
+                local copy = {}
+                for i = 1, #OUR_TANETH_SUITES do
+                    copy[i] = OUR_TANETH_SUITES[i]
+                end
+                PrintChat("|cFF69B4[BasaTools]|r Running 6 add-on Taneth suites...")
+                taneth:RunTestSuites(copy)
+            elseif string.lower(trimmed) == "all" then
+                PrintChat("|cFF69B4[BasaTools]|r Running all registered Taneth suites...")
+                taneth:RunAll()
+            else
+                PrintChat("|cFF69B4[BasaTools]|r Running Taneth suite '" .. trimmed .. "'...")
+                taneth:RunTestSuite(trimmed)
+            end
+        end
+    end
+end
+
 local function Initialize()
     local defaults = {
         lastTab = "UITweaks",
@@ -1151,6 +1350,7 @@ local function Initialize()
         ZO_CreateStringId("SI_BINDING_NAME_BASATOOLS_TOGGLE", "Toggle BasaTools")
     end
 
+    InstallTanethRecorder()
     ReportMissingOptionals()
     GetLogger():Info("loaded")
 end

@@ -29,7 +29,8 @@ Usage: deploy_steam_eso_addons.sh [--prune] [--with-tests] [--help]
                    are not present in the matching repo folder.
   DEPLOY_PRUNE=1   Same as --prune (env).
   --with-tests     Also deploy each add-on's tests/ folder as its own
-                   <SuiteName>/ library add-on for in-game /taneth runs.
+                   <SuiteName>/ library add-on for in-game /taneth runs, plus
+                   Taneth from .shared/tools/Taneth/ when present.
   DEPLOY_TESTS=1   Same as --with-tests (env).
 
   ESO_ADDONS_DIR / ESO_ADDONS override the destination root.
@@ -148,6 +149,23 @@ for dir in */; do
     done
   fi
 done
+
+if ((WITH_TESTS)) && [[ -d "$REPO/.shared/tools/Taneth" && -f "$REPO/.shared/tools/Taneth/Taneth.addon" ]]; then
+  taneth_dest="$DEST_ROOT/Taneth"
+  log "${C_LAVENDER}Taneth${C_RST} ${C_SUB}→ ${taneth_dest} (test runner)${C_RST}"
+  mkdir -p "$taneth_dest"
+  cp -a "$REPO/.shared/tools/Taneth"/. "$taneth_dest/"
+  if ((PRUNE)); then
+    prune_orphans "Taneth" "$REPO/.shared/tools/Taneth" "$taneth_dest"
+  fi
+  sed -i \
+    -e 's/@VERSION_NUMBER@/2.0.2/g' \
+    -e 's/@BUILD_NUMBER@/91/g' \
+    -e 's/@API_VERSION@/101050 101051/g' \
+    "$taneth_dest/Taneth.addon"
+  log_ok "Taneth"
+  copied=$((copied + 1))
+fi
 
 if ((copied == 0)); then
   MOCHA_WARN=1

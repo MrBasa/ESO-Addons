@@ -4,7 +4,7 @@
 ## AddOnVersion: 2000
 ## APIVersion: 101050 101051
 ## Description: Control panel for UI Tweaks, WritMatch, and LootTrack, plus optional unified tabs for PortAuthority, DungeonDash, MaterialWorld, and LibScanner.
-## OptionalDependsOn: LibLazyCrafting LibLootTracker WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger PortAuthority DungeonDash MaterialWorld LibScanner
+## OptionalDependsOn: LibLazyCrafting LibLootTracker WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger PortAuthority DungeonDash MaterialWorld LibScanner Taneth
 ## SavedVariables: BasaToolsSaved
 
 BasaTools.xml
