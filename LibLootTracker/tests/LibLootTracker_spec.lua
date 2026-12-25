@@ -53,9 +53,12 @@ Taneth("LibLootTracker", function()
                 itemType = payload.itemType,
                 specializedItemType = payload.specializedItemType,
                 lootType = payload.lootType,
+                currencyType = payload.currencyType,
                 itemId = payload.itemId,
                 bagId = payload.bagId,
                 slotIndex = payload.slotIndex,
+                timestamp = payload.timestamp,
+                timestampMs = payload.timestampMs,
             })
         end
         Lib:RegisterCallback(Lib.EVENT.LOOT_RECEIVED, lootCallback)
@@ -70,10 +73,15 @@ Taneth("LibLootTracker", function()
     end)
 
     describe("Metadata, Pub/Sub & Sanitization", function()
-        it("exposes matching semantic and numeric versions", function()
+        it("exposes matching semantic and numeric versions and public metadata helpers", function()
             local major, minor, patch = tostring(Lib.version):match("^(%d+)%.(%d+)%.(%d+)$")
             assert.is_not_nil(major)
             assert.equals(tonumber(major) * 10000 + tonumber(minor) * 100 + tonumber(patch), Lib.addOnVersion)
+            local ver, addonVer = Lib:GetVersion()
+            assert.equals(Lib.version, ver)
+            assert.equals(Lib.addOnVersion, addonVer)
+            assert.equals("boolean", type(Lib:IsInitialized()))
+            assert.equals("Jazbay Grapes", Lib:GetCleanName(MakeLink(28610, "Jazbay Grapes")))
         end)
 
         it("supports multiple independent LOOT_RECEIVED and DEBUG subscribers and respects debugMode", function()
@@ -189,8 +197,34 @@ Taneth("LibLootTracker", function()
             assert.equals(IC.CONTAINER, I.ResolveItemCategory("Shipment of Ounces", 135142, "Shipment of Ounces"))
         end)
 
-        it("marks unknown items as Unclassified with ID", function()
-            assert.equals("Unclassified (ID: 999999)", I.ResolveItemCategory("Mystery Item", 999999, "Mystery Item"))
+        it("marks unknown items as exact ITEM_CATEGORY.UNCLASSIFIED while preserving itemId and public helpers", function()
+            local cat, _, _, resolvedId = I.ResolveItemCategory("Mystery Item", 999999, "Mystery Item")
+            assert.equals(IC.UNCLASSIFIED, cat)
+            assert.equals(999999, resolvedId)
+            assert.is_true(Lib:IsUnclassified(cat))
+            assert.is_true(Lib:IsUnclassified({ itemCategory = cat }))
+            assert.is_false(Lib:IsUnclassified(IC.MATERIAL))
+
+            local pubCat, _, _, pubId = Lib:ClassifyItem(MakeLink(28610, "Jazbay Grapes"), 28610)
+            assert.equals(IC.MATERIAL, pubCat)
+            assert.equals(28610, pubId)
+        end)
+
+        it("classifies collectibles, scribing scripts, dye stamps, and crown/recall misc items", function()
+            StubGlobal("GetItemLinkItemType", function(link)
+                local id = tonumber(tostring(link):match("|H%d+:item:(%d+):"))
+                if id == 91001 then return ITEMTYPE_COLLECTIBLE, 0 end
+                if id == 91002 then return ITEMTYPE_COSTUME, 0 end
+                if id == 91003 then return ITEMTYPE_CRAFTED_ABILITY_SCRIPT, 0 end
+                if id == 91004 then return ITEMTYPE_DYE_STAMP, 0 end
+                if id == 91005 then return ITEMTYPE_RECALL_STONE, 0 end
+                return 0, 0
+            end)
+            assert.equals(IC.COLLECTIBLE, Lib:ClassifyItem(MakeLink(91001, "Style Fragment"), 91001))
+            assert.equals(IC.COLLECTIBLE, Lib:ClassifyItem(MakeLink(91002, "Event Costume"), 91002))
+            assert.equals(IC.MISC, Lib:ClassifyItem(MakeLink(91003, "Focus Script"), 91003))
+            assert.equals(IC.CONSUMABLE, Lib:ClassifyItem(MakeLink(91004, "Dye Stamp"), 91004))
+            assert.equals(IC.MISC, Lib:ClassifyItem(MakeLink(91005, "Recall Stone"), 91005))
         end)
     end)
 
@@ -1461,7 +1495,9 @@ Taneth("LibLootTracker", function()
             assert.equals(SST.OWNED_CONTAINER, capturedLogs[1].subSourceType)
             assert.equals("Trunk", capturedLogs[1].sourceName)
             assert.equals(20, capturedLogs[1].qty)
+            assert.equals(curtMoney, capturedLogs[1].currencyType)
             assert.is_true(capturedLogs[1].isStolen)
+            assert.equals("number", type(capturedLogs[1].timestampMs))
         end)
     end)
 end)

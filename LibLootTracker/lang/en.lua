@@ -17,38 +17,9 @@ lib.L.WORLD_SOURCE_RULES = {
     { match = { "thieves trove" }, type = ST.TREASURE, subType = SST.THIEVES_TROVE },
     { match = { "safebox", "strongbox" }, type = ST.TREASURE, subType = SST.SAFEBOX },
     { match = { "chest" }, type = ST.TREASURE, subType = SST.CHEST },
-    -- NOTE: Potentially redundant — ClassifyWorldSource() also checks interactType == INTERACTION_TREASURE_MAP.
-    -- Candidate for removal once Test A9 confirms INTERACTION_TREASURE_MAP fires reliably in-game.
     { match = { "buried treasure", "dirt mound" }, type = ST.TREASURE, subType = SST.TREASURE_MAP },
     { match = { "giant clam" }, type = ST.RESOURCE_NODE, subType = SST.GIANT_CLAM },
     { match = { "psijic portal" }, type = ST.RESOURCE_NODE, subType = SST.PSIJIC_PORTAL },
-    -- NOTE: Need is being evaluated. Generic world containers in ESO appear to
-    -- consistently use "Search" (SI_GAMECAMERAACTIONTYPE1) or "Steal"/"Steal from",
-    -- which ClassifyWorldSource() already classifies as Container/WorldContainer or
-    -- Container/OwnedContainer without keyword matching.
-    -- {
-    --     match = {
-    --         "backpack",
-    --         "barrel",
-    --         "basket",
-    --         "box",
-    --         "cabinet",
-    --         "crate",
-    --         "cupboard",
-    --         "desk",
-    --         "drawers",
-    --         "keg",
-    --         "meal",
-    --         "nightstand",
-    --         "sack",
-    --         "trunk",
-    --         "urn",
-    --         "wardrobe",
-    --     },
-    --     type = ST.CONTAINER,
-    --     subType = SST.WORLD_CONTAINER,
-    --     stealSubType = SST.OWNED_CONTAINER,
-    -- },
 }
 
 lib.L.INVENTORY_CONTAINER_RULES = {
@@ -60,8 +31,6 @@ lib.L.INVENTORY_CONTAINER_RULES = {
     },
 }
 
--- NOTE: Potentially redundant — GetMailItemInfo() exposes `returned` for player-returned mail.
--- Candidate to trim/remove once Test C5 confirms whether expired/canceled guild store mails set `returned == true`.
 lib.L.MAIL_RETURNED_KEYWORDS = {
     "canceled", "expired", "returned",
 }

@@ -1,8 +1,8 @@
-# ESO Loot Scenarios & Coverage Matrix (`LibLootTracker` / `LootTrackTest`)
+# ESO Loot Scenarios & Coverage Matrix (`LibLootTracker` / `BasaTools LootTrack`)
 
-This document tracks every Elder Scrolls Online (ESO) loot acquisition scenario, its implementation state in [`LibLootTracker.lua`](../LibLootTracker/LibLootTracker.lua), its live verification status, and the `LootTrackTest` version it was last tested against.
+This document tracks every Elder Scrolls Online (ESO) loot acquisition scenario, its implementation state in [`LibLootTracker.lua`](../LibLootTracker/LibLootTracker.lua), its live verification status, and the `LibLootTracker` / `BasaTools LootTrack` version it was last tested against.
 
-See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed live test logs, event traces, and rejected approaches.
+For developer integration docs and payload reference, see [`LibLootTracker/README.md`](../LibLootTracker/README.md).
 
 ## Status Legend
 
@@ -47,7 +47,7 @@ See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed liv
 | 16 | **Inventory Coffers / Geodes / Event Boxes** (`Undaunted Coffer`, `Transmute Geode`, `Jubilee Box`, etc.) | `Inventory Coffer` | Implemented | Not Tested | — | `INTERACT_TARGET_TYPE_ITEM` when name doesn't match Daily Writ keywords (note: many event/pvp coffers also contain `"coffer"`/`"box"`/`"satchel"` and may collide with Daily Writ heuristic!). |
 | 17 | **Quest Turn-In Rewards** (Items & Quest Gold) | `Quest Reward` | Implemented | Not Tested | — | Added in `LibLootTracker v1.2.2`: `EVENT_QUEST_COMPLETE_DIALOG`, `CompleteQuest` pre-hook, `EVENT_QUEST_COMPLETE`, and `CURRENCY_CHANGE_REASON_QUESTREWARD` (`[Quest Reward] <Quest Name>`). Needs live verification. |
 | 18 | **Crafting Deconstruction / Extraction / Refining** | Dedicated `Deconstruction` / `Refining`? | Not Implemented | Not Tested | — | Returns may arrive via `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` / `EVENT_LOOT_RECEIVED` outside interaction flow. |
-| 18b | **Fish Filleting** (Inventory `Use` & Provisioning Station `Fillet` / `Fillet All`) | `Fishing` | Implemented | Tested - Pass | `1.4.3` | Added in `LibLootTracker v1.2.0`: inventory `Use` via `EVENT_INVENTORY_ITEM_USED(ITEM_SOUND_CATEGORY_FISH)` + `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` (`[Fishing] Fillet (Inventory)`), and station `Fillet` / `Fillet All` via `PrepareDeconstructMessage` / `AddItemToDeconstructMessage(ITEMTYPE_FISH)` / `SendDeconstructMessage` + `EVENT_CRAFT_COMPLETED` (`GetLastCraftingResultItemInfo` / `GetLastCraftingResultItemLink`, `[Fishing] Fillet (N Fish)`). Verified in-game in both `LootTrackTest` and `MatLog` (2026-11-15). |
+| 18b | **Fish Filleting** (Inventory `Use` & Provisioning Station `Fillet` / `Fillet All`) | `Fishing` | Implemented | Tested - Pass | `1.4.3` | Added in `LibLootTracker v1.2.0`: inventory `Use` via `EVENT_INVENTORY_ITEM_USED(ITEM_SOUND_CATEGORY_FISH)` + `EVENT_INVENTORY_SINGLE_SLOT_UPDATE` (`[Fishing] Fillet (Inventory)`), and station `Fillet` / `Fillet All` via `PrepareDeconstructMessage` / `AddItemToDeconstructMessage(ITEMTYPE_FISH)` / `SendDeconstructMessage` + `EVENT_CRAFT_COMPLETED` (`GetLastCraftingResultItemInfo` / `GetLastCraftingResultItemLink`, `[Fishing] Fillet (N Fish)`). Verified in-game in both `BasaTools LootTrack` and `Material World` (2026-11-15). |
 | 19 | **Vendor / Fence / Guild Trader (Direct) / Player Trade** | Dedicated / Excluded? | Not Implemented | Not Tested | — | Need policy decision on whether purchases/trades are tracked or excluded from loot logs. |
 | 20 | **Daily Login / Level-Up / Endeavor / Crown Crates** | Dedicated / Excluded? | Not Implemented | Not Tested | — | Direct inventory grants outside `EVENT_LOOT_RECEIVED`. |
 
@@ -89,5 +89,6 @@ See [`docs/loot-tracking-history.md`](loot-tracking-history.md) for detailed liv
 | `Misc` | Implemented (Tested - Pass in `1.2.4`) | `LOCKPICK`, `TOOL`, `SOUL_GEM`, `LURE`, `FISH`, `SIEGE`, `*_REPAIR` |
 | `Currency` | Implemented (Not Tested) | Added in `LibLootTracker v1.1.0` (`ITEM_CATEGORY.CURRENCY`) via `EVENT_CURRENCY_UPDATE` for loot/stolen/pickpocket/kill/currency-container gains. |
 | `Quest Item` | Implemented (Not Tested) | `ITEM_CATEGORY.QUEST_ITEM` via `LOOT_TYPE_QUEST_ITEM` in `OnLootReceived`; clears plain-text `rawItemLink` to `""` when not a valid `|H...|h` hyperlink (and `LootTrackUI.ShowItemTooltip` guards `ItemTooltip:SetLink` with `IsValidItemLink`). |
-| `Style Page` / `Collectible` / `Dye Stamp` / `Crown` | Not Implemented | Will currently log as `Unclassified (ID: ...)` with itemType/specType debug trace so we can map them accurately from live logs. |
+| `Collectible` | Implemented (`v1.4.0`) | `ITEMTYPE_COLLECTIBLE`, `ITEMTYPE_COSTUME`, `ITEMTYPE_DISGUISE`, `ITEMTYPE_TABARD`, `ITEMTYPE_MOUNT` (`ITEM_CATEGORY.COLLECTIBLE`). |
+| `Scribing` / `Dye Stamp` / `Recall Stone` / `Crown` | Implemented (`v1.4.0`) | `ITEMTYPE_DYE_STAMP` & `ITEMTYPE_CONSUMABLE_ABILITY` → `Consumable`; `ITEMTYPE_CRAFTED_ABILITY`, `ITEMTYPE_CRAFTED_ABILITY_SCRIPT`, `ITEMTYPE_RECALL_STONE`, `ITEMTYPE_CROWN_ITEM` → `Misc`. Unknown types emit clean `ITEM_CATEGORY.UNCLASSIFIED` with numeric `payload.itemId`. |
 

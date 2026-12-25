@@ -8,7 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 DIST_DIR="${DIST_DIR:-$REPO/dist}"
-PUBLISHABLE_ADDONS=(PortAuthority DungeonDash MaterialWorld LibScanner LibLootTracker BasaTools)
+PUBLISHABLE_ADDONS=(PortAuthority DungeonDash MaterialWorld LibLootTracker BasaTools)
 
 # shellcheck source=lib/mocha.sh
 source "${SCRIPT_DIR}/lib/mocha.sh"
@@ -52,11 +52,15 @@ package_one() {
   rm -rf "$stage"
   mkdir -p "$stage/$name" "$DIST_DIR"
 
-  # Copy add-on contents while excluding dev/test files.
+  # Copy add-on contents while excluding dev/test files and any bundled external libs.
   if command -v tar >/dev/null 2>&1; then
     tar -C "$REPO/$name" \
       --exclude='./tests' \
       --exclude='./tests/*' \
+      --exclude='./libs' \
+      --exclude='./libs/*' \
+      --exclude='./assets' \
+      --exclude='./assets/*' \
       --exclude='__pycache__' \
       --exclude='*.swp' \
       --exclude='*~' \
@@ -65,7 +69,7 @@ package_one() {
       -cf - . | tar -C "$stage/$name" -xf -
   else
     cp -a "$REPO/$name"/. "$stage/$name/"
-    rm -rf "$stage/$name/tests"
+    rm -rf "$stage/$name/tests" "$stage/$name/libs" "$stage/$name/assets"
   fi
 
   if [[ -f "$REPO/LICENSE" && ! -f "$stage/$name/LICENSE" ]]; then
@@ -94,6 +98,38 @@ PY
     fi
   )
   rm -rf "$stage"
+  # Verify zip contains no external libraries, nested manifests, or test suites.
+  if command -v python3 >/dev/null 2>&1; then
+    python3 - "$out" "$name" <<'PY'
+import sys
+import zipfile
+
+out, addon = sys.argv[1], sys.argv[2]
+forbidden_tokens = (
+    "/tests/",
+    "/libs/",
+    "libaddonmenu",
+    "libcustommenu",
+    "libdataencode",
+    "libprice",
+    "libdebuglogger",
+    "liblazycrafting",
+    "taneth",
+)
+expected_manifests = {f"{addon}/{addon}.txt", f"{addon}/{addon}.addon"}
+with zipfile.ZipFile(out) as zf:
+    names = zf.namelist()
+    for n in names:
+        if not n.startswith(addon + "/"):
+            sys.exit(f"ERROR: {out} contains path outside {addon}/: {n}")
+        nl = n.lower()
+        for tok in forbidden_tokens:
+            if tok in nl:
+                sys.exit(f"ERROR: {out} contains forbidden bundled/dev entry ({tok}): {n}")
+        if (nl.endswith(".txt") or nl.endswith(".addon")) and n not in expected_manifests:
+            sys.exit(f"ERROR: {out} contains unexpected manifest/txt file: {n}")
+PY
+  fi
   log_ok "${C_PEACH}${name}${C_RST} ${C_SUB}v${ver} → ${out} ($(du -h "$out" | awk '{print $1}'))${C_RST}"
 }
 

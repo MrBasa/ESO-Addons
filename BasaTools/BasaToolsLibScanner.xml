@@ -93,51 +93,5 @@
                 </Control>
             </Controls>
         </Control>
-
-        <TopLevelControl name="LibScannerWindow" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true" resizeHandleSize="16">
-            <Dimensions x="740" y="560" />
-            <DimensionConstraints minX="640" minY="420" maxX="1400" maxY="1000" />
-            <Anchor point="CENTER" />
-            <Controls>
-                <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop">
-                    <AnchorFill />
-                </Backdrop>
-                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="LibScanner" color="CFDCBD">
-                    <Anchor point="TOPLEFT" offsetX="20" offsetY="10" />
-                </Label>
-                <Button name="$(parent)Close" inherits="ZO_CloseButton">
-                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="8" />
-                    <Dimensions x="32" y="32" />
-                    <OnClicked>LibScannerWindow:SetHidden(true)</OnClicked>
-                </Button>
-                <Texture name="$(parent)HeaderDivider" inherits="ZO_HorizontalDivider">
-                    <Anchor point="TOPLEFT" offsetX="16" offsetY="44" />
-                    <Anchor point="TOPRIGHT" offsetX="-16" offsetY="44" />
-                    <Dimensions y="4" />
-                </Texture>
-                <Control name="$(parent)Content">
-                    <Anchor point="TOPLEFT" offsetX="16" offsetY="54" />
-                    <Anchor point="BOTTOMRIGHT" offsetX="-16" offsetY="-18" />
-                </Control>
-                <Control name="$(parent)ResizeGrip" mouseEnabled="false">
-                    <Anchor point="BOTTOMRIGHT" offsetX="-5" offsetY="-5" />
-                    <Dimensions x="14" y="14" />
-                    <Controls>
-                        <Texture name="$(parent)Bar1" color="CFDCBD" alpha="0.45">
-                            <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="0" />
-                            <Dimensions x="12" y="2" />
-                        </Texture>
-                        <Texture name="$(parent)Bar2" color="CFDCBD" alpha="0.45">
-                            <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-4" />
-                            <Dimensions x="8" y="2" />
-                        </Texture>
-                        <Texture name="$(parent)Bar3" color="CFDCBD" alpha="0.45">
-                            <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-8" />
-                            <Dimensions x="4" y="2" />
-                        </Texture>
-                    </Controls>
-                </Control>
-            </Controls>
-        </TopLevelControl>
     </Controls>
 </GuiXml>

@@ -47,9 +47,9 @@ local DUNGEONS_BY_NAME = {
     ["wayrest sewers ii"] = Entry(20),
     ["arx corinium"] = Entry(20),
     ["city of ash i"] = Entry(20),
-    ["city of ash ii"] = Entry(20),
+    ["city of ash ii"] = Entry(30),
     ["crypt of hearts i"] = Entry(20),
-    ["crypt of hearts ii"] = Entry(20),
+    ["crypt of hearts ii"] = Entry(30),
     ["direfrost keep"] = Entry(20),
     ["tempest island"] = Entry(20),
     ["volenfell"] = Entry(20),
@@ -59,7 +59,7 @@ local DUNGEONS_BY_NAME = {
     ["vaults of madness"] = Entry(20),
 
     -- Imperial City
-    ["imperial city prison"] = Entry(30),
+    ["imperial city prison"] = Entry(45),
     ["white-gold tower"] = Entry(30),
 
     -- Shadows of the Hist
@@ -83,7 +83,7 @@ local DUNGEONS_BY_NAME = {
     ["frostvault"] = Entry(30),
 
     -- Scalebreaker
-    ["lair of maarselok"] = Entry(30),
+    ["lair of maarselok"] = Entry(35),
     ["moongrave fane"] = Entry(30),
 
     -- Harrowstorm
@@ -92,25 +92,25 @@ local DUNGEONS_BY_NAME = {
 
     -- Stonethorn
     ["castle thorn"] = Entry(30),
-    ["stone garden"] = Entry(30),
+    ["stone garden"] = Entry(25),
 
     -- Flames of Ambition
     ["black drake villa"] = Entry(25),
-    ["the cauldron"] = Entry(30),
-    ["cauldron"] = Entry(30),
+    ["the cauldron"] = Entry(35),
+    ["cauldron"] = Entry(35),
 
     -- Waking Flame
-    ["red petal bastion"] = Entry(30),
-    ["the dread cellar"] = Entry(30),
-    ["dread cellar"] = Entry(30),
+    ["red petal bastion"] = Entry(25),
+    ["the dread cellar"] = Entry(25),
+    ["dread cellar"] = Entry(25),
 
     -- Ascending Tide
-    ["coral aerie"] = Entry(30),
-    ["shipwright's regret"] = Entry(30),
+    ["coral aerie"] = Entry(25),
+    ["shipwright's regret"] = Entry(25),
 
     -- Lost Depths
-    ["earthen root enclave"] = Entry(30),
-    ["graven deep"] = Entry(30),
+    ["earthen root enclave"] = Entry(25),
+    ["graven deep"] = Entry(25),
 
     -- Scribes of Fate
     ["bal sunnar"] = Entry(30),
@@ -118,11 +118,15 @@ local DUNGEONS_BY_NAME = {
 
     -- Scions of Ithelia
     ["bedlam veil"] = Entry(30),
-    ["oathsworn pit"] = Entry(30),
+    ["oathsworn pit"] = Entry(25),
 
-    -- Fallen Banners / U45+
-    ["exiled redoubt"] = Entry(30),
-    ["lep seclusa"] = Entry(30),
+    -- Fallen Banners (Update 45)
+    ["exiled redoubt"] = Entry(25),
+    ["lep seclusa"] = Entry(25),
+
+    -- Feast of Shadows (Update 47)
+    ["naj-caldeesh"] = Entry(30),
+    ["black gem foundry"] = Entry(30),
 }
 
 -- Optional numeric zoneId overrides if needed in addition to name matching.

@@ -97,10 +97,11 @@ Taneth("PortAuthority", function()
             ))
         end)
 
-        it("prefixes own house notes with (Inside) or (Outside) and trims others", function()
+        it("prefixes own house notes with (Inside) or (Outside), skips prefix on unowned preview houses, and trims others", function()
             StubGlobal("GetDisplayName", function() return "@Me" end)
             assert.equals("(Inside)", T.FormatDisplayNote({ note = "", jumpOutside = false }, "house"))
-            assert.equals("(Outside) Crafting hall", T.FormatDisplayNote({ note = "  Crafting hall ", jumpOutside = true }, "house"))
+            assert.equals("(Outside) Crafting hall", T.FormatDisplayNote({ note = "  Crafting hall ", jumpOutside = true }, "house", { owned = true }))
+            assert.equals("Preview only", T.FormatDisplayNote({ note = "  Preview only ", jumpOutside = true }, "house", { owned = false }))
             assert.equals("Guild hall", T.FormatDisplayNote({ owner = "@Guild", note = " Guild hall " }, "house"))
             assert.equals("Turn-in", T.FormatDisplayNote({ note = "  Turn-in " }, "wayshrine"))
         end)
@@ -957,6 +958,81 @@ Taneth("PortAuthority", function()
             assert.equals(1, scrollData[5].typeId)
         end)
 
+        it("inserts a horizontal divider between Travel to Quest Objective and favorites only when first or last", function()
+            local rowTypeFn = function() return 1 end
+            local qRow = { kind = "quest", title = "Travel to Quest Objective" }
+            local f1 = { kind = "wayshrine", title = "Alpha" }
+            local f2 = { kind = "wayshrine", title = "Beta" }
+
+            -- Quest first with >= 1 favorite -> divider between row 1 and row 2
+            local firstRes = T.BuildDisplayEntries({ qRow, f1, f2 }, rowTypeFn, 2)
+            assert.equals(4, #firstRes)
+            assert.equals(1, firstRes[1].typeId)
+            assert.equals("quest", firstRes[1].data.kind)
+            assert.equals(2, firstRes[2].typeId) -- divider
+            assert.equals(1, firstRes[3].typeId)
+            assert.equals(1, firstRes[4].typeId)
+
+            -- Quest last with >= 1 favorite -> divider between second-to-last and last
+            local lastRes = T.BuildDisplayEntries({ f1, f2, qRow }, rowTypeFn, 2)
+            assert.equals(4, #lastRes)
+            assert.equals(1, lastRes[1].typeId)
+            assert.equals(1, lastRes[2].typeId)
+            assert.equals(2, lastRes[3].typeId) -- divider
+            assert.equals(1, lastRes[4].typeId)
+            assert.equals("quest", lastRes[4].data.kind)
+
+            -- Quest in the middle -> no divider
+            local midRes = T.BuildDisplayEntries({ f1, qRow, f2 }, rowTypeFn, 2)
+            assert.equals(3, #midRes)
+            assert.equals(1, midRes[1].typeId)
+            assert.equals(1, midRes[2].typeId)
+            assert.equals(1, midRes[3].typeId)
+
+            -- Quest alone -> no divider
+            local aloneRes = T.BuildDisplayEntries({ qRow }, rowTypeFn, 2)
+            assert.equals(1, #aloneRes)
+            assert.equals(1, aloneRes[1].typeId)
+
+            -- No quest -> no divider
+            local noQuestRes = T.BuildDisplayEntries({ f1, f2 }, rowTypeFn, 2)
+            assert.equals(2, #noQuestRes)
+        end)
+
+        it("places 'How to Use' description at the bottom of GetLamOptions after the favorites list and preserves LAM host width", function()
+            local opts = PA.GetLamOptions()
+            local listIdx, helpIdx = nil, nil
+            for i = 1, #opts do
+                if opts[i].reference == "PortAuthorityLamListHost" then
+                    listIdx = i
+                elseif opts[i].type == "description" and opts[i].title == "How to Use" then
+                    helpIdx = i
+                end
+            end
+            assert.is_not_nil(listIdx)
+            assert.is_not_nil(helpIdx)
+            assert.equals(#opts, helpIdx)
+            assert.is_true(helpIdx > listIdx)
+
+            -- SizeLamHostControl preserves LAM's minW/maxW while lifting LAM's 104px maxH cap to 360
+            local state = { minW = 510, minH = 26, maxW = 510, maxH = 104, w = 510, h = 104, resizeToFit = true }
+            local mockHost = {
+                GetDimensionConstraints = function() return state.minW, state.minH, state.maxW, state.maxH end,
+                SetDimensionConstraints = function(_, a, b, c, d) state.minW, state.minH, state.maxW, state.maxH = a, b, c, d end,
+                GetWidth = function() return state.w end,
+                SetDimensions = function(_, w, h) state.w, state.h = w, h end,
+                SetResizeToFitDescendents = function(_, flag) state.resizeToFit = flag end,
+            }
+            T.SizeLamHostControl(mockHost, 360)
+            assert.is_false(state.resizeToFit)
+            assert.equals(510, state.minW)
+            assert.equals(510, state.maxW)
+            assert.equals(360, state.minH)
+            assert.equals(360, state.maxH)
+            assert.equals(510, state.w)
+            assert.equals(360, state.h)
+        end)
+
         it("UpdatePinStar creates/shows/hides star and TryShowMapPinContextMenu respects gamepad mode", function()
             StubGlobal("POI_TYPE_WAYSHRINE", 6)
             StubGlobal("POI_TYPE_HOUSE", 10)
@@ -1003,12 +1079,15 @@ Taneth("PortAuthority", function()
             assert.is_false(T.TryShowMapPinContextMenu())
         end)
 
-        it("keeps custom list host last in GetLamOptions, gates house-travel checkbox, and runs setFuncs safely", function()
+        it("places custom list host before 'How to Use' description at bottom of GetLamOptions, gates house-travel checkbox, and runs setFuncs safely", function()
             local opts = PA.GetLamOptions()
-            assert.is_true(#opts >= 2)
+            assert.is_true(#opts >= 3)
             local last = opts[#opts]
-            assert.equals("custom", last.type)
-            assert.equals("PortAuthorityLamListHost", last.reference)
+            assert.equals("description", last.type)
+            assert.equals("How to Use", last.title)
+            local listOpt = opts[#opts - 1]
+            assert.equals("custom", listOpt.type)
+            assert.equals("PortAuthorityLamListHost", listOpt.reference)
 
             local houseOpt = nil
             for i = 1, #opts do

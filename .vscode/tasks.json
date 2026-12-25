@@ -2,7 +2,8 @@
     "version": "2.0.0",
     "options": {
         "env": {
-            "FORCE_COLOR": "1"
+            "FORCE_COLOR": "1",
+            "ESO_ADDONS_DIR": "${env:ESO_ADDONS_DIR}"
         }
     },
     "inputs": [
@@ -14,7 +15,6 @@
                 "PortAuthority",
                 "DungeonDash",
                 "MaterialWorld",
-                "LibScanner",
                 "LibLootTracker",
                 "BasaTools"
             ],
@@ -28,6 +28,10 @@
             "type": "process",
             "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
             "args": ["--prune", "--with-tests"],
+            "windows": {
+                "command": "bash",
+                "args": ["${workspaceFolder}/scripts/deploy_steam_eso_addons.sh", "--prune", "--with-tests"]
+            },
             "group": "build",
             "problemMatcher": [],
             "presentation": {
@@ -45,6 +49,10 @@
             "type": "process",
             "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
             "args": ["--prune"],
+            "windows": {
+                "command": "bash",
+                "args": ["${workspaceFolder}/scripts/deploy_steam_eso_addons.sh", "--prune"]
+            },
             "group": "build",
             "problemMatcher": [],
             "presentation": {
@@ -62,6 +70,10 @@
             "type": "process",
             "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
             "args": ["--standalone-only", "--prune", "--with-tests"],
+            "windows": {
+                "command": "bash",
+                "args": ["${workspaceFolder}/scripts/deploy_steam_eso_addons.sh", "--standalone-only", "--prune", "--with-tests"]
+            },
             "group": "build",
             "problemMatcher": [],
             "presentation": {
@@ -79,6 +91,10 @@
             "type": "process",
             "command": "${workspaceFolder}/scripts/deploy_steam_eso_addons.sh",
             "args": ["--standalone-only", "--prune"],
+            "windows": {
+                "command": "bash",
+                "args": ["${workspaceFolder}/scripts/deploy_steam_eso_addons.sh", "--standalone-only", "--prune"]
+            },
             "group": "build",
             "problemMatcher": [],
             "presentation": {

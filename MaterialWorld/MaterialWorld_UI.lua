@@ -506,12 +506,12 @@ end
 function MaterialWorld.ShowHelp()
     S.showingHelp = true
     local lines = {
-        { text = "MaterialWorld — materials, surveys, and master writs you gather.", r = C.COL_HEADER[1], g = C.COL_HEADER[2], b = C.COL_HEADER[3] },
-        { text = "Enable — record world loot, daily-writ coffer contents (including auto-loot by Lazy Writ Crafter), and hireling mail (including Take all into the craft bag). Player mail is not logged. Guild-store mail taken by itself is skipped; a mixed System-mail Take all may include those attachments as Hireling. Off keeps existing rows until they age out." },
-        { text = "Kept for three daily-reset days. Use the day dropdown to switch." },
-        { text = "Full — one row per item per character. Category is Writ (quest), Hireling (mail), or World (loot). The Category dropdown filters that column; the footer totals follow the filter." },
-        { text = "Summary — stack by item across characters. Gold is inventory-style: stack total on top, unit price below." },
-        { text = "Click a column header to sort. Click again to reverse. Gold sorts by stack total." },
+        { text = "Material World — materials, surveys, and master writs you gather.", r = C.COL_HEADER[1], g = C.COL_HEADER[2], b = C.COL_HEADER[3] },
+        { text = "Enable — record world loot, daily-writ coffer contents (including auto-loot by Lazy Writ Crafter), and hireling mail (single take or hireling-only Take All). Player mail, guild-store mail, and mixed system Take All are skipped. Turning Enable off keeps existing rows until they age out." },
+        { text = "Kept for 1–7 daily-reset days (configurable in Settings → Add-Ons; default 3). Use the day dropdown to switch." },
+        { text = "Full — one row per item per character. Category is Writ (daily writ coffers), Hireling (mail), or World (loot). The Category dropdown filters that column; footer totals follow the filter." },
+        { text = "Summary — stack identical items across characters. Unit and Total columns show per-item and stack gold values when LibPrice is installed." },
+        { text = "Click any column header (Item, Qty, Category, Character, Unit, Total) to sort; click again to reverse." },
         { text = "Does not track gold, vendor purchases, or guild-store buys." },
     }
     local totalsLabel = MaterialWorld.FillList(lines, true, false)
@@ -801,7 +801,7 @@ function MaterialWorld.BindPanel(panel)
     BindCheck(
         MaterialWorld.Child(panel, "CheckEnable"),
         "Enable",
-        "Record gathered materials, surveys, and master writs. Existing rows stay until they age out of the 3-day window.",
+        "Record gathered materials, surveys, and master writs. Existing rows stay until they age out of your retention window.",
         function()
             return S.saved and S.saved.enabled ~= false
         end,
@@ -817,7 +817,7 @@ function MaterialWorld.BindPanel(panel)
     BindCheck(
         MaterialWorld.Child(panel, "CheckSummary"),
         "Summary",
-        "Stack by item across characters. Gold shows stack total on top and unit price below. Unchecked is the full per-character list.",
+        "Stack identical items across characters (with separate Unit and Total gold columns). Unchecked shows one row per item per character.",
         function()
             return S.saved and S.saved.view == "summary"
         end,
@@ -914,7 +914,7 @@ function MaterialWorld.RefreshReport()
     if #rows == 0 then
         local totalsLabel = MaterialWorld.FillList({
             {
-                text = "Nothing recorded for this day yet. Gather materials, surveys, or master writs with MaterialWorld enabled.",
+                text = "Nothing recorded for this day yet. Gather materials, surveys, or master writs with Material World enabled.",
                 r = C.COL_MUTED[1],
                 g = C.COL_MUTED[2],
                 b = C.COL_MUTED[3],

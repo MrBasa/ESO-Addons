@@ -35,7 +35,7 @@ L.MINUTES_TOOLTIP = "Enter countdown minutes (leave blank for a count-up stopwat
 
 -- Settings buttons & tooltips
 L.BTN_RESET_POS = "Reset HUD Position"
-L.BTN_RESET_POS_TOOLTIP = "Reset the DungeonDash timer HUD to its default screen position."
+L.BTN_RESET_POS_TOOLTIP = "Reset the Dungeon Dash timer HUD to its default screen position."
 
 L.BTN_PREVIEW_HUD = "Toggle HUD Preview"
 L.BTN_PREVIEW_HUD_TOOLTIP = "Show or hide a sample timer HUD outside dungeons so you can reposition it or test opacity."
@@ -60,6 +60,7 @@ L.LIMIT_FORMAT = "%.2g min (%s)"
 -- Limit sources
 L.SOURCE_CATALOG = "Catalog"
 L.SOURCE_TRIAL = "Trial"
+L.SOURCE_ACHIEVEMENT = "Achievement"
 L.SOURCE_UNKNOWN = "Unknown"
 L.SOURCE_GENERAL = "General"
 L.SOURCE_STOPWATCH = "Stopwatch"
@@ -67,7 +68,7 @@ L.SOURCE_STOPWATCH = "Stopwatch"
 -- HUD labels
 L.HUD_TITLE_TIMER = "Timer"
 L.HUD_TITLE_STOPWATCH = "Stopwatch"
-L.HUD_PREVIEW_TITLE = "DungeonDash Preview"
+L.HUD_PREVIEW_TITLE = "Dungeon Dash Preview"
 L.HUD_PREVIEW_TIME = "15:00"
 L.HUD_BADGE_NORM = "(Norm)"
 L.HUD_BADGE_VET = "(Vet)"
@@ -77,15 +78,16 @@ L.HUD_READY_FORMAT = "Ready (%s)"
 L.HUD_READY_NO_LIMIT = "Ready (No limit)"
 
 -- Chat messages
-L.CHAT_RESET = "DungeonDash: timer reset (waiting for combat)."
-L.CHAT_STOPPED = "DungeonDash: timer stopped."
-L.CHAT_POS_RESET = "DungeonDash: HUD position reset to default."
-L.CHAT_USAGE = "DungeonDash usage: /dungeondash [settings | help | reset | stop | start [minutes] | <minutes>]"
-L.CHAT_INVALID_MINUTES = "DungeonDash: enter a positive number of minutes (e.g. /dungeondash 25)."
+L.CHAT_RESET = "Dungeon Dash: timer reset (waiting for combat)."
+L.CHAT_STOPPED = "Dungeon Dash: timer stopped."
+L.CHAT_POS_RESET = "Dungeon Dash: HUD position reset to default."
+L.CHAT_USAGE = "Dungeon Dash usage: /dungeondash [settings | help | reset | stop | start [minutes] | <minutes>]"
+L.CHAT_INVALID_MINUTES = "Dungeon Dash: enter a positive number of minutes (e.g. /dungeondash 25)."
+L.CHAT_DISABLED_IN_INSTANCE = "Dungeon Dash: general timer commands are disabled inside eligible Veteran dungeons and Trials."
 
 -- Help lines
 L.HELP_LINES = {
-    "In Veteran 4-person dungeons and Trials with a speedrun achievement, DungeonDash arms on entry and starts when you or any group member enters combat (ignoring 1-HP critters).",
+    "In Veteran 4-person dungeons and Trials with a speedrun achievement, Dungeon Dash arms on entry and starts when you or any group member enters combat.",
     "Color shifts smoothly from Green (100%) to Yellow (at the Warning Threshold) to Red (0%), or directly Green to Red when Warning Threshold is 0%, then counts up negatively (-MM:SS) after expiration.",
     "Trials and Dungeon Finder (LFG) runs stop automatically on completion. Note: exiting the instance resets the timer.",
     "Outside a dungeon/trial, use Start Timer (or /dungeondash <minutes>) with optional minutes for a general-purpose countdown or stopwatch.",

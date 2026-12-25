@@ -1,5 +1,5 @@
-## Title: |cFF69B4DungeonDash|r
-## Author: mrbasa
+## Title: Dungeon Dash
+## Author: MrBasa
 ## Version: 1.0.0
 ## AddOnVersion: 10000
 ## APIVersion: 101050 101051

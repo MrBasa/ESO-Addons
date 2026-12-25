@@ -18,8 +18,6 @@ local SetupRow
 local outputSink = nil
 local logger = nil
 local boundChecks = {}
-local standaloneBuilt = false
-local windowGeomBound = false
 local host = {
     versionsList = nil,
     libsEdit = nil,
@@ -521,7 +519,7 @@ function LibScanner.OnPanelShown(panel)
     end
 end
 
--- Tab Switching (standalone or hosted panels)
+-- Tab Switching (hosted inside BasaTools)
 function LibScanner_SetTab(tabName)
     if LibScannerSavedVars and type(tabName) == "string" and tabName ~= "" then
         LibScannerSavedVars.activeTab = tabName
@@ -553,18 +551,18 @@ local function SortAddonData()
     table.sort(addonData, function(a, b)
         local valA = a[currentSort]
         local valB = b[currentSort]
-        
+
         -- Make string sorting case-insensitive
         if currentSort == "name" or currentSort == "version" then
             valA = string.lower(tostring(valA))
             valB = string.lower(tostring(valB))
         end
-        
+
         -- Fallback to name if values are identical
-        if valA == valB then 
+        if valA == valB then
             return string.lower(a.name) < string.lower(b.name)
         end
-        
+
         if sortAsc then
             return valA < valB
         else
@@ -578,10 +576,10 @@ function SetupRow(control, data)
     control:GetNamedChild("Name"):SetText(data.name)
     control:GetNamedChild("Status"):SetText(data.statusText)
     control:GetNamedChild("Version"):SetText(data.version)
-    
+
     local missingDepsLabel = control:GetNamedChild("MissingDeps")
     missingDepsLabel:SetText(data.missingDepsStr)
-    
+
     if data.missingDepsStr == "" then
         missingDepsLabel:SetHidden(true)
     else
@@ -952,7 +950,7 @@ local function ReportExport()
         end
     end
     local msg = string.format(
-        "TSV export chunks=%s bytes=%s (LibScannerSavedVars.lastExportChunks ; /reloadui then merge_libscan_tsv.py --savedvars …/LibScanner.lua)",
+        "TSV export chunks=%s bytes=%s (LibScannerSavedVars.lastExportChunks ; /reloadui then merge_libscan_tsv.py --savedvars …/BasaTools.lua)",
         tostring(n),
         tostring(total)
     )
@@ -994,79 +992,9 @@ function LibScanner.GetHelpText()
     return table.concat(lines, "\n")
 end
 
-local function SaveStandaloneWindowGeom(win)
-    if not win or not LibScannerSavedVars then
-        return
-    end
-    if type(LibScannerSavedVars.window) ~= "table" then
-        LibScannerSavedVars.window = {}
-    end
-    LibScannerSavedVars.window.left = win:GetLeft()
-    LibScannerSavedVars.window.top = win:GetTop()
-    LibScannerSavedVars.window.width = win:GetWidth()
-    LibScannerSavedVars.window.height = win:GetHeight()
-end
-
-local function RestoreStandaloneWindowGeom(win)
-    if not win or not LibScannerSavedVars or type(LibScannerSavedVars.window) ~= "table" then
-        return
-    end
-    local g = LibScannerSavedVars.window
-    if type(g.width) == "number" and type(g.height) == "number" then
-        win:SetDimensions(math.max(640, math.min(1400, g.width)), math.max(420, math.min(1000, g.height)))
-    end
-    if type(g.left) == "number" and type(g.top) == "number" then
-        win:ClearAnchors()
-        win:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, g.left, g.top)
-    end
-end
-
-local function EnsureStandaloneWindow()
-    local win = rawget(_G, "LibScannerWindow")
-    if not win then
-        return nil
-    end
-    if not standaloneBuilt and WINDOW_MANAGER and type(WINDOW_MANAGER.CreateControlFromVirtual) == "function" then
-        local content = Child(win, "Content") or win
-        local panel = WINDOW_MANAGER:CreateControlFromVirtual("LibScannerStandalonePanel", content, "LibScannerPanel")
-        if panel then
-            panel:ClearAnchors()
-            panel:SetAnchorFill(content)
-            LibScanner.BindPanel(panel)
-            standaloneBuilt = true
-        end
-    end
-    if not windowGeomBound then
-        RestoreStandaloneWindowGeom(win)
-        if win.SetHandler then
-            win:SetHandler("OnMoveStop", function(ctrl)
-                SaveStandaloneWindowGeom(ctrl)
-            end)
-            win:SetHandler("OnResizeStop", function(ctrl)
-                SaveStandaloneWindowGeom(ctrl)
-                if host.versionsList and type(ZO_ScrollList_Commit) == "function" then
-                    ZO_ScrollList_Commit(host.versionsList)
-                end
-            end)
-            win:SetHandler("OnShow", function()
-                local panel = rawget(_G, "LibScannerStandalonePanel")
-                LibScanner.OnPanelShown(panel)
-            end)
-        end
-        windowGeomBound = true
-    end
-    return win
-end
-
 function LibScanner.ShowWindow()
     if type(host.show) == "function" then
         host.show()
-        LibsOutputScrollToTopDeferred()
-        return
-    end
-    local win = EnsureStandaloneWindow()
-    if win then
-        win:SetHidden(false)
         LibsOutputScrollToTopDeferred()
     end
 end
@@ -1095,7 +1023,7 @@ function LibScanner.Run(op)
         if ok then
             EmitScanSummary()
         else
-            EmitStatus("LibScanner: scan failed. See the LibScanner window.", 1, 0.25, 0.25)
+            EmitStatus("LibScanner: scan failed. See the LibScanner tab.", 1, 0.25, 0.25)
         end
     elseif op == "export" then
         local ok = RunScan()
@@ -1103,7 +1031,7 @@ function LibScanner.Run(op)
         if ok then
             EmitScanSummary()
         else
-            EmitStatus("LibScanner: scan failed. See the LibScanner window.", 1, 0.25, 0.25)
+            EmitStatus("LibScanner: scan failed. See the LibScanner tab.", 1, 0.25, 0.25)
         end
         ReportExport()
     elseif op == "debug" then
@@ -1126,7 +1054,7 @@ function LibScanner.Run(op)
     end
 end
 
-local function Initialize()
+function LibScanner.Initialize()
     local profile = nil
     if type(GetWorldName) == "function" then
         local world = GetWorldName()
@@ -1148,61 +1076,11 @@ local function Initialize()
         lastExportVersion = 0,
         showDebug = false,
         activeTab = "Libs",
-        window = {},
     }
     if ZO_SavedVars and type(ZO_SavedVars.NewAccountWide) == "function" and type(GetDisplayName) == "function" then
         LibScannerSavedVars = ZO_SavedVars:NewAccountWide("LibScannerSavedVars", 1, nil, defaults, profile, displayName)
     else
         LibScannerSavedVars = defaults
-    end
-
-    local lam = rawget(_G, "LibAddonMenu2")
-    if lam and type(lam.RegisterAddonPanel) == "function" then
-        lam:RegisterAddonPanel("LibScannerSettingsPanel", {
-            type = "panel",
-            name = "LibScanner",
-            displayName = "|cFF69B4LibScanner|r",
-            author = "mrbasa",
-            version = "3.2.0",
-            registerForRefresh = true,
-            registerForDefaults = false,
-        })
-        lam:RegisterOptionControls("LibScannerSettingsPanel", {
-            {
-                type = "checkbox",
-                name = "Debug logging",
-                tooltip = "Verbose LibScanner chat output. Same as /libscandebug.",
-                getFunc = function()
-                    return LibScanner.IsDebug()
-                end,
-                setFunc = function(checked)
-                    LibScanner.SetDebug(checked and true or false)
-                end,
-            },
-            {
-                type = "button",
-                name = "Scan Add-Ons",
-                tooltip = "Run dependency scan and open the LibScanner window (same as /libscan).",
-                width = "half",
-                func = function()
-                    LibScanner.Run("scan")
-                end,
-            },
-            {
-                type = "button",
-                name = "Export TSV",
-                tooltip = "Run scan and persist a chunked TSV snapshot in SavedVariables (same as /libscanexport).",
-                width = "half",
-                func = function()
-                    LibScanner.Run("export")
-                end,
-            },
-            {
-                type = "description",
-                title = "How to Use",
-                text = "Type /libscan (or /scan) to inspect missing dependencies, outdated API versions, and candidate unused Lib* folders. On live clients Lua's io library is unavailable, so OptionalDependsOn entries cannot be read from disk — always verify manifests before deleting libraries. Use /libscanexport to save TSV chunks for scripts/merge_libscan_tsv.py.",
-            },
-        })
     end
 
     if SLASH_COMMANDS then
@@ -1212,11 +1090,9 @@ local function Initialize()
         SLASH_COMMANDS["/scan"] = function()
             LibScanner.Run("scan")
         end
-
         SLASH_COMMANDS["/libscanexport"] = function()
             LibScanner.Run("export")
         end
-
         SLASH_COMMANDS["/libscandebug"] = function()
             LibScanner.Run("debug")
         end
@@ -1302,12 +1178,36 @@ LibScanner._test = {
     end,
 }
 
--- Wait for the addon to load before initializing
-if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent then
-    EVENT_MANAGER:RegisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED, function(event, addonName)
-        if addonName == ADDON_NAME then
-            Initialize()
-            EVENT_MANAGER:UnregisterForEvent(ADDON_NAME, EVENT_ADD_ON_LOADED)
-        end
-    end)
+BasaTools = BasaTools or {}
+if type(BasaTools.RegisterTab) == "function" then
+    BasaTools.RegisterTab({
+        id = "LibScanner",
+        title = "LibScanner",
+        tooltip = "Scan enabled add-ons for library dependency problems.",
+        texture = "EsoUI/Art/Journal/journal_tabIcon_loreLibrary_up.dds",
+        panelTemplate = "LibScannerPanel",
+        usesOutput = false,
+        fillPanel = true,
+        onInit = function()
+            LibScanner.Initialize()
+            LibScanner.SetHostShow(function()
+                BasaTools.Show()
+                BasaTools.SetTab("LibScanner")
+            end)
+        end,
+        buildPanel = function(panel)
+            LibScanner.BindPanel(panel, {
+                show = function()
+                    BasaTools.Show()
+                    BasaTools.SetTab("LibScanner")
+                end,
+            })
+        end,
+        onShown = function(panel)
+            LibScanner.OnPanelShown(panel)
+        end,
+        onHelp = function()
+            LibScanner.ShowHostHelp()
+        end,
+    })
 end

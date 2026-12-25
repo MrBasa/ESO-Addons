@@ -325,6 +325,28 @@ local function GetCurrentZoneInfo()
     }
 end
 
+local function ParseMinutesFromDescription(desc)
+    if type(desc) ~= "string" or desc == "" then
+        return nil
+    end
+    local lower = NormalizeText(desc)
+    local timeKeywords = L().ACHIEVEMENT_TIME_KEYWORDS or { "minute" }
+    for i = 1, #timeKeywords do
+        local kw = timeKeywords[i]
+        if type(kw) == "string" and kw ~= "" then
+            local escaped = string.gsub(kw, "([%%%^%$%(%)%.%[%]%*%+%-%?])", "%%%1")
+            local num = string.match(lower, "(%d+)%s+" .. escaped)
+            if num then
+                local mins = tonumber(num)
+                if mins and mins > 0 then
+                    return mins
+                end
+            end
+        end
+    end
+    return nil
+end
+
 local function ResolveZoneSpeedrun(info)
     local lang = L()
     local limitMinutes, limitSource, achievementId = nil, lang.SOURCE_UNKNOWN or "Unknown", nil
@@ -344,6 +366,14 @@ local function ResolveZoneSpeedrun(info)
     end
     if not achievementId then
         achievementId = LookupSpeedrunAchievementId(info.zoneName, limitMinutes)
+    end
+    if not limitMinutes and type(achievementId) == "number" and type(GetAchievementInfo) == "function" then
+        local _, desc = GetAchievementInfo(achievementId)
+        local parsed = ParseMinutesFromDescription(desc)
+        if parsed then
+            limitMinutes = parsed
+            limitSource = lang.SOURCE_ACHIEVEMENT or "Achievement"
+        end
     end
     return limitMinutes, limitSource, achievementId
 end
@@ -1211,7 +1241,8 @@ function DungeonDash.GetLamOptions()
             tooltip = lang.BTN_PREVIEW_HUD_TOOLTIP,
             width = "half",
             disabled = function()
-                return state.mode ~= STATE_IDLE and not state.stopped
+                local sr = SRTable()
+                return (not sr or not sr.enabled) or (state.mode ~= STATE_IDLE and not state.stopped)
             end,
             func = function()
                 DungeonDash.TogglePreview()
@@ -1279,14 +1310,9 @@ function DungeonDash.GetLamOptions()
             end,
         },
         {
-            type = "submenu",
-            name = lang.SUBMENU_HOW_TO_USE or "How to Use",
-            controls = {
-                {
-                    type = "description",
-                    text = table.concat(lang.HELP_LINES or {}, "\n\n"),
-                },
-            },
+            type = "description",
+            title = lang.SUBMENU_HOW_TO_USE or "How to Use",
+            text = table.concat(lang.HELP_LINES or {}, "\n\n"),
         },
     }
 end
@@ -1305,10 +1331,13 @@ local function RegisterLamPanel()
     end
     lamPanel = lam:RegisterAddonPanel("DungeonDashSettingsPanel", {
         type = "panel",
-        name = "DungeonDash",
-        displayName = "|cFF69B4DungeonDash|r",
-        author = "mrbasa",
+        name = "Dungeon Dash",
+        displayName = "Dungeon Dash",
+        author = "MrBasa",
         version = "1.0.0",
+        website = "https://github.com/MrBasa/ESO-Addons",
+        feedback = "https://github.com/MrBasa/ESO-Addons/issues",
+        donation = "https://ko-fi.com/mrbasa",
         registerForRefresh = true,
         registerForDefaults = false,
     })
@@ -1335,22 +1364,26 @@ local function HandleSlashCommand(arg)
         return
     end
     if text == "start" then
-        if not IsInEligibleInstance() then
-            DungeonDash.StartGeneral(nil)
+        if IsInEligibleInstance() then
+            ChatSystem(lang.CHAT_DISABLED_IN_INSTANCE or "Dungeon Dash: general timer commands are disabled inside eligible Veteran dungeons and Trials.")
             return
         end
+        DungeonDash.StartGeneral(nil)
+        return
     end
     local startArg = string.match(text, "^start%s+(.+)$")
     local num = tonumber(startArg or text)
     if num then
         if num <= 0 then
-            ChatSystem(lang.CHAT_INVALID_MINUTES or "DungeonDash: enter a positive number of minutes (e.g. /dungeondash 25).")
+            ChatSystem(lang.CHAT_INVALID_MINUTES or "Dungeon Dash: enter a positive number of minutes (e.g. /dungeondash 25).")
             return
         end
-        if not IsInEligibleInstance() then
-            DungeonDash.StartGeneral(num)
+        if IsInEligibleInstance() then
+            ChatSystem(lang.CHAT_DISABLED_IN_INSTANCE or "Dungeon Dash: general timer commands are disabled inside eligible Veteran dungeons and Trials.")
             return
         end
+        DungeonDash.StartGeneral(num)
+        return
     end
     ChatSystem(lang.CHAT_USAGE or "DungeonDash usage: /dungeondash [settings | help | reset | stop | start [minutes] | <minutes>]")
 end
@@ -1433,6 +1466,7 @@ DungeonDash._test = {
     FormatMinutesLabel = FormatMinutesLabel,
     CountdownColor = CountdownColor,
     MatchesSpeedrunDescription = MatchesSpeedrunDescription,
+    ParseMinutesFromDescription = ParseMinutesFromDescription,
     ResolveZoneSpeedrun = ResolveZoneSpeedrun,
     IsZoneEligible = IsZoneEligible,
     GetStatusText = GetStatusText,

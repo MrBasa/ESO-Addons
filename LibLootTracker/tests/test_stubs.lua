@@ -39,8 +39,11 @@ SetDefault("ITEMTYPE_RACIAL_STYLE_MOTIF", 8)
 SetDefault("ITEMTYPE_TOOL", 9)
 SetDefault("ITEMTYPE_INGREDIENT", 10)
 SetDefault("ITEMTYPE_DRINK", 12)
-SetDefault("ITEMTYPE_CONTAINER", 18)
+SetDefault("ITEMTYPE_COSTUME", 13)
+SetDefault("ITEMTYPE_DISGUISE", 14)
+SetDefault("ITEMTYPE_TABARD", 15)
 SetDefault("ITEMTYPE_LURE", 16)
+SetDefault("ITEMTYPE_CONTAINER", 18)
 SetDefault("ITEMTYPE_SOUL_GEM", 19)
 SetDefault("ITEMTYPE_GLYPH_WEAPON", 20)
 SetDefault("ITEMTYPE_GLYPH_ARMOR", 21)
@@ -48,13 +51,21 @@ SetDefault("ITEMTYPE_LOCKPICK", 22)
 SetDefault("ITEMTYPE_RECIPE", 29)
 SetDefault("ITEMTYPE_POISON", 30)
 SetDefault("ITEMTYPE_REAGENT", 31)
+SetDefault("ITEMTYPE_COLLECTIBLE", 34)
 SetDefault("ITEMTYPE_BLACKSMITHING_RAW_MATERIAL", 35)
 SetDefault("ITEMTYPE_TRASH", 48)
+SetDefault("ITEMTYPE_MOUNT", 50)
 SetDefault("ITEMTYPE_TREASURE", 56)
+SetDefault("ITEMTYPE_CROWN_ITEM", 57)
+SetDefault("ITEMTYPE_DYE_STAMP", 59)
 SetDefault("ITEMTYPE_MASTER_WRIT", 60)
 SetDefault("ITEMTYPE_FURNISHING", 61)
+SetDefault("ITEMTYPE_RECALL_STONE", 69)
 SetDefault("ITEMTYPE_CONTAINER_CURRENCY", 70)
+SetDefault("ITEMTYPE_CRAFTED_ABILITY", 72)
+SetDefault("ITEMTYPE_CRAFTED_ABILITY_SCRIPT", 73)
 SetDefault("ITEMTYPE_CONTAINER_STACKABLE", 75)
+SetDefault("ITEMTYPE_CONSUMABLE_ABILITY", 76)
 SetDefault("SPECIALIZED_ITEMTYPE_TROPHY_SURVEY_REPORT", 101)
 SetDefault("SPECIALIZED_ITEMTYPE_MASTER_WRIT", 2750)
 
@@ -137,7 +148,7 @@ if type(_G.GetAttachedItemInfo) ~= "function" then
     _G.GetAttachedItemInfo = function() return "/esoui/art/icons/icon_missing.dds", 0 end
 end
 
--- Re-register material types now that fallback ITEMTYPE_* constants exist offline
-if LTT and LTT.Internal and LTT.Internal.InitMaterialTypes then
-    LTT.Internal.InitMaterialTypes()
+-- Re-register item categories now that fallback ITEMTYPE_* constants exist offline
+if LibLootTracker and LibLootTracker.Internal and LibLootTracker.Internal.InitMaterialTypes then
+    LibLootTracker.Internal.InitMaterialTypes()
 end

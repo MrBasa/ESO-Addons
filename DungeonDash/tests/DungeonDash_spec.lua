@@ -162,6 +162,15 @@ Taneth("DungeonDash", function()
             local min4 = DD.LookupCatalog(nil, "Fang Lair")
             assert.equals(30, min4)
 
+            assert.equals(30, DD.LookupCatalog(nil, "City of Ash II"))
+            assert.equals(30, DD.LookupCatalog(nil, "Crypt of Hearts II"))
+            assert.equals(45, DD.LookupCatalog(nil, "Imperial City Prison"))
+            assert.equals(35, DD.LookupCatalog(nil, "Lair of Maarselok"))
+            assert.equals(35, DD.LookupCatalog(nil, "The Cauldron"))
+            assert.equals(25, DD.LookupCatalog(nil, "Coral Aerie"))
+            assert.equals(30, DD.LookupCatalog(nil, "Naj-Caldeesh"))
+            assert.equals(30, DD.LookupCatalog(nil, "Black Gem Foundry"))
+
             assert.is_nil(DD.LookupCatalog(nil, "Totally Unknown Zone"))
 
             local origAliases = DD.L.DUNGEON_NAMES
@@ -293,7 +302,7 @@ Taneth("DungeonDash", function()
             assert.equals(2, scanCalls)
         end)
 
-        it("resolves Trial target time from raidTargetMs when not in dungeon catalog", function()
+        it("resolves Trial target time from raidTargetMs and parses achievement minutes for uncataloged dungeons", function()
             local mins, src = T.ResolveZoneSpeedrun({
                 zoneId = 9999,
                 zoneName = "Custom Trial Zone",
@@ -301,6 +310,22 @@ Taneth("DungeonDash", function()
             })
             assert.equals(40, mins)
             assert.equals("Trial", src)
+
+            -- Uncataloged future DLC dungeon falls back to parsing minutes from Achievement Journal description
+            StubGlobal("GetNumAchievementCategories", function() return 1 end)
+            StubGlobal("GetAchievementCategoryInfo", function() return "", 0, 1 end)
+            StubGlobal("GetAchievementId", function() return 5555 end)
+            StubGlobal("GetAchievementInfo", function()
+                return "Future Speedrun", "Defeat all bosses in Future DLC Dungeon within 25 minutes."
+            end)
+            local fMins, fSrc, fId = T.ResolveZoneSpeedrun({
+                zoneId = 9998,
+                zoneName = "Future DLC Dungeon",
+                raidTargetMs = 0,
+            })
+            assert.equals(25, fMins)
+            assert.equals("Achievement", fSrc)
+            assert.equals(5555, fId)
         end)
 
         it("enforces enabled, Veteran difficulty, Trial eligibility, and incompleteOnly checks", function()
@@ -750,7 +775,7 @@ Taneth("DungeonDash", function()
             DD.Reset = origReset
             DD.Stop = origStop
             assert.equals(prevCount + 1, #messages)
-            assert.is_not_nil(messages[#messages]:find("usage", 1, true))
+            assert.is_not_nil(messages[#messages]:find("disabled inside eligible", 1, true))
         end)
 
         it("disables Pulse checkbox when warningThreshold is 0 in GetLamOptions", function()
@@ -800,6 +825,11 @@ Taneth("DungeonDash", function()
             assert.has_no_error(function()
                 EvalAll(DD.GetLamOptions())
             end)
+
+            local opts = DD.GetLamOptions()
+            local last = opts[#opts]
+            assert.equals("description", last.type)
+            assert.equals(DD.L.SUBMENU_HOW_TO_USE or "How to Use", last.title)
         end)
     end)
 end)

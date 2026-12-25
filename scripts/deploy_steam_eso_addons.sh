@@ -15,7 +15,26 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
-DEST_ROOT="${ESO_ADDONS_DIR:-${ESO_ADDONS:-$HOME/.steam/steam/steamapps/compatdata/306130/pfx/drive_c/users/steamuser/Documents/Elder Scrolls Online/live/AddOns}}"
+default_addons_dir() {
+  case "$(uname -s 2>/dev/null || echo Linux)" in
+    Darwin)
+      printf '%s\n' "$HOME/Documents/Elder Scrolls Online/live/AddOns"
+      ;;
+    MINGW*|MSYS*|CYGWIN*)
+      local win_home="${USERPROFILE:-$HOME}"
+      if command -v cygpath >/dev/null 2>&1 && [[ -n "${USERPROFILE:-}" ]]; then
+        win_home="$(cygpath -u "$USERPROFILE")"
+      fi
+      printf '%s\n' "${win_home}/Documents/Elder Scrolls Online/live/AddOns"
+      ;;
+    *)
+      printf '%s\n' "$HOME/.steam/steam/steamapps/compatdata/306130/pfx/drive_c/users/steamuser/Documents/Elder Scrolls Online/live/AddOns"
+      ;;
+  esac
+}
+
+DEST_ROOT="${ESO_ADDONS_DIR:-${ESO_ADDONS:-$(default_addons_dir)}}"
+LEGACY_MANAGED_DIRS=(LibScanner LibScanner_Tests)
 SKIP_NAMES=".shared .vscode docs scripts dist"
 PRUNE=0
 WITH_TESTS=0
@@ -201,6 +220,9 @@ trap 'rc=$?; mocha_finish "${rc}"; exit "${rc}"' EXIT
 
 if ((PRUNE)); then
   log "${C_LAVENDER}prune enabled${C_RST} ${C_SUB}(--prune / DEPLOY_PRUNE=1)${C_RST}"
+  for legacy in "${LEGACY_MANAGED_DIRS[@]}"; do
+    remove_managed_dir "$legacy" "$DEST_ROOT/$legacy"
+  done
 fi
 
 copied=0

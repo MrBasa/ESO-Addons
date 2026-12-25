@@ -161,6 +161,13 @@
                 <Label name="$(parent)Title" font="ZoFontWindowTitle" text="BasaTools" color="CFDCBD">
                     <Anchor point="TOPLEFT" offsetX="20" offsetY="10" />
                 </Label>
+                <Button name="$(parent)RunTests" inherits="ZO_DefaultButton" text="Run Tests" hidden="true">
+                    <Anchor point="TOPRIGHT" offsetX="-88" offsetY="10" />
+                    <Dimensions x="104" y="28" />
+                    <OnClicked>BasaTools_RunTests()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, BOTTOM, "Run installed add-on Taneth unit test suites (/bttest).")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
                 <Button name="$(parent)HelpIcon" mouseEnabled="true">
                     <Anchor point="TOPRIGHT" offsetX="-46" offsetY="8" />
                     <Dimensions x="32" y="32" />

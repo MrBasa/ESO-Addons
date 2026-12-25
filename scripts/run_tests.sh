@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run ESO-Taneth unit tests offline using ESOLua and the local ESOUI reference tree.
 # Usage:
-#   scripts/run_tests.sh                  # runs all 7 test manifests / 8 Taneth suites
+#   scripts/run_tests.sh                  # runs all 6 test manifests / 8 Taneth suites
 #   scripts/run_tests.sh <args...>        # passes args directly to Taneth.sh
 set -euo pipefail
 
@@ -32,9 +32,7 @@ if [[ "$#" -eq 0 ]]; then
     "$REPO/DungeonDash/DungeonDash.txt" \
     "$REPO/DungeonDash/tests/DungeonDash_Tests.txt" \
     "$REPO/MaterialWorld/MaterialWorld.txt" \
-    "$REPO/MaterialWorld/tests/MaterialWorld_Tests.txt" \
-    "$REPO/LibScanner/LibScanner.txt" \
-    "$REPO/LibScanner/tests/LibScanner_Tests.txt"
+    "$REPO/MaterialWorld/tests/MaterialWorld_Tests.txt"
 fi
 
 exec "$TANETH_SH" "$@"

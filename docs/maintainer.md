@@ -6,23 +6,24 @@ Technical notes for developing, testing, and releasing add-ons in this repositor
 
 | Path | Role |
 | :--- | :--- |
-| `PortAuthority/`, `DungeonDash/`, `MaterialWorld/`, `LibScanner/` | Standalone publishable ESO add-ons |
+| `PortAuthority/`, `DungeonDash/`, `MaterialWorld/` | Standalone publishable ESO user add-ons |
 | `LibLootTracker/` | Shared loot/mail tracking library (`## IsLibrary: true`) |
-| `BasaTools/` | Self-contained control panel (Tweaks, WritMatch, LootTrack) + optional host tabs |
-| `.shared/` | LuaLS / FlatBadger ESO API stubs (not an add-on) |
+| `BasaTools/` | Personal test harness & control panel (Tweaks, WritMatch, LootTrack, LibScanner) + optional host tabs |
+| `assets/` | Screenshot stubs & ESOUI media guide (`assets/README.md`) — never included in add-on zips |
+| `.shared/` | Vendored Taneth + FlatBadger ESO API stubs & overrides (not an add-on) |
 | `scripts/` | Standalone packaging, local deploy, offline Taneth tests, TSV merge, API stub refresh |
-| `.vscode/` | Editor tasks, settings mirror, recommended Lua extension |
+| `.vscode/` | Editor tasks (`Ctrl+Shift+B` deploy & package pickers), settings mirror, recommended Lua extension |
 
 ## Versions & releases
 
-Each add-on defines its own `## Version` and monotonic integer `## AddOnVersion` in `<Addon>/<Addon>.txt`.
+Each publishable add-on defines its own `## Version` and monotonic integer `## AddOnVersion` in `<Addon>/<Addon>.txt`.
 
-1. Bump **only** add-ons that changed. Keep `## AddOnVersion` monotonically increasing.
+1. Bump **only** add-ons that changed. Keep `## AddOnVersion` monotonically increasing (`MMmmpp`, e.g., `1.4.0` → `10400`).
 2. Package a single ESOUI zip:
    ```bash
    scripts/package_addon.sh PortAuthority
    ```
-   Output: `dist/PortAuthority-v1.0.0.zip` (sole top-level directory `PortAuthority/`, excludes `tests/`, includes `PortAuthority/LICENSE`).
+   Output: `dist/PortAuthority-v1.0.0.zip` (sole top-level directory `PortAuthority/`, excludes `tests/`, `libs/`, and `assets/`, includes `PortAuthority/LICENSE`, and runs an automated check confirming zero bundled third-party libraries).
 3. Package all publishable add-ons:
    ```bash
    scripts/package_addon.sh --all
@@ -33,13 +34,20 @@ Each add-on defines its own `## Version` and monotonic integer `## AddOnVersion`
 
 ## Local deploy
 
-[`scripts/deploy_steam_eso_addons.sh`](../scripts/deploy_steam_eso_addons.sh) copies repo add-on folders into a local `AddOns` tree (`cp -a`; additive by default). Override the destination with `ESO_ADDONS_DIR`. Pass `--prune` (or `DEPLOY_PRUNE=1`) to remove stale files inside deployed folders.
+[`scripts/deploy_steam_eso_addons.sh`](../scripts/deploy_steam_eso_addons.sh) and `.vscode/tasks.json` (`Ctrl+Shift+B`) support 4 pruning deploy modes:
+
+1. `Deploy: Full BasaTools (debug + tests)` — `--prune --with-tests`
+2. `Deploy: Full BasaTools (non-debug)` — `--prune`
+3. `Deploy: Standalone & libs (debug + tests)` — `--standalone-only --prune --with-tests`
+4. `Deploy: Standalone & libs (non-debug)` — `--standalone-only --prune`
+
+Override the destination path via `ESO_ADDONS_DIR` (inherited by VS Code build tasks; defaults to Steam Proton on Linux, with standard Documents fallbacks on macOS/Windows).
 
 ## Offline tests
 
 ```bash
 scripts/setup_test_tools.sh   # one-time download of ESOLua + ESOUI reference
-scripts/run_tests.sh          # runs LibLootTracker + BasaTools LootTrack Taneth suites
+scripts/run_tests.sh          # runs all 6 test manifests / 8 Taneth suites
 ```
 
 ## Lua language server / FlatBadger

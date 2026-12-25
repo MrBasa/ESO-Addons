@@ -1,6 +1,6 @@
 local LIB_NAME = "LibLootTracker"
-local LIB_VERSION = "1.3.13"
-local LIB_ADDON_VERSION = 10313
+local LIB_VERSION = "1.4.0"
+local LIB_ADDON_VERSION = 10400
 
 if LibLootTracker and (LibLootTracker.addOnVersion or 0) >= LIB_ADDON_VERSION then
     return
@@ -85,6 +85,7 @@ lib.ITEM_CATEGORY = {
     TRASH = "Trash",
     MOTIF = "Motif",
     TROPHY = "Trophy",
+    COLLECTIBLE = "Collectible",
     MISC = "Misc",
     CURRENCY = "Currency",
     QUEST_ITEM = "Quest Item",
@@ -116,6 +117,14 @@ local state = {
     initialized = false,
 }
 lib._state = state
+
+function lib:GetVersion()
+    return self.version, self.addOnVersion
+end
+
+function lib:IsInitialized()
+    return state.initialized == true
+end
 
 function lib:SetDebugMode(enabled)
     self.debugMode = enabled == true
@@ -167,16 +176,21 @@ local function InitItemCategories()
     AddItemCategoryTypes(IC.CONTAINER, ITEMTYPE_CONTAINER, ITEMTYPE_CONTAINER_STACKABLE, ITEMTYPE_CONTAINER_CURRENCY)
     AddItemCategoryTypes(IC.GLYPH, ITEMTYPE_GLYPH_ARMOR, ITEMTYPE_GLYPH_JEWELRY, ITEMTYPE_GLYPH_WEAPON)
     AddItemCategoryTypes(IC.GEAR, ITEMTYPE_ARMOR, ITEMTYPE_WEAPON)
-    AddItemCategoryTypes(IC.CONSUMABLE, ITEMTYPE_POTION, ITEMTYPE_POISON, ITEMTYPE_FOOD, ITEMTYPE_DRINK)
+    AddItemCategoryTypes(IC.CONSUMABLE, ITEMTYPE_POTION, ITEMTYPE_POISON, ITEMTYPE_FOOD, ITEMTYPE_DRINK,
+        ITEMTYPE_CONSUMABLE_ABILITY, ITEMTYPE_DYE_STAMP)
     AddItemCategoryTypes(IC.RECIPE, ITEMTYPE_RECIPE)
     AddItemCategoryTypes(IC.FURNISHING, ITEMTYPE_FURNISHING)
     AddItemCategoryTypes(IC.TREASURE, ITEMTYPE_TREASURE)
     AddItemCategoryTypes(IC.TRASH, ITEMTYPE_TRASH)
     AddItemCategoryTypes(IC.MOTIF, ITEMTYPE_RACIAL_STYLE_MOTIF)
+    AddItemCategoryTypes(IC.COLLECTIBLE,
+        ITEMTYPE_COLLECTIBLE, ITEMTYPE_COSTUME, ITEMTYPE_DISGUISE, ITEMTYPE_TABARD, ITEMTYPE_MOUNT)
     AddItemCategoryTypes(IC.MISC,
         ITEMTYPE_LOCKPICK, ITEMTYPE_TOOL, ITEMTYPE_SOUL_GEM,
         ITEMTYPE_LURE, ITEMTYPE_FISH, ITEMTYPE_SIEGE,
-        ITEMTYPE_AVA_REPAIR, ITEMTYPE_GROUP_REPAIR, ITEMTYPE_CROWN_REPAIR
+        ITEMTYPE_AVA_REPAIR, ITEMTYPE_GROUP_REPAIR, ITEMTYPE_CROWN_REPAIR,
+        ITEMTYPE_CRAFTED_ABILITY, ITEMTYPE_CRAFTED_ABILITY_SCRIPT,
+        ITEMTYPE_RECALL_STONE, ITEMTYPE_CROWN_ITEM
     )
 end
 InitItemCategories()
@@ -233,9 +247,23 @@ local function ResolveItemCategory(itemLink, itemId, cleanName)
     if not itemCategory then
         EmitDebug(string.format("Unclassified item: name=%s id=%s itemType=%s specType=%s link=%s",
             tostring(cleanName), tostring(resolvedId), tostring(itemType), tostring(specType), tostring(itemLink)))
-        itemCategory = string.format("%s (ID: %s)", lib.ITEM_CATEGORY.UNCLASSIFIED, tostring(resolvedId))
+        itemCategory = lib.ITEM_CATEGORY.UNCLASSIFIED
     end
     return itemCategory, itemType, specType, resolvedId
+end
+
+function lib:GetCleanName(itemLinkOrName)
+    return GetCleanName(itemLinkOrName)
+end
+
+function lib:ClassifyItem(itemLink, itemId)
+    local cleanName = GetCleanName(itemLink)
+    return ResolveItemCategory(itemLink, itemId, cleanName)
+end
+
+function lib:IsUnclassified(categoryOrPayload)
+    local cat = type(categoryOrPayload) == "table" and categoryOrPayload.itemCategory or categoryOrPayload
+    return cat == lib.ITEM_CATEGORY.UNCLASSIFIED
 end
 
 local function GetLocalizedActionLower(stringId)
@@ -369,9 +397,11 @@ local function EmitLoot(sourceType, subSourceType, sourceName, itemName, quantit
         itemType = extra and extra.itemType or nil,
         specializedItemType = extra and extra.specializedItemType or nil,
         lootType = extra and extra.lootType or nil,
+        currencyType = extra and extra.currencyType or nil,
         isStolen = isStolen == true,
         bagId = extra and extra.bagId or nil,
         slotIndex = extra and extra.slotIndex or nil,
+        timestamp = IsCallable(GetTimeStamp) and GetTimeStamp() or nil,
         timestampMs = GetGameTimeMilliseconds(),
     }
     lib:FireCallbacks(lib.EVENT.LOOT_RECEIVED, payload)
@@ -1409,6 +1439,7 @@ local function OnCurrencyUpdate(eventCode, currencyType, currencyLocation, newAm
 
     EmitLoot(sourceType, subSourceType, sourceName, cleanName, delta, lib.ITEM_CATEGORY.CURRENCY, effectiveStolen, "", {
         lootType = LOOT_TYPE_CURRENCY or 3,
+        currencyType = currencyType,
     })
 end
 
@@ -1601,12 +1632,14 @@ local function OnAddOnLoaded(eventCode, addonName)
         EVENT_MANAGER:RegisterForEvent(LIB_NAME .. "_AntiquityStop", EVENT_STOP_ANTIQUITY_DIGGING, OnStopAntiquityDigging)
     end
 
-    zo_callLater(function()
-        CacheInboxMails()
-        local apiVer = IsCallable(GetAPIVersion) and tostring(GetAPIVersion()) or "unknown"
-        EmitDebug(string.format("Startup: %s v%s (AddOnVersion %d, API %s)",
-            LIB_NAME, LIB_VERSION, LIB_ADDON_VERSION, apiVer))
-    end, 2000)
+    if IsCallable(zo_callLater) then
+        zo_callLater(function()
+            CacheInboxMails()
+            local apiVer = IsCallable(GetAPIVersion) and tostring(GetAPIVersion()) or "unknown"
+            EmitDebug(string.format("Startup: %s v%s (AddOnVersion %d, API %s)",
+                LIB_NAME, LIB_VERSION, LIB_ADDON_VERSION, apiVer))
+        end, 2000)
+    end
 end
 
 function lib.ResetState()
@@ -1664,4 +1697,6 @@ lib.Internal = {
     OnStopAntiquityDigging = OnStopAntiquityDigging,
 }
 
-EVENT_MANAGER:RegisterForEvent(LIB_NAME, EVENT_ADD_ON_LOADED, OnAddOnLoaded)
+if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent then
+    EVENT_MANAGER:RegisterForEvent(LIB_NAME, EVENT_ADD_ON_LOADED, OnAddOnLoaded)
+end

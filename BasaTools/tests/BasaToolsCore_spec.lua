@@ -567,5 +567,84 @@ Taneth("BasaTools Core", function()
             assert.is_not_nil(joined:find("BrokenSuite", 1, true))
             assert.is_not_nil(joined:find("3 suite(s)", 1, true))
         end)
+
+        it("RunTests runs available add-on suites, handles 'all'/named suites, and warns if Taneth is missing", function()
+            local chatMsgs = {}
+            StubGlobal("CHAT_ROUTER", {
+                AddSystemMessage = function(_, msg) table.insert(chatMsgs, msg) end,
+                AddDebugMessage = function() end,
+            })
+
+            -- Missing Taneth
+            StubGlobal("Taneth", nil)
+            assert.is_false(BasaTools.RunTests())
+            assert.is_not_nil(chatMsgs[#chatMsgs]:find("Taneth is not loaded", 1, true))
+
+            -- With mock Taneth and selective standalone add-ons loaded
+            local ranSuites, ranAll, ranSingle = nil, 0, nil
+            StubGlobal("Taneth", {
+                RunTestSuites = function(_, list) ranSuites = list end,
+                RunAll = function() ranAll = ranAll + 1 end,
+                RunTestSuite = function(_, name) ranSingle = name end,
+            })
+            StubGlobal("PortAuthority", {})
+            StubGlobal("DungeonDash", nil)
+            StubGlobal("MaterialWorld", {})
+            StubGlobal("LibLootTracker", nil)
+
+            assert.is_true(BasaTools.RunTests(""))
+            assert.is_not_nil(ranSuites)
+            local found = {}
+            for i = 1, #ranSuites do found[ranSuites[i]] = true end
+            assert.is_true(found["PortAuthority"])
+            assert.is_true(found["MaterialWorld"])
+            assert.is_true(found["BasaTools Core"])
+            assert.is_true(found["BasaTools WritMatch"])
+            assert.is_true(found["LibScanner"])
+            assert.is_nil(found["DungeonDash"])
+            assert.is_nil(found["LibLootTracker"])
+            assert.is_nil(found["BasaTools LootTrack"])
+
+            assert.is_true(BasaTools.RunTests("all"))
+            assert.equals(1, ranAll)
+
+            assert.is_true(BasaTools.RunTests("PortAuthority"))
+            assert.equals("PortAuthority", ranSingle)
+        end)
+    end)
+
+    describe("Hot-Pink Brand Title Styling", function()
+        it("tints standalone MrBasa add-ons in AddOnManager masterList and LAM panels without altering third-party add-ons", function()
+            local mockMgr = {
+                addonTypes = {
+                    [false] = {
+                        { addOnFileName = "PortAuthority", addOnName = "Port Authority", strippedAddOnName = "Port Authority" },
+                        { addOnFileName = "DungeonDash", addOnName = "Dungeon Dash", strippedAddOnName = "Dungeon Dash" },
+                        { addOnFileName = "MaterialWorld", addOnName = "Material World", strippedAddOnName = "Material World" },
+                        { addOnFileName = "OtherAddon", addOnName = "Other Addon", strippedAddOnName = "Other Addon" },
+                    },
+                    [true] = {
+                        { addOnFileName = "LibLootTracker", addOnName = "LibLootTracker", strippedAddOnName = "LibLootTracker" },
+                    },
+                },
+            }
+            BasaTools.TintAddOnManagerMasterList(mockMgr)
+            assert.equals("|cFF69B4Port Authority|r", mockMgr.addonTypes[false][1].addOnName)
+            assert.equals("Port Authority", mockMgr.addonTypes[false][1].strippedAddOnName)
+            assert.equals("|cFF69B4Dungeon Dash|r", mockMgr.addonTypes[false][2].addOnName)
+            assert.equals("|cFF69B4Material World|r", mockMgr.addonTypes[false][3].addOnName)
+            assert.equals("Other Addon", mockMgr.addonTypes[false][4].addOnName)
+            assert.equals("LibLootTracker", mockMgr.addonTypes[true][1].addOnName)
+
+            local labelText = nil
+            local mockPanel = {
+                GetName = function() return "PortAuthoritySettingsPanel" end,
+                data = { name = "Port Authority", displayName = "Port Authority" },
+                label = { SetText = function(_, txt) labelText = txt end },
+            }
+            BasaTools.TintLamPanel(mockPanel)
+            assert.equals("|cFF69B4Port Authority|r", mockPanel.data.displayName)
+            assert.equals("|cFF69B4Port Authority|r", labelText)
+        end)
     end)
 end)

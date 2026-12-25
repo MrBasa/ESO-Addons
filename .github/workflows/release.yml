@@ -7,7 +7,6 @@ on:
       - "PortAuthority-v*"
       - "DungeonDash-v*"
       - "MaterialWorld-v*"
-      - "LibScanner-v*"
       - "LibLootTracker-v*"
       - "BasaTools-v*"
 

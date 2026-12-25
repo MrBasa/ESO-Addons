@@ -16,7 +16,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y lua5.1
 
       - name: Lua syntax check
-        run: find PortAuthority DungeonDash MaterialWorld LibScanner LibLootTracker BasaTools -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
+        run: find PortAuthority DungeonDash MaterialWorld LibLootTracker BasaTools -name '*.lua' -print0 | xargs -0 -n1 luac5.1 -p
 
       - name: Validate XML & JSON
         run: |

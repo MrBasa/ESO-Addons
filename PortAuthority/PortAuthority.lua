@@ -13,6 +13,7 @@ local LOC_FAV_ROW_NOTE_TYPE = 102
 local LOC_FAV_DIVIDER_TYPE = 103
 
 local PANEL_ROW_TYPE = 1
+local PANEL_DIVIDER_TYPE = 2
 
 PortAuthority = PortAuthority or {}
 
@@ -39,20 +40,41 @@ local function Child(parent, name)
     return nil
 end
 
-local function CommitScrollList(list, entries, dataType, resetToTop)
+local function CommitMixedScrollList(list, entries, resetToTop)
     if not list or type(ZO_ScrollList_Clear) ~= "function" then
         return
     end
-    dataType = dataType or 1
     ZO_ScrollList_Clear(list)
     local scrollData = ZO_ScrollList_GetDataList(list)
     for i = 1, #entries do
-        table.insert(scrollData, ZO_ScrollList_CreateDataEntry(dataType, entries[i]))
+        local item = entries[i]
+        table.insert(scrollData, ZO_ScrollList_CreateDataEntry(item.typeId, item.data))
     end
     ZO_ScrollList_Commit(list)
     if resetToTop ~= false and type(ZO_ScrollList_ResetToTop) == "function" then
         ZO_ScrollList_ResetToTop(list)
     end
+end
+
+local function BuildDisplayEntries(ordered, rowTypeFn, dividerType)
+    local entries = {}
+    local count = #ordered
+    if count == 0 then
+        return entries
+    end
+    local questFirst = (count >= 2 and ordered[1].kind == "quest")
+    local questLast = (count >= 2 and ordered[count].kind == "quest")
+    for i = 1, count do
+        if questLast and i == count then
+            entries[#entries + 1] = { typeId = dividerType, data = {} }
+        end
+        local row = ordered[i]
+        entries[#entries + 1] = { typeId = rowTypeFn(row), data = row }
+        if questFirst and i == 1 then
+            entries[#entries + 1] = { typeId = dividerType, data = {} }
+        end
+    end
+    return entries
 end
 
 local function BindTruncatedTooltip(label)
@@ -340,10 +362,10 @@ local function FormatFavoriteTitle(fav, live)
     return placeName
 end
 
-local function FormatDisplayNote(fav, kind)
+local function FormatDisplayNote(fav, kind, live)
     local rawNote = Trim((fav and fav.note) or "")
     local owner = NormalizeOwner(fav and fav.owner)
-    if kind == "house" and not owner then
+    if kind == "house" and not owner and (not live or live.owned) then
         local prefix = (fav and fav.jumpOutside) and "(Outside)" or "(Inside)"
         if rawNote ~= "" then
             return prefix .. " " .. rawNote
@@ -571,7 +593,7 @@ local function GetOrderedFavorites()
                 lastUsed = tonumber(fav.lastUsed) or 0,
                 title = FormatFavoriteTitle(fav, live),
                 note = Trim(fav.note or ""),
-                displayNote = FormatDisplayNote(fav, kind),
+                displayNote = FormatDisplayNote(fav, kind, live),
                 kind = kind,
                 owner = NormalizeOwner(fav.owner),
             }
@@ -648,10 +670,12 @@ local function ApplyFavoritesToLocationsList(locObj)
     local ordered = GetOrderedFavorites()
     if #ordered > 0 then
         scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(LOC_FAV_HEADER_TYPE, { text = "Favorite Wayshrines & Houses" })
-        for i = 1, #ordered do
-            local row = ordered[i]
-            local rowType = (row.displayNote ~= "") and LOC_FAV_ROW_NOTE_TYPE or LOC_FAV_ROW_TYPE
-            scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(rowType, row)
+        local displayEntries = BuildDisplayEntries(ordered, function(row)
+            return (row.displayNote ~= "") and LOC_FAV_ROW_NOTE_TYPE or LOC_FAV_ROW_TYPE
+        end, LOC_FAV_DIVIDER_TYPE)
+        for i = 1, #displayEntries do
+            local item = displayEntries[i]
+            scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(item.typeId, item.data)
         end
         scrollData[#scrollData + 1] = ZO_ScrollList_CreateDataEntry(LOC_FAV_DIVIDER_TYPE, {})
     end
@@ -681,6 +705,9 @@ function PortAuthority.RefreshPanelList()
     local ordered = GetOrderedFavorites()
     local st = SettingsTable()
     local sortByRecent = st and st.sortByMostRecent and true or false
+    local displayEntries = BuildDisplayEntries(ordered, function()
+        return PANEL_ROW_TYPE
+    end, PANEL_DIVIDER_TYPE)
     for _, entry in pairs(mountedViews) do
         local listCtrl = entry.listCtrl
         if listCtrl then
@@ -691,14 +718,16 @@ function PortAuthority.RefreshPanelList()
                 entry.sortBtn:SetEnabled((not sortByRecent) and (#ordered >= 2))
             end
             if type(ZO_ScrollList_SetHeight) == "function" then
-                local h = (listCtrl.GetHeight and listCtrl:GetHeight()) or nil
-                if type(h) ~= "number" or h <= 0 then
-                    local containerH = (entry.container and entry.container.GetHeight and entry.container:GetHeight()) or 360
-                    h = math.max(120, containerH - 34)
+                local containerH = (entry.container and entry.container.GetHeight and entry.container:GetHeight()) or 0
+                local h = (listCtrl.GetHeight and listCtrl:GetHeight()) or 0
+                if containerH >= 150 then
+                    h = math.max(h, containerH - 34)
+                elseif h < 120 then
+                    h = 326
                 end
                 ZO_ScrollList_SetHeight(listCtrl, h)
             end
-            CommitScrollList(listCtrl, ordered, PANEL_ROW_TYPE, false)
+            CommitMixedScrollList(listCtrl, displayEntries, false)
         end
     end
 end
@@ -975,7 +1004,7 @@ local function AlertError(msg)
     if type(ZO_Alert) == "function" and UI_ALERT_CATEGORY_ERROR and SOUNDS then
         ZO_Alert(UI_ALERT_CATEGORY_ERROR, SOUNDS.NEGATIVE_CLICK, msg)
     elseif CHAT_ROUTER and CHAT_ROUTER.AddSystemMessage then
-        CHAT_ROUTER:AddSystemMessage("PortAuthority: " .. tostring(msg))
+        CHAT_ROUTER:AddSystemMessage("Port Authority: " .. tostring(msg))
     end
 end
 
@@ -2133,6 +2162,9 @@ function PortAuthority.MountFavoritesList(container)
     if not WINDOW_MANAGER or type(WINDOW_MANAGER.CreateControlFromVirtual) ~= "function" then
         return
     end
+    if container.SetResizeToFitDescendents then
+        container:SetResizeToFitDescendents(false)
+    end
     mountedViewCount = mountedViewCount + 1
     local baseName = (container.GetName and container:GetName() or "PortAuthorityHost") .. "View" .. tostring(mountedViewCount)
     local view = WINDOW_MANAGER:CreateControlFromVirtual(baseName, container, "PortAuthority_ListView")
@@ -2150,6 +2182,7 @@ function PortAuthority.MountFavoritesList(container)
         ZO_ScrollList_AddDataType(listCtrl, PANEL_ROW_TYPE, "PortAuthority_PanelRow", 42, function(control, data)
             PortAuthority.SetupPanelRow(control, data)
         end)
+        ZO_ScrollList_AddDataType(listCtrl, PANEL_DIVIDER_TYPE, "PortAuthority_DividerRow", 10, function() end)
     end
 
     if sortBtn and sortBtn.SetHandler then
@@ -2280,17 +2313,6 @@ function PortAuthority.GetLamOptions()
             end,
         },
         {
-            type = "submenu",
-            name = "How to Use",
-            controls = {
-                {
-                    type = "description",
-                    text = HELP_TEXT,
-                },
-            },
-        },
-        {
-            -- Keep custom control last so setting height cannot overlap siblings in LAM.
             type = "custom",
             reference = "PortAuthorityLamListHost",
             width = "full",
@@ -2300,6 +2322,11 @@ function PortAuthority.GetLamOptions()
             refreshFunc = function()
                 PortAuthority.RefreshPanelList()
             end,
+        },
+        {
+            type = "description",
+            title = "How to Use",
+            text = HELP_TEXT,
         },
     }
 end
@@ -2311,6 +2338,40 @@ function PortAuthority.OpenSettings()
     end
 end
 
+local function SizeLamHostControl(host, targetHeight)
+    if not host then
+        return
+    end
+    local h = targetHeight or 360
+    local minW, _, maxW = 0, 0, 0
+    if host.GetDimensionConstraints then
+        minW, _, maxW = host:GetDimensionConstraints()
+    end
+    local curW = (host.GetWidth and host:GetWidth()) or 0
+    local w = math.max(minW or 0, maxW or 0, curW or 0)
+    if w <= 0 then
+        local parent = host.GetParent and host:GetParent()
+        local pw = (parent and parent.GetWidth and parent:GetWidth()) or 0
+        w = (pw > 60) and (pw - 60) or 510
+    end
+    if host.SetResizeToFitDescendents then
+        host:SetResizeToFitDescendents(false)
+    end
+    if host.SetDimensionConstraints then
+        host:SetDimensionConstraints(w, h, w, h)
+    end
+    if host.SetDimensions then
+        host:SetDimensions(w, h)
+    else
+        if host.SetWidth then
+            host:SetWidth(w)
+        end
+        if host.SetHeight then
+            host:SetHeight(h)
+        end
+    end
+end
+
 local function RegisterLamPanel()
     local lam = rawget(_G, "LibAddonMenu2")
     if not lam or type(lam.RegisterAddonPanel) ~= "function" then
@@ -2318,10 +2379,14 @@ local function RegisterLamPanel()
     end
     lamPanel = lam:RegisterAddonPanel("PortAuthoritySettingsPanel", {
         type = "panel",
-        name = "PortAuthority",
-        displayName = "|cFF69B4PortAuthority|r",
-        author = "mrbasa",
+        name = "Port Authority",
+        displayName = "Port Authority",
+        author = "MrBasa",
         version = "1.0.0",
+        slashCommand = "/portauth",
+        website = "https://github.com/MrBasa/ESO-Addons",
+        feedback = "https://github.com/MrBasa/ESO-Addons/issues",
+        donation = "https://ko-fi.com/mrbasa",
         registerForRefresh = true,
         registerForDefaults = false,
     })
@@ -2333,10 +2398,20 @@ local function RegisterLamPanel()
             end
             local host = rawget(_G, "PortAuthorityLamListHost")
             if host then
-                if host.SetHeight then
-                    host:SetHeight(360)
-                end
+                SizeLamHostControl(host, 360)
                 PortAuthority.MountFavoritesList(host)
+                if panel and panel.container and type(ZO_Scroll_UpdateScrollBar) == "function" then
+                    ZO_Scroll_UpdateScrollBar(panel.container)
+                end
+                if type(zo_callLater) == "function" then
+                    zo_callLater(function()
+                        SizeLamHostControl(host, 360)
+                        PortAuthority.RefreshPanelList()
+                        if panel and panel.container and type(ZO_Scroll_UpdateScrollBar) == "function" then
+                            ZO_Scroll_UpdateScrollBar(panel.container)
+                        end
+                    end, 50)
+                end
             end
         end)
     end
@@ -2432,6 +2507,8 @@ PortAuthority._test = {
     TravelToOwnHouse = TravelToOwnHouse,
     TravelToOtherHouse = TravelToOtherHouse,
     TravelToFavorite = TravelToFavorite,
+    BuildDisplayEntries = BuildDisplayEntries,
+    SizeLamHostControl = SizeLamHostControl,
     ApplyFavoritesToLocationsList = ApplyFavoritesToLocationsList,
     UpdatePinStar = UpdatePinStar,
     HidePinStar = HidePinStar,

@@ -668,7 +668,12 @@ local function LayoutItems(container, items, width, availableHeight)
             ctrl:SetWidth(width)
             local h = item.baseHeight
             if item.fillRemaining and availableHeight and availableHeight > 0 then
-                local rem = availableHeight - y - 8
+                local afterReserve = 8
+                for j = i + 1, #items do
+                    local afterItem = items[j]
+                    afterReserve = afterReserve + (afterItem.baseHeight or 28) + (afterItem.gapAfter or 8)
+                end
+                local rem = availableHeight - y - afterReserve
                 if rem > h then
                     h = rem
                 end

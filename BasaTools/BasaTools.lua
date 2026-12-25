@@ -528,6 +528,23 @@ local function RaiseHeaderChrome()
     if not win then
         return
     end
+    local runTests = Child(win, "RunTests")
+    if runTests then
+        local hasTaneth = type(rawget(_G, "Taneth")) == "table"
+        SetControlHidden(runTests, not hasTaneth)
+        if runTests.SetDrawTier then
+            runTests:SetDrawTier(DT_HIGH)
+        end
+        if runTests.SetDrawLayer then
+            runTests:SetDrawLayer(DL_OVERLAY)
+        end
+        if runTests.SetDrawLevel then
+            runTests:SetDrawLevel(100)
+        end
+        if runTests.SetMouseEnabled then
+            runTests:SetMouseEnabled(true)
+        end
+    end
     local helpIcon = Child(win, "HelpIcon")
     if helpIcon then
         helpIcon:SetDrawTier(DT_HIGH)
@@ -776,13 +793,13 @@ local function BuildSlashCommands()
         cmds[#cmds + 1] = { cmd = "/ltt  |  /loottrack", desc = "Open the LootTrack debug log and data table." }
     end
     if type(rawget(_G, "PortAuthority")) == "table" then
-        cmds[#cmds + 1] = { cmd = "/portauthority  |  /portauth", desc = "Open PortAuthority settings & favorites list." }
+        cmds[#cmds + 1] = { cmd = "/portauthority  |  /portauth", desc = "Open Port Authority settings & favorites list." }
     end
     if type(rawget(_G, "DungeonDash")) == "table" then
-        cmds[#cmds + 1] = { cmd = "/dungeondash  |  /ddash [minutes|reset|stop]", desc = "Open settings or control the speedrun / general timer." }
+        cmds[#cmds + 1] = { cmd = "/dungeondash  |  /ddash [minutes|reset|stop]", desc = "Open Dungeon Dash settings or control the speedrun / general timer." }
     end
     if type(rawget(_G, "MaterialWorld")) == "table" then
-        cmds[#cmds + 1] = { cmd = "/materialworld  |  /mw", desc = "Toggle MaterialWorld material & writ tracker." }
+        cmds[#cmds + 1] = { cmd = "/materialworld  |  /mw", desc = "Toggle Material World material & writ tracker." }
     end
     if type(rawget(_G, "LibScanner")) == "table" then
         cmds[#cmds + 1] = { cmd = "/libscan  |  /libscanexport  |  /libscandebug", desc = "Scan installed add-ons and export TSV snapshots." }
@@ -1183,6 +1200,53 @@ local function HandleTanethResultDialog(name)
     ))
 end
 
+local TANETH_SUITE_REQUIREMENTS = {
+    ["LibLootTracker"] = "LibLootTracker",
+    ["BasaTools LootTrack"] = "LibLootTracker",
+    ["PortAuthority"] = "PortAuthority",
+    ["DungeonDash"] = "DungeonDash",
+    ["MaterialWorld"] = "MaterialWorld",
+}
+
+local function GetAvailableTanethSuites()
+    local available = {}
+    for i = 1, #OUR_TANETH_SUITES do
+        local suite = OUR_TANETH_SUITES[i]
+        local reqGlobal = TANETH_SUITE_REQUIREMENTS[suite]
+        if not reqGlobal or type(rawget(_G, reqGlobal)) == "table" then
+            available[#available + 1] = suite
+        end
+    end
+    return available
+end
+
+function BasaTools.RunTests(arg)
+    local taneth = rawget(_G, "Taneth")
+    if type(taneth) ~= "table" then
+        PrintChat("|cFF69B4[BasaTools]|r Taneth is not loaded. Deploy with --with-tests to run unit tests.")
+        return false
+    end
+    local trimmed = string.gsub(tostring(arg or ""), "^%s*(.-)%s*$", "%1")
+    if trimmed == "" then
+        local suites = GetAvailableTanethSuites()
+        PrintChat(string.format("|cFF69B4[BasaTools]|r Running %d add-on Taneth suites...", #suites))
+        taneth:RunTestSuites(suites)
+        return true
+    elseif string.lower(trimmed) == "all" then
+        PrintChat("|cFF69B4[BasaTools]|r Running all registered Taneth suites...")
+        taneth:RunAll()
+        return true
+    else
+        PrintChat("|cFF69B4[BasaTools]|r Running Taneth suite '" .. trimmed .. "'...")
+        taneth:RunTestSuite(trimmed)
+        return true
+    end
+end
+
+function BasaTools_RunTests(arg)
+    return BasaTools.RunTests(arg)
+end
+
 local function InstallTanethRecorder()
     if tanethHooked then
         return
@@ -1229,21 +1293,7 @@ local function InstallTanethRecorder()
 
     if SLASH_COMMANDS then
         SLASH_COMMANDS["/bttest"] = function(arg)
-            local trimmed = string.gsub(tostring(arg or ""), "^%s*(.-)%s*$", "%1")
-            if trimmed == "" then
-                local copy = {}
-                for i = 1, #OUR_TANETH_SUITES do
-                    copy[i] = OUR_TANETH_SUITES[i]
-                end
-                PrintChat(string.format("|cFF69B4[BasaTools]|r Running %d add-on Taneth suites...", #OUR_TANETH_SUITES))
-                taneth:RunTestSuites(copy)
-            elseif string.lower(trimmed) == "all" then
-                PrintChat("|cFF69B4[BasaTools]|r Running all registered Taneth suites...")
-                taneth:RunAll()
-            else
-                PrintChat("|cFF69B4[BasaTools]|r Running Taneth suite '" .. trimmed .. "'...")
-                taneth:RunTestSuite(trimmed)
-            end
+            BasaTools.RunTests(arg)
         end
     end
 end
@@ -1363,6 +1413,10 @@ local function Initialize()
         ZO_CreateStringId("SI_BINDING_NAME_BASATOOLS_TOGGLE", "Toggle BasaTools")
     end
 
+    if type(BasaTools.ApplyBrandTitleStyling) == "function" then
+        BasaTools.ApplyBrandTitleStyling()
+    end
+
     InstallTanethRecorder()
     ReportMissingOptionals()
     GetLogger():Info("loaded")
@@ -1382,6 +1436,7 @@ BasaTools._test = {
     GetOurTanethSuites = function()
         return OUR_TANETH_SUITES
     end,
+    GetAvailableTanethSuites = GetAvailableTanethSuites,
     GetTanethCaptureState = function()
         return tanethCapturing, tanethCapturedErrors
     end,

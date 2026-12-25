@@ -65,13 +65,11 @@ Taneth("MaterialWorld", function()
             sortHeaderGroup = S.sortHeaderGroup,
             boundPanel = S.boundPanel,
             hostShow = S.hostShow,
+            standaloneBuilt = S.standaloneBuilt,
+            windowGeomBound = S.windowGeomBound,
+            topLevelRegistered = S.topLevelRegistered,
+            inventoryButtons = S.inventoryButtons,
             lamPanel = S.lamPanel,
-            writBoxFlavor = S.writBoxFlavor,
-            writBoxNames = S.writBoxNames,
-            recentWritCredit = S.recentWritCredit,
-            lastBoxScanMs = S.lastBoxScanMs,
-            lastBoxScanHit = S.lastBoxScanHit,
-            seenMasterWritUnique = S.seenMasterWritUnique,
         }
     end
 
@@ -109,10 +107,9 @@ Taneth("MaterialWorld", function()
         S.sortAsc = true
         S.showingHelp = false
         S.listenersOn = true
-        S.writBoxFlavor = nil
-        S.writBoxNames = nil
-        S.recentWritCredit = {}
-        S.seenMasterWritUnique = {}
+        S.hostShow = nil
+        S.topLevelRegistered = false
+        S.inventoryButtons = {}
         MW.ScheduleEncode = function() end
         MW.RefreshIfShown = function() end
         StubSyntheticItemLinks()
@@ -204,39 +201,105 @@ Taneth("MaterialWorld", function()
             assert.equals("survey", MW.ClassifyLink("|H1:item:999:0:0|h|h", "Map"))
         end)
 
-        it("IsWritRewardContainerLink checks container type, rejects style pages, and matches flavor/LWC names", function()
-            StubGlobal("ITEMTYPE_CONTAINER", 18)
-            StubGlobal("ITEMTYPE_CONTAINER_STACKABLE", 49)
-            StubGlobal("SPECIALIZED_ITEMTYPE_CONTAINER_STYLE_PAGE", 99)
-
-            -- Non-container rejected
-            StubGlobal("GetItemLinkItemType", function() return ITEMTYPE_TRASH end)
-            assert.is_false(MW.IsWritRewardContainerLink("|H1:item:1:0:0|h|h"))
-
-            -- Style page container rejected
-            StubGlobal("GetItemLinkItemType", function() return 18 end)
-            StubGlobal("GetItemLinkSpecializedItemType", function() return 99 end)
-            assert.is_false(MW.IsWritRewardContainerLink("|H1:item:1:0:0|h|h"))
-
-            -- Flavor text match
-            StubGlobal("GetItemLinkSpecializedItemType", function() return 0 end)
-            StubGlobal("GetItemLinkFlavorText", function(link)
-                if link == C.WRIT_BOX_FLAVOR_LINKS[1] or link == "|H1:item:555:0:0|h|h" then
-                    return "A reward for crafting."
-                end
-                return ""
-            end)
-            assert.is_true(MW.IsWritRewardContainerLink("|H1:item:555:0:0|h|h"))
-
-            -- LWC WritCreater.boxNames match
-            StubGlobal("GetItemLinkFlavorText", function() return "No match" end)
-            StubGlobal("GetItemLinkName", function() return "Woodworker's Crate" end)
-            StubGlobal("WritCreater", {
-                boxNames = {
-                    ["Woodworker's Crate"] = { 1, 6 },
-                },
+        it("registers standalone window as SCENE_MANAGER TopLevel and builds toggleable Inventory/Craft Bag footer buttons", function()
+            local regCalls, showCalls, hideCalls, baseCalls, topCalls = 0, 0, 0, 0, 0
+            local mockWin = {
+                hidden = true,
+                SetHidden = function(self, h) self.hidden = h end,
+                IsControlHidden = function(self) return self.hidden end,
+                BringWindowToTop = function() topCalls = topCalls + 1 end,
+                SetDimensions = function() end,
+                ClearAnchors = function() end,
+                SetAnchor = function() end,
+                SetHandler = function() end,
+            }
+            StubGlobal("MaterialWorldWindow", mockWin)
+            StubGlobal("SCENE_MANAGER", {
+                RegisterTopLevel = function(_, win, locks)
+                    assert.equals(mockWin, win)
+                    assert.is_false(locks)
+                    regCalls = regCalls + 1
+                end,
+                ShowTopLevel = function(_, win)
+                    win.hidden = false
+                    showCalls = showCalls + 1
+                end,
+                HideTopLevel = function(_, win)
+                    win.hidden = true
+                    hideCalls = hideCalls + 1
+                end,
+                IsShowing = function(_, name) return name == "gameMenuInGame" end,
+                ShowBaseScene = function() baseCalls = baseCalls + 1 end,
             })
-            assert.is_true(MW.IsWritRewardContainerLink("|H1:item:556:0:0|h|h"))
+            local origOnShown = MW.OnPanelShown
+            MW.OnPanelShown = function() end
+            S.standaloneBuilt = true
+            S.windowGeomBound = true
+
+            MW.Open({ closeMenu = true })
+            assert.equals(1, regCalls)
+            assert.equals(1, baseCalls)
+            assert.equals(1, showCalls)
+            assert.equals(1, topCalls)
+            assert.is_false(mockWin.hidden)
+
+            MW.ToggleWindow()
+            assert.equals(1, hideCalls)
+            assert.is_true(mockWin.hidden)
+
+            MW.ToggleWindow()
+            assert.equals(2, showCalls)
+            assert.is_false(mockWin.hidden)
+
+            MW.HideWindow()
+            assert.equals(2, hideCalls)
+            MW.OnPanelShown = origOnShown
+
+            -- Footer buttons on Inventory & Craft Bag info bars (hide any live C controls so tests never touch live UI)
+            local created = {}
+            local function MakeMockBar()
+                local money = { isMoney = true }
+                return {
+                    GetNamedChild = function(_, child) return child == "Money" and money or nil end,
+                }
+            end
+            StubGlobal("MaterialWorldInventoryFooterButton", nil)
+            StubGlobal("MaterialWorldCraftBagFooterButton", nil)
+            StubGlobal("ZO_PlayerInventoryInfoBar", MakeMockBar())
+            StubGlobal("ZO_CraftBagInfoBar", MakeMockBar())
+            StubGlobal("CT_BUTTON", 1)
+            StubGlobal("WINDOW_MANAGER", {
+                CreateControl = function(_, name, parent)
+                    local btn = {
+                        name = name,
+                        parent = parent,
+                        hidden = false,
+                        SetDimensions = function() end,
+                        SetNormalTexture = function() end,
+                        SetPressedTexture = function() end,
+                        SetMouseOverTexture = function() end,
+                        SetMouseEnabled = function() end,
+                        ClearAnchors = function() end,
+                        SetAnchor = function(self, ...) self.anchor = { ... } end,
+                        SetHandler = function() end,
+                        SetHidden = function(self, h) self.hidden = h end,
+                    }
+                    created[name] = btn
+                    return btn
+                end,
+            })
+
+            S.saved.showInventoryButton = true
+            MW.EnsureInventoryButtons()
+            assert.is_not_nil(created["MaterialWorldInventoryFooterButton"])
+            assert.is_not_nil(created["MaterialWorldCraftBagFooterButton"])
+            assert.is_false(created["MaterialWorldInventoryFooterButton"].hidden)
+            assert.is_false(created["MaterialWorldCraftBagFooterButton"].hidden)
+
+            S.saved.showInventoryButton = false
+            MW.RefreshInventoryButtons()
+            assert.is_true(created["MaterialWorldInventoryFooterButton"].hidden)
+            assert.is_true(created["MaterialWorldCraftBagFooterButton"].hidden)
         end)
 
         it("maps LibLootTracker categories and sources accurately", function()
@@ -269,15 +332,15 @@ Taneth("MaterialWorld", function()
                 itemName = "Regular Coffer",
             }))
 
-            -- UNCLASSIFIED prefix handling
+            -- Exact UNCLASSIFIED handling
             if IC.UNCLASSIFIED then
                 assert.equals("writ", MW.MapLibLootKind({
-                    itemCategory = IC.UNCLASSIFIED .. ":0",
+                    itemCategory = IC.UNCLASSIFIED,
                     itemLink = "|H1:item:4:0:0|h|h",
                     itemName = "Sealed Blacksmithing Writ",
                 }))
                 assert.is_nil(MW.MapLibLootKind({
-                    itemCategory = IC.UNCLASSIFIED .. ":0",
+                    itemCategory = IC.UNCLASSIFIED,
                     itemLink = "|H1:item:5:0:0|h|h",
                     itemName = "Mystery Junk",
                 }))
@@ -640,28 +703,50 @@ Taneth("MaterialWorld", function()
             MW.RefreshReport = origRefreshReport
         end)
 
-        it("prunes days older than 3 days, marks dirty only when pruned, and caps SortedDayKeys at 3", function()
+        it("prunes days older than retentionDays (1-7, default 3), clamps invalid values, and caps SortedDayKeys", function()
+            assert.equals(3, MW.NormalizeRetentionDays(nil))
+            assert.equals(3, MW.NormalizeRetentionDays("bad"))
+            assert.equals(1, MW.NormalizeRetentionDays(0))
+            assert.equals(1, MW.NormalizeRetentionDays(-5))
+            assert.equals(7, MW.NormalizeRetentionDays(99))
+            assert.equals(5, MW.NormalizeRetentionDays(4.6))
+
             local now = 1000000
             StubGlobal("GetTimeStamp", function() return now end)
             StubGlobal("TIMED_ACTIVITIES_MANAGER", nil)
             StubGlobal("GetTimeUntilNextDailyLoginRewardClaimS", function() return 0 end)
 
-            local dOld = tostring(now - 5 * C.DAY_LENGTH)
+            local dOld = tostring(now - 8 * C.DAY_LENGTH)
+            local d5 = tostring(now - 5 * C.DAY_LENGTH)
             local d2 = tostring(now - 2 * C.DAY_LENGTH)
             local d1 = tostring(now - 1 * C.DAY_LENGTH)
             local dNow = MW.CurrentDayKey()
             S.log = {
                 [dOld] = { A = {} },
+                [d5] = { A = {} },
                 [d2] = { A = {} },
                 [d1] = { A = {} },
                 [dNow] = { A = {} },
             }
 
+            -- 7-day retention keeps d5 and prunes dOld (8 days)
+            S.saved.retentionDays = 7
             S.logDirty = false
             MW.PruneOldDays()
             assert.is_nil(S.log[dOld])
+            assert.is_not_nil(S.log[d5])
+            assert.is_true(S.logDirty)
+            assert.equals(4, #MW.SortedDayKeys())
+
+            -- Lowering to default 3-day retention prunes d5 and resets stale selectedDayKey
+            S.saved.retentionDays = 3
+            S.selectedDayKey = d5
+            S.logDirty = false
+            MW.PruneOldDays()
+            assert.is_nil(S.log[d5])
             assert.is_not_nil(S.log[d2])
             assert.is_true(S.logDirty)
+            assert.equals(dNow, S.selectedDayKey)
 
             S.logDirty = false
             MW.PruneOldDays()
@@ -672,6 +757,12 @@ Taneth("MaterialWorld", function()
             assert.equals(dNow, keys[1])
             assert.equals(d1, keys[2])
             assert.equals(d2, keys[3])
+
+            -- 1-day retention keeps only current day
+            S.saved.retentionDays = 1
+            MW.PruneOldDays()
+            assert.equals(1, #MW.SortedDayKeys())
+            assert.equals(dNow, MW.SortedDayKeys()[1])
 
             -- Empty log still returns current day key
             S.log = {}

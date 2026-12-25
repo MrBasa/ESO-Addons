@@ -159,13 +159,6 @@ function MaterialWorld.CharName()
     return "Unknown"
 end
 
-function MaterialWorld.MailKey(mailId)
-    if type(Id64ToString) == "function" then
-        return Id64ToString(mailId)
-    end
-    return tostring(mailId)
-end
-
 function MaterialWorld.NormalizeSource(source)
     if source == C.SOURCE_WRIT or source == C.SOURCE_HIRELING or source == C.SOURCE_WORLD then
         return source
@@ -384,74 +377,6 @@ function MaterialWorld.AddItem(link, count, name, source, kind, itemId)
     return true
 end
 
--- Dedupe key for writ-source gains. Sealed master writs share a craft-type item id
--- (every blacksmithing sealed writ is 119563), so itemId+count would collapse
--- distinct writs looted seconds apart. Prefer unique id / full link for those.
-function MaterialWorld.ItemCreditId(link, name, uniqueId)
-    if uniqueId ~= nil then
-        return "u:" .. tostring(uniqueId)
-    end
-    if type(link) == "string" and link ~= "" then
-        local itemType = nil
-        if type(GetItemLinkItemType) == "function" then
-            itemType = GetItemLinkItemType(link)
-        end
-        if itemType == ITEMTYPE_MASTER_WRIT or MaterialWorld.LooksLikeMasterWritName(name or MaterialWorld.ItemName(link)) then
-            return "l:" .. link
-        end
-    end
-    local id = MaterialWorld.ItemIdFromLink(link)
-    if id then
-        return "i:" .. tostring(id)
-    end
-    return "n:" .. tostring(MaterialWorld.ItemName(link, name))
-end
-
-function MaterialWorld.PruneRecentWritCredit()
-    local now = MaterialWorld.NowMs()
-    local i = 1
-    while i <= #S.recentWritCredit do
-        if now - S.recentWritCredit[i].ms > C.WRIT_CREDIT_DEDUPE_MS then
-            table.remove(S.recentWritCredit, i)
-        else
-            i = i + 1
-        end
-    end
-end
-
-function MaterialWorld.AlreadyCreditedWrit(link, count, name, uniqueId)
-    MaterialWorld.PruneRecentWritCredit()
-    local id = MaterialWorld.ItemCreditId(link, name, uniqueId)
-    for i = 1, #S.recentWritCredit do
-        local row = S.recentWritCredit[i]
-        if row.id == id and row.count == count then
-            table.remove(S.recentWritCredit, i)
-            return true
-        end
-    end
-    return false
-end
-
-function MaterialWorld.NoteWritCredit(link, count, name, uniqueId)
-    S.recentWritCredit[#S.recentWritCredit + 1] = {
-        id = MaterialWorld.ItemCreditId(link, name, uniqueId),
-        count = count,
-        ms = MaterialWorld.NowMs(),
-    }
-end
-
-function MaterialWorld.AddWritItem(link, count, name, itemId, uniqueId)
-    if MaterialWorld.AlreadyCreditedWrit(link, count, name, uniqueId) then
-        return false
-    end
-    if MaterialWorld.AddItem(link, count, name, C.SOURCE_WRIT, nil, itemId) then
-        MaterialWorld.NoteWritCredit(link, count, name, uniqueId)
-        MaterialWorld.NoteBagGain("writ", link, count)
-        return true
-    end
-    return false
-end
-
 function MaterialWorld.RefreshIfShown()
     S.refreshToken = (S.refreshToken or 0) + 1
     local token = S.refreshToken
@@ -470,18 +395,50 @@ function MaterialWorld.RefreshIfShown()
     end
 end
 
+function MaterialWorld.NormalizeRetentionDays(val)
+    local n = tonumber(val)
+    if not n then
+        return C.RETENTION_DAYS
+    end
+    n = math.floor(n + 0.5)
+    local minDays = C.MIN_RETENTION_DAYS or 1
+    local maxDays = C.MAX_RETENTION_DAYS or 7
+    if n < minDays then
+        return minDays
+    end
+    if n > maxDays then
+        return maxDays
+    end
+    return n
+end
+
+function MaterialWorld.RetentionDays()
+    return MaterialWorld.NormalizeRetentionDays(S.saved and S.saved.retentionDays)
+end
+
 function MaterialWorld.PruneOldDays()
     local log = MaterialWorld.LogTable()
     if not log then
         return
     end
-    local cutoff = GetTimeStamp() - (C.RETENTION_DAYS * C.DAY_LENGTH)
+    local days = MaterialWorld.RetentionDays()
+    local cutoff = GetTimeStamp() - (days * C.DAY_LENGTH)
     local changed = false
+    local prunedSelected = false
     for key in pairs(log) do
         local ts = tonumber(key)
         if ts and ts < cutoff then
             log[key] = nil
             changed = true
+            if key == S.selectedDayKey then
+                prunedSelected = true
+            end
+        end
+    end
+    if prunedSelected then
+        S.selectedDayKey = MaterialWorld.CurrentDayKey()
+        if S.saved then
+            S.saved.dayKey = S.selectedDayKey
         end
     end
     if changed then
@@ -507,7 +464,8 @@ function MaterialWorld.SortedDayKeys()
         return (tonumber(a) or 0) > (tonumber(b) or 0)
     end)
     local kept = {}
-    for i = 1, math.min(#keys, C.RETENTION_DAYS) do
+    local maxDays = MaterialWorld.RetentionDays()
+    for i = 1, math.min(#keys, maxDays) do
         kept[#kept + 1] = keys[i]
     end
     return kept
