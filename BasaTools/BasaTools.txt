@@ -1,21 +1,23 @@
 ## Title: |cFF69B4BasaTools|r
 ## Author: MrBasa
-## Version: 2.0.0
-## AddOnVersion: 2000
+## Version: 2.3.0
+## AddOnVersion: 2300
 ## APIVersion: 101050 101051
-## Description: Personal test harness and control panel for UI Tweaks, WritMatch, LootTrack, and LibScanner, plus optional unified tabs for Port Authority, Dungeon Dash, and Material World.
-## OptionalDependsOn: LibLazyCrafting LibLootTracker WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger PortAuthority DungeonDash MaterialWorld Taneth
-## SavedVariables: BasaToolsSaved LibScannerSavedVars
+## Description: Personal test harness and control panel for UI Tweaks, WritMatch, LootTrack, and SalesRank, plus optional unified tabs for Port Authority, Dungeon Dash, and Material World.
+## OptionalDependsOn: LibLazyCrafting LibLootTracker LibHistoire WritWorthy LibPrice DolgubonsLazyWritCreator LibDebugLogger AwesomeGuildStore TamrielTradeCentre LibCharacterKnowledge PortAuthority DungeonDash MaterialWorld Taneth
+## SavedVariables: BasaToolsSaved
 
 BasaTools.xml
 BasaToolsLootTrack.xml
-BasaToolsLibScanner.xml
 Bindings.xml
 BasaToolsShared.lua
 BasaToolsOptionsHost.lua
 BasaTools.lua
+BasaToolsTtcDeals.lua
+BasaToolsAgsExtras.lua
+BasaToolsGuildTarget.lua
 BasaToolsTweaks.lua
 BasaToolsWritMatch.lua
 BasaToolsLootTrack.lua
-BasaToolsLibScanner.lua
+BasaToolsSalesRank.lua
 BasaToolsStandaloneTabs.lua

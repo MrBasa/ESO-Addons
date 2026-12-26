@@ -479,19 +479,22 @@ Taneth("BasaTools Core", function()
     end)
 
     describe("Taneth Recorder, Error Truncation & Suite List", function()
-        it("includes all 8 Taneth suites in OUR_TANETH_SUITES", function()
+        it("includes all 11 Taneth suites in OUR_TANETH_SUITES", function()
             local suites = T.GetOurTanethSuites()
-            assert.equals(8, #suites)
+            assert.equals(11, #suites)
             local found = {}
             for i = 1, #suites do found[suites[i]] = true end
             assert.is_true(found["LibLootTracker"])
             assert.is_true(found["BasaTools LootTrack"])
             assert.is_true(found["BasaTools WritMatch"])
+            assert.is_true(found["BasaTools SalesRank"])
+            assert.is_true(found["BasaTools TtcDeals"])
+            assert.is_true(found["BasaTools AgsExtras"])
+            assert.is_true(found["BasaTools GuildTarget"])
             assert.is_true(found["BasaTools Core"])
             assert.is_true(found["PortAuthority"])
             assert.is_true(found["DungeonDash"])
             assert.is_true(found["MaterialWorld"])
-            assert.is_true(found["LibScanner"])
         end)
 
         it("StripColors removes |cRRGGBB and |r tags and handles non-strings", function()
@@ -532,7 +535,7 @@ Taneth("BasaTools Core", function()
                         text = table.concat({
                             "|cFFFFFFResults for suite 'PortAuthority':|r",
                             "25 successes / 0 pending / 0 failures / 0 errors : 0.00 seconds",
-                            "Results for suite 'LibScanner':",
+                            "Results for suite 'BasaTools WritMatch':",
                             "10 successes / 0 pending / 1 failures / 0 errors : 0.00 seconds",
                             "Failed to run suite 'BrokenSuite':",
                             "syntax error near 'end'",
@@ -563,7 +566,7 @@ Taneth("BasaTools Core", function()
 
             local joined = table.concat(chatMsgs, "\n")
             assert.is_not_nil(joined:find("PortAuthority", 1, true))
-            assert.is_not_nil(joined:find("LibScanner", 1, true))
+            assert.is_not_nil(joined:find("BasaTools WritMatch", 1, true))
             assert.is_not_nil(joined:find("BrokenSuite", 1, true))
             assert.is_not_nil(joined:find("3 suite(s)", 1, true))
         end)
@@ -600,7 +603,7 @@ Taneth("BasaTools Core", function()
             assert.is_true(found["MaterialWorld"])
             assert.is_true(found["BasaTools Core"])
             assert.is_true(found["BasaTools WritMatch"])
-            assert.is_true(found["LibScanner"])
+            assert.is_true(found["BasaTools SalesRank"])
             assert.is_nil(found["DungeonDash"])
             assert.is_nil(found["LibLootTracker"])
             assert.is_nil(found["BasaTools LootTrack"])

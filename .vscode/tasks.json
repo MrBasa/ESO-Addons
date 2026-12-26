@@ -181,6 +181,22 @@
                 "panel": "shared"
             },
             "problemMatcher": []
+        },
+        {
+            "label": "Audit: ESO Add-Ons & SavedVariables",
+            "detail": "Read-only offline audit for unused libraries, broken deps, and orphaned/bloated SavedVariables",
+            "type": "shell",
+            "command": "python3",
+            "args": ["${workspaceFolder}/scripts/audit_addons.py"],
+            "presentation": {
+                "echo": false,
+                "reveal": "always",
+                "focus": false,
+                "panel": "dedicated",
+                "showReuseMessage": false,
+                "clear": true
+            },
+            "problemMatcher": []
         }
     ]
 }

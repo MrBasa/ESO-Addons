@@ -96,6 +96,53 @@
             </Controls>
         </Control>
 
+        <Control name="BasaToolsSalesRankPanel" virtual="true">
+            <Controls>
+                <Button name="$(parent)ThisWeek" inherits="ZO_DefaultButton" text="This Week">
+                    <Anchor point="TOPLEFT" />
+                    <Dimensions x="180" y="28" />
+                    <OnClicked>BasaTools_RunSalesRank("week")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank for the current trading week (since Tuesday flip). Same as /salesrank week.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)LastWeek" inherits="ZO_DefaultButton" text="Last Week">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)ThisWeek" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="180" y="28" />
+                    <OnClicked>BasaTools_RunSalesRank("lastweek")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank for the previous trading week. Same as /salesrank lastweek.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)Day1" inherits="ZO_DefaultButton" text="24 Hours">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)LastWeek" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="180" y="28" />
+                    <OnClicked>BasaTools_RunSalesRank("1d")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 24 hours. Same as /salesrank 1d.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)Day7" inherits="ZO_DefaultButton" text="7 Days">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)ThisWeek" relativePoint="BOTTOMLEFT" offsetY="8" />
+                    <Dimensions x="180" y="28" />
+                    <OnClicked>BasaTools_RunSalesRank("7d")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 7 days. Same as /salesrank 7d.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)Day14" inherits="ZO_DefaultButton" text="14 Days">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day7" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="180" y="28" />
+                    <OnClicked>BasaTools_RunSalesRank("14d")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 14 days. Same as /salesrank 14d.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)Day30" inherits="ZO_DefaultButton" text="30 Days">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day14" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="180" y="28" />
+                    <OnClicked>BasaTools_RunSalesRank("30d")</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 30 days. Same as /salesrank 30d.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+            </Controls>
+        </Control>
+
         <Control name="BasaToolsOptionsPanel" virtual="true">
             <Controls>
                 <Control name="$(parent)Scroll" inherits="ZO_ScrollContainer">
@@ -120,12 +167,39 @@
                 <Button name="$(parent)CheckIcon" inherits="ZO_CheckButton">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckOverlay" relativePoint="BOTTOMLEFT" offsetY="16" />
                 </Button>
+                <Button name="$(parent)ResetIcon" inherits="ZO_DefaultButton" text="Reset Position">
+                    <Anchor point="LEFT" relativeTo="$(parent)CheckIcon" relativePoint="LEFT" offsetX="436" />
+                    <Dimensions x="124" y="26" />
+                    <OnClicked>BasaTools_TweaksResetHudIcon()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Move the floating HUD icon back to its default on-screen position (80, 180).")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
                 <Button name="$(parent)CheckCursor" inherits="ZO_CheckButton">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckIcon" relativePoint="BOTTOMLEFT" offsetY="16" />
                 </Button>
+                <Button name="$(parent)CheckTtcDeals" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckCursor" relativePoint="BOTTOMLEFT" offsetY="16" />
+                </Button>
+                <Label name="$(parent)TtcDealSourceLabel" font="ZoFontGame" text="Deal baseline:" color="CFDCBD" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckTtcDeals" relativePoint="BOTTOMLEFT" offsetX="26" offsetY="10" />
+                    <Dimensions x="115" y="28" />
+                </Label>
+                <Control name="$(parent)TtcDealSourceDrop" inherits="ZO_ComboBox">
+                    <Anchor point="LEFT" relativeTo="$(parent)TtcDealSourceLabel" relativePoint="RIGHT" offsetX="6" />
+                    <Dimensions x="260" y="28" />
+                </Control>
+                <Button name="$(parent)CheckAgsCharKnowledge" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)TtcDealSourceLabel" relativePoint="BOTTOMLEFT" offsetX="-26" offsetY="14" />
+                </Button>
+                <Button name="$(parent)CheckAgsAutoFetch" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckAgsCharKnowledge" relativePoint="BOTTOMLEFT" offsetY="16" />
+                </Button>
+                <Button name="$(parent)CheckGuildTarget" inherits="ZO_CheckButton">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckAgsAutoFetch" relativePoint="BOTTOMLEFT" offsetY="16" />
+                </Button>
 
                 <Texture name="$(parent)SoundDivider" inherits="ZO_HorizontalDivider">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckCursor" relativePoint="BOTTOMLEFT" offsetY="22" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckGuildTarget" relativePoint="BOTTOMLEFT" offsetY="20" />
                     <Dimensions x="560" y="4" />
                 </Texture>
                 <Label name="$(parent)SoundHeader" font="ZoFontGameBold" text="Sound Tester" color="EEDB8C">
@@ -163,7 +237,7 @@
                 </Label>
                 <Button name="$(parent)RunTests" inherits="ZO_DefaultButton" text="Run Tests" hidden="true">
                     <Anchor point="TOPRIGHT" offsetX="-88" offsetY="10" />
-                    <Dimensions x="104" y="28" />
+                    <Dimensions x="112" y="28" />
                     <OnClicked>BasaTools_RunTests()</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, BOTTOM, "Run installed add-on Taneth unit test suites (/bttest).")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
@@ -263,9 +337,9 @@
             </Controls>
         </TopLevelControl>
 
-        <TopLevelControl name="BasaToolsHudIcon" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true">
+        <TopLevelControl name="BasaToolsHudIcon" hidden="true" mouseEnabled="true" movable="true" clampedToScreen="true" tier="HIGH">
             <Dimensions x="48" y="48" />
-            <Anchor point="TOPLEFT" relativeTo="GuiRoot" offsetX="40" offsetY="200" />
+            <Anchor point="TOPLEFT" relativeTo="GuiRoot" offsetX="80" offsetY="180" />
             <Controls>
                 <Texture name="$(parent)Icon" textureFile="BasaTools/textures/hud.dds">
                     <Anchor point="CENTER" />

@@ -63,7 +63,7 @@ local function ChatSystem(msg)
 end
 
 local function ReportMissingOptionals()
-    -- Standalone add-ons (PortAuthority, DungeonDash, MaterialWorld, LibScanner)
+    -- Standalone add-ons (PortAuthority, DungeonDash, MaterialWorld)
     -- are completely optional and dynamically hosted when installed.
     -- Log only optional crafting/debugging enhancers that are absent.
     local missing = {}
@@ -182,7 +182,7 @@ local function InferColor(text)
     if string.match(text, "^Orphans") then
         return COL_WARN[1], COL_WARN[2], COL_WARN[3]
     end
-    if string.match(text, "^WritMatch") or string.match(text, "^LibScanner") or string.match(text, "^BasaTools") then
+    if string.match(text, "^WritMatch") or string.match(text, "^SalesRank") or string.match(text, "^BasaTools") then
         return COL_HEADER[1], COL_HEADER[2], COL_HEADER[3]
     end
     return InterfaceRGB(INTERFACE_TEXT_COLOR_NORMAL, { 0.9, 0.9, 0.85 })
@@ -452,6 +452,10 @@ local function BindSinks()
     if WritMatch and type(WritMatch.SetOutputSink) == "function" then
         WritMatch.SetOutputSink(ToolSink)
     end
+    local sr = rawget(_G, "SalesRank")
+    if sr and type(sr.SetOutputSink) == "function" then
+        sr.SetOutputSink(ToolSink)
+    end
 end
 
 local function UnbindSinks()
@@ -459,9 +463,9 @@ local function UnbindSinks()
     if wm and type(wm.SetOutputSink) == "function" then
         wm.SetOutputSink(nil)
     end
-    local ls = rawget(_G, "LibScanner")
-    if ls and type(ls.SetOutputSink) == "function" then
-        ls.SetOutputSink(nil)
+    local sr = rawget(_G, "SalesRank")
+    if sr and type(sr.SetOutputSink) == "function" then
+        sr.SetOutputSink(nil)
     end
 end
 
@@ -532,14 +536,8 @@ local function RaiseHeaderChrome()
     if runTests then
         local hasTaneth = type(rawget(_G, "Taneth")) == "table"
         SetControlHidden(runTests, not hasTaneth)
-        if runTests.SetDrawTier then
-            runTests:SetDrawTier(DT_HIGH)
-        end
-        if runTests.SetDrawLayer then
-            runTests:SetDrawLayer(DL_OVERLAY)
-        end
-        if runTests.SetDrawLevel then
-            runTests:SetDrawLevel(100)
+        if runTests.SetEnabled then
+            runTests:SetEnabled(true)
         end
         if runTests.SetMouseEnabled then
             runTests:SetMouseEnabled(true)
@@ -775,11 +773,14 @@ local OUR_TANETH_SUITES = {
     "LibLootTracker",
     "BasaTools LootTrack",
     "BasaTools WritMatch",
+    "BasaTools SalesRank",
+    "BasaTools TtcDeals",
+    "BasaTools AgsExtras",
+    "BasaTools GuildTarget",
     "BasaTools Core",
     "PortAuthority",
     "DungeonDash",
     "MaterialWorld",
-    "LibScanner",
 }
 
 local function BuildSlashCommands()
@@ -792,6 +793,9 @@ local function BuildSlashCommands()
     if type(rawget(_G, "LibLootTracker")) == "table" then
         cmds[#cmds + 1] = { cmd = "/ltt  |  /loottrack", desc = "Open the LootTrack debug log and data table." }
     end
+    if type(rawget(_G, "LibHistoire")) == "table" then
+        cmds[#cmds + 1] = { cmd = "/salesrank  |  /srank [week|lastweek|7d|30d]", desc = "Calculate guild trader sales totals & rank from LibHistoire." }
+    end
     if type(rawget(_G, "PortAuthority")) == "table" then
         cmds[#cmds + 1] = { cmd = "/portauthority  |  /portauth", desc = "Open Port Authority settings & favorites list." }
     end
@@ -800,9 +804,6 @@ local function BuildSlashCommands()
     end
     if type(rawget(_G, "MaterialWorld")) == "table" then
         cmds[#cmds + 1] = { cmd = "/materialworld  |  /mw", desc = "Toggle Material World material & writ tracker." }
-    end
-    if type(rawget(_G, "LibScanner")) == "table" then
-        cmds[#cmds + 1] = { cmd = "/libscan  |  /libscanexport  |  /libscandebug", desc = "Scan installed add-ons and export TSV snapshots." }
     end
     if type(rawget(_G, "Taneth")) == "table" then
         cmds[#cmds + 1] = {
@@ -1001,6 +1002,19 @@ function BasaTools.RunWritMatch(op)
     WritMatch.Run(op)
 end
 
+function BasaTools.RunSalesRank(period)
+    local sr = rawget(_G, "SalesRank")
+    if not (sr and type(sr.Run) == "function") then
+        BasaTools.ClearOutput()
+        BasaTools.AppendLine("SalesRank is not loaded.", RGB(COL_BAD))
+        return
+    end
+    BasaTools.ClearOutput()
+    BindSinks()
+    ShowOutputChrome(true)
+    sr.Run(period)
+end
+
 function BasaTools_SetTab(tabName)
     BasaTools.SetTab(tabName)
 end
@@ -1011,6 +1025,10 @@ end
 
 function BasaTools_RunWritMatch(op)
     BasaTools.RunWritMatch(op)
+end
+
+function BasaTools_RunSalesRank(period)
+    BasaTools.RunSalesRank(period)
 end
 
 function BasaTools_ClearOutput()

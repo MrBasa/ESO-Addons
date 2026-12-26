@@ -31,7 +31,7 @@ You do **not** need **BasaTools** (`BasaTools/`) to use any of the standalone ad
 - **UI Tweaks:** WritWorthy gold-per-voucher overlay, Granny's Eel Pie writ helper, optional floating HUD icon, free-cursor toggle, and an ESO sound tester.
 - **WritMatch:** Reconciles sealed master writs against `LibLazyCrafting` queues.
 - **LootTrack:** Live `LibLootTracker` diagnostic log and filterable loot table (`/ltt`, `/loottrack`).
-- **LibScanner:** My work-in-progress add-on dependency & version scanner (`/libscan`, `/scan`, `/libscanexport`, `/libscandebug`).
+- **SalesRank:** On-demand guild trader sales totals & rankings via `LibHistoire` with zero SavedVariables storage (`/salesrank`, `/srank`).
 - **Unified Window:** When installed alongside my standalone add-ons (`Port Authority`, `Dungeon Dash`, `Material World`), it detects them automatically so I can open their exact same UI inside one window and tint their titles hot pink (`#FF69B4`) in the Add-Ons list and settings headers.
 
 ---

@@ -8,10 +8,10 @@ Technical notes for developing, testing, and releasing add-ons in this repositor
 | :--- | :--- |
 | `PortAuthority/`, `DungeonDash/`, `MaterialWorld/` | Standalone publishable ESO user add-ons |
 | `LibLootTracker/` | Shared loot/mail tracking library (`## IsLibrary: true`) |
-| `BasaTools/` | Personal test harness & control panel (Tweaks, WritMatch, LootTrack, LibScanner) + optional host tabs |
+| `BasaTools/` | Personal test harness & control panel (Tweaks, WritMatch, LootTrack, SalesRank) + optional host tabs |
 | `assets/` | Screenshot stubs & ESOUI media guide (`assets/README.md`) — never included in add-on zips |
 | `.shared/` | Vendored Taneth + FlatBadger ESO API stubs & overrides (not an add-on) |
-| `scripts/` | Standalone packaging, local deploy, offline Taneth tests, TSV merge, API stub refresh |
+| `scripts/` | Standalone packaging, local deploy, offline Taneth tests, offline add-on/SavedVariables audit CLI, API stub refresh |
 | `.vscode/` | Editor tasks (`Ctrl+Shift+B` deploy & package pickers), settings mirror, recommended Lua extension |
 
 ## Versions & releases
@@ -43,11 +43,18 @@ Each publishable add-on defines its own `## Version` and monotonic integer `## A
 
 Override the destination path via `ESO_ADDONS_DIR` (inherited by VS Code build tasks; defaults to Steam Proton on Linux, with standard Documents fallbacks on macOS/Windows).
 
-## Offline tests
+## Offline tests & add-on audit
 
 ```bash
 scripts/setup_test_tools.sh   # one-time download of ESOLua + ESOUI reference
 scripts/run_tests.sh          # runs all 6 test manifests / 8 Taneth suites
+python3 -m unittest discover -s scripts/tests -v
+```
+
+Run the read-only offline audit against your local ESO `live/AddOns` and `live/SavedVariables` directories (honors `ESO_ADDONS_DIR`) to spot unused libraries, broken required dependencies, misplaced nested folders, and orphaned/bloated SavedVariables:
+
+```bash
+python3 scripts/audit_addons.py            # full report (use --show-used or --json as needed)
 ```
 
 ## Lua language server / FlatBadger

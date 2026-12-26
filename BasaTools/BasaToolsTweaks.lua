@@ -223,6 +223,26 @@ local function SaveHudPos()
     saved.iconPos.y = icon:GetTop()
 end
 
+local function ClampHudCoords(x, y, icon)
+    local root = rawget(_G, "GuiRoot")
+    if root and type(root.GetDimensions) == "function" then
+        local rootW, rootH = root:GetDimensions()
+        if type(rootW) == "number" and rootW > 0 and type(rootH) == "number" and rootH > 0 then
+            local iconW, iconH = 48, 48
+            if icon and type(icon.GetDimensions) == "function" then
+                local w, h = icon:GetDimensions()
+                if type(w) == "number" and w > 0 then iconW = w end
+                if type(h) == "number" and h > 0 then iconH = h end
+            end
+            local maxX = math.max(0, rootW - iconW)
+            local maxY = math.max(0, rootH - iconH)
+            x = math.max(0, math.min(x, maxX))
+            y = math.max(0, math.min(y, maxY))
+        end
+    end
+    return x, y
+end
+
 local function RestoreHudPos()
     local icon = GetHudIcon()
     if not icon or not saved then
@@ -239,10 +259,26 @@ local function RestoreHudPos()
             y = pos.y
         end
     end
+    x, y = ClampHudCoords(x, y, icon)
+    if type(saved.iconPos) == "table" then
+        saved.iconPos.x = x
+        saved.iconPos.y = y
+    end
     if icon.ClearAnchors then
         icon:ClearAnchors()
     end
     icon:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, x, y)
+end
+
+function Tweaks.ResetHudPos()
+    if saved then
+        saved.iconPos = { x = 80, y = 180 }
+    end
+    Tweaks.ApplyHudIcon()
+end
+
+function BasaTools_TweaksResetHudIcon()
+    Tweaks.ResetHudPos()
 end
 
 local function EnsureHudFragment()
@@ -322,6 +358,66 @@ local function BindCheck(control, label, tooltip, getFn, setFn)
     BasaTools.BindCheck(control, label, tooltip, getFn, setFn)
 end
 
+local function AgsCharKnowledgeTooltip()
+    local extras = BasaTools.AgsExtras
+    if extras and type(extras.IsKnowledgeFilterAvailable) == "function" and extras.IsKnowledgeFilterAvailable() then
+        return "Add a Character Knowledge filter to AwesomeGuildStore that respects your LibCharacterKnowledge tracking settings (shows recipes, furnishing plans, motifs, and scribing scripts needed by any eligible character)."
+    end
+    return "Requires AwesomeGuildStore and LibCharacterKnowledge (bundled with Character Knowledge)."
+end
+
+local function AgsAutoFetchTooltip()
+    local extras = BasaTools.AgsExtras
+    if extras and type(extras.IsAgsAvailable) == "function" and extras.IsAgsAvailable() then
+        return "When any AwesomeGuildStore filter or category is active, automatically keep fetching result pages until the end instead of stopping at 20 items with Show More Results."
+    end
+    return "Requires AwesomeGuildStore."
+end
+
+local function TtcDealsTooltip()
+    local deals = BasaTools.TtcDeals
+    if deals and type(deals.IsAvailable) == "function" and deals.IsAvailable() then
+        return "Show color-coded TTC deal % on guild store listings and add the TTC Deal Range filter and Deal Percent (TTC) sort order to AwesomeGuildStore."
+    end
+    return "Requires AwesomeGuildStore and TamrielTradeCentre. Enable both to show TTC deal ratings and filters in guild stores."
+end
+
+local ttcSourceDropBound = false
+
+local function BindTtcDealSourceDrop(panel, tweaks)
+    local dropCtrl = Child(panel, "TtcDealSourceDrop")
+    if not dropCtrl or type(ZO_ComboBox_ObjectFromContainer) ~= "function" then
+        return
+    end
+    local deals = BasaTools.TtcDeals
+    if not deals or type(deals.SOURCES) ~= "table" then
+        return
+    end
+    local combo = ZO_ComboBox_ObjectFromContainer(dropCtrl)
+    if not combo then
+        return
+    end
+    if not ttcSourceDropBound then
+        if combo.SetSortsItems then
+            combo:SetSortsItems(false)
+        end
+        combo:ClearItems()
+        for i = 1, #deals.SOURCES do
+            local src = deals.SOURCES[i]
+            local entry = combo:CreateItemEntry(src.label, function()
+                tweaks.ttcDealSource = src.id
+                if type(deals.RefreshTradingHouse) == "function" then
+                    deals.RefreshTradingHouse()
+                end
+            end)
+            combo:AddItem(entry, ZO_COMBOBOX_SUPPRESS_UPDATE)
+        end
+        ttcSourceDropBound = true
+    end
+    local current = deals.GetPriceSource and deals.GetPriceSource() or "suggested"
+    combo:SetSelectedItem(deals.GetSourceLabel(current))
+end
+
 local function OverlayTooltip()
     if WritWorthyReady() then
         return "Show crafting-mat gold per writ voucher on sealed master writs in inventory. Does not replace the sell-price column."
@@ -329,10 +425,10 @@ local function OverlayTooltip()
     return "Requires WritWorthy. Enable WritWorthy to show mat-cost gold per voucher on sealed master writs."
 end
 
-local function WidenCheckLabel(control)
+local function WidenCheckLabel(control, width)
     local tipLabel = control and (control.label or Child(control, "Label"))
     if tipLabel and tipLabel.SetWidth then
-        tipLabel:SetWidth(640)
+        tipLabel:SetWidth(width or 640)
     end
     if tipLabel and tipLabel.SetWrapMode and TEXT_WRAP_MODE_ELLIPSIS then
         tipLabel:SetWrapMode(TEXT_WRAP_MODE_ELLIPSIS)
@@ -402,7 +498,7 @@ function Tweaks.BindPanel(panel)
             Tweaks.ApplyHudIcon()
         end
     )
-    WidenCheckLabel(Child(panel, "CheckIcon"))
+    WidenCheckLabel(Child(panel, "CheckIcon"), 420)
     BindCheck(
         Child(panel, "CheckCursor"),
         "Switch to free cursor when BasaTools opens",
@@ -415,6 +511,64 @@ function Tweaks.BindPanel(panel)
         end
     )
     WidenCheckLabel(Child(panel, "CheckCursor"))
+    BindCheck(
+        Child(panel, "CheckTtcDeals"),
+        "Show TTC deal ratings and filter in AwesomeGuildStore",
+        TtcDealsTooltip(),
+        function()
+            return tweaks.ttcDealRating and true or false
+        end,
+        function(checked)
+            tweaks.ttcDealRating = checked and true or false
+            if BasaTools.TtcDeals and type(BasaTools.TtcDeals.RefreshTradingHouse) == "function" then
+                BasaTools.TtcDeals.RefreshTradingHouse()
+            end
+        end
+    )
+    WidenCheckLabel(Child(panel, "CheckTtcDeals"))
+    BindTtcDealSourceDrop(panel, tweaks)
+    BindCheck(
+        Child(panel, "CheckAgsCharKnowledge"),
+        "Add Character Knowledge filter to AwesomeGuildStore",
+        AgsCharKnowledgeTooltip(),
+        function()
+            return tweaks.agsCharKnowledgeFilter and true or false
+        end,
+        function(checked)
+            tweaks.agsCharKnowledgeFilter = checked and true or false
+            if BasaTools.AgsExtras and type(BasaTools.AgsExtras.RefreshTradingHouse) == "function" then
+                BasaTools.AgsExtras.RefreshTradingHouse()
+            end
+        end
+    )
+    WidenCheckLabel(Child(panel, "CheckAgsCharKnowledge"))
+    BindCheck(
+        Child(panel, "CheckAgsAutoFetch"),
+        "Auto-fetch all pages when an AGS filter is active",
+        AgsAutoFetchTooltip(),
+        function()
+            return tweaks.agsAutoFetchFiltered and true or false
+        end,
+        function(checked)
+            tweaks.agsAutoFetchFiltered = checked and true or false
+        end
+    )
+    WidenCheckLabel(Child(panel, "CheckAgsAutoFetch"))
+    BindCheck(
+        Child(panel, "CheckGuildTarget"),
+        "Show shared guild(s) on target frame for guildmates",
+        "Display shared guild name(s) below the target frame when aiming at a player in any of your guilds (even without a tabard). Works with both ESO default and Bandits UI target frames.",
+        function()
+            return tweaks.guildTargetTag and true or false
+        end,
+        function(checked)
+            tweaks.guildTargetTag = checked and true or false
+            if BasaTools.GuildTarget and type(BasaTools.GuildTarget.UpdateTarget) == "function" then
+                BasaTools.GuildTarget.UpdateTarget()
+            end
+        end
+    )
+    WidenCheckLabel(Child(panel, "CheckGuildTarget"))
     Tweaks.BindSoundTester(panel)
 end
 
@@ -557,14 +711,29 @@ function Tweaks.Initialize(savedVars)
             tweaks.freeCursorOnShow = false
         end
     end
+    if BasaTools.TtcDeals and type(BasaTools.TtcDeals.Initialize) == "function" then
+        BasaTools.TtcDeals.Initialize(savedVars)
+    end
+    if BasaTools.AgsExtras and type(BasaTools.AgsExtras.Initialize) == "function" then
+        BasaTools.AgsExtras.Initialize(savedVars)
+    end
+    if BasaTools.GuildTarget and type(BasaTools.GuildTarget.Initialize) == "function" then
+        BasaTools.GuildTarget.Initialize(savedVars)
+    end
     -- ApplyGrannyEelPieWrits() -- disabled; remove when WritWorthy 7.6.2 support is confirmed
     Tweaks.ApplyOverlay()
     Tweaks.ApplyHudIcon()
     EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "Tweaks", EVENT_PLAYER_ACTIVATED, function()
         -- ApplyGrannyEelPieWrits()
         TryHookInventoryLists()
+        RestoreHudPos()
         EVENT_MANAGER:UnregisterForEvent(ADDON_NAME .. "Tweaks", EVENT_PLAYER_ACTIVATED)
     end)
+    if rawget(_G, "EVENT_SCREEN_RESIZED") ~= nil then
+        EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "TweaksResize", EVENT_SCREEN_RESIZED, function()
+            RestoreHudPos()
+        end)
+    end
 end
 
 BasaTools.RegisterTab({

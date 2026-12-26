@@ -84,7 +84,7 @@ EVENT_ADD_ON_LOADED = 0
 ---@type table<string, fun(...):nil>
 SLASH_COMMANDS = {}
 
--- UI list helpers (used by LibScanner).
+-- UI list helpers (used by BasaTools / MaterialWorld).
 ---@see https://wiki.esoui.com/wiki/ZO_ScrollList_GetDataList
 ---@return table<number, any>
 function ZO_ScrollList_GetDataList(listControl) end
@@ -141,5 +141,5 @@ function InitializeTooltip(tooltip, control, ...) end
 ---@param tooltip Control|ItemTooltipControl
 function ClearTooltip(tooltip) end
 
--- LibScanner / BasaTools XML-created controls and optional libs: also declare
+-- BasaTools XML-created controls and optional libs: also declare
 -- as Lua diagnostics globals in .luarc.json and .vscode/settings.json.

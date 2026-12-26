@@ -1,8 +1,11 @@
-## Title: BasaTools Core, WritMatch & LibScanner Tests
+## Title: BasaTools Core, WritMatch & SalesRank Tests
 ## APIVersion: 101050 101051
 ## IsLibrary: true
 ## DependsOn: Taneth BasaTools
 
 BasaToolsWritMatch_spec.lua
-BasaToolsLibScanner_spec.lua
+BasaToolsSalesRank_spec.lua
+BasaToolsTtcDeals_spec.lua
+BasaToolsAgsExtras_spec.lua
+BasaToolsGuildTarget_spec.lua
 BasaToolsCore_spec.lua

@@ -10,7 +10,7 @@ Each top-level add-on folder is an independently installable ESO add-on. The man
 - `DungeonDash/` (**Dungeon Dash**) — Veteran Dungeon & Trial speedrun countdown HUD + general timer/stopwatch (`DependsOn: LibAddonMenu-2.0>=38`).
 - `MaterialWorld/` (**Material World**) — Daily crafting material, survey, hireling mail & master writ tracker with Inventory/Craft Bag footer button and keybind (`DependsOn: LibDataEncode LibLootTracker>=10400`).
 - `LibLootTracker/` (`LibLootTracker`) — Deterministic loot & mail tracking library (`## IsLibrary: true`).
-- `BasaTools/` — Personal test harness and control panel consolidating UI **Tweaks**, **WritMatch**, **LootTrack**, and **LibScanner**, plus optional dynamic tabs and hot-pink (`#FF69B4`) title tinting for the three standalone user add-ons.
+- `BasaTools/` — Personal test harness and control panel consolidating UI **Tweaks**, **WritMatch**, **LootTrack**, and **SalesRank**, plus optional dynamic tabs and hot-pink (`#FF69B4`) title tinting for the three standalone user add-ons.
 - `assets/` — Repository-root screenshot stubs and ESOUI media descriptions (excluded from packaged add-on zips).
 
 ## Architecture Contracts
@@ -45,6 +45,9 @@ python3 -c 'import json; [json.load(open(f)) for f in [".luarc.json", ".vscode/s
 
 # Offline Taneth unit tests (8 suites)
 scripts/run_tests.sh
+
+# Offline add-on/SavedVariables audit CLI unit tests
+python3 -m unittest discover -s scripts/tests -v
 
 # Build & verify standalone ESOUI release zips
 scripts/package_addon.sh --all
