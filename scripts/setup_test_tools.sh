@@ -47,6 +47,13 @@ if [[ ! -x "$ESOLUA_DIR/esolua" ]] || ((UPDATE)); then
   echo "Downloading and building sirinsidiator/ESOLua..."
   curl -sSfL https://codeberg.org/sirinsidiator/ESOLua/archive/main.zip -o "$TMP_DIR/esolua.zip"
   unzip -q "$TMP_DIR/esolua.zip" -d "$TMP_DIR"
+  # Patch two upstream 1-byte stack buffer overflows triggered under Ubuntu's _FORTIFY_SOURCE=3:
+  #   1. lesolib.c: eso_resolvefilepath omits the '/' separator in path[strlen(cwd) + strlen(filePath) + 1]
+  #   2. eso/id64.c: ESO_MAXNUMBER2STR (20) omits the NUL terminator for 20-digit UINT64_MAX
+  sed -i 's/char path\[strlen(cwd) + strlen(filePath) + 1\];/char path[strlen(cwd) + strlen(filePath) + 2];/' \
+    "$TMP_DIR/esolua/src/lesolib.c"
+  sed -i -E 's/([[:space:]])20([[:space:]]+\/\/ highest value is 2\^64-1)/\121\2/' \
+    "$TMP_DIR/esolua/src/eso/id64.c"
   make -C "$TMP_DIR/esolua" linux
   cp "$TMP_DIR/esolua/src/lua" "$ESOLUA_DIR/esolua"
   cp "$TMP_DIR/esolua/src/luac" "$ESOLUA_DIR/esoluac"
