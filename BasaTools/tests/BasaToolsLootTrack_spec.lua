@@ -8,17 +8,35 @@ Taneth("BasaTools LootTrack", function()
     local SST = Lib.SUB_SOURCE_TYPE
     local IC = Lib.ITEM_CATEGORY
     local origChatOutput
+    local origEnabled
     local origSessionLog
     local origTableRows
     local origPanelSnap
+    local origDebugMode
+    local origCallbackRegistry
+    local origDirtyEvents
+    local origFireCallbackDepth
 
     before_each(function()
         origChatOutput = LTT.ChatOutputEnabled
+        origEnabled = LTT.Enabled
         origSessionLog = LTT.SessionLogText
         origTableRows = LTT.TableRows
         origPanelSnap = LTT._test and LTT._test.SnapshotPanel() or nil
+        origDebugMode = Lib:IsDebugMode()
+        origCallbackRegistry = Lib.callbackRegistry
+        origDirtyEvents = Lib.dirtyEvents
+        origFireCallbackDepth = Lib.fireCallbackDepth
+        Lib.callbackRegistry = {}
+        Lib.dirtyEvents = nil
+        Lib.fireCallbackDepth = 0
         if LTT._test then
-            LTT._test.RestorePanel({ boundPanel = nil, currentView = "log", saved = nil })
+            LTT._test.RestorePanel({
+                boundPanel = nil,
+                currentView = "log",
+                saved = nil,
+                callbacksRegistered = false,
+            })
         end
         LTT.SessionLogText = {}
         LTT.TableRows = {}
@@ -26,11 +44,16 @@ Taneth("BasaTools LootTrack", function()
 
     after_each(function()
         LTT.ChatOutputEnabled = origChatOutput
+        LTT.Enabled = origEnabled
         LTT.SessionLogText = origSessionLog
         LTT.TableRows = origTableRows
         if origPanelSnap and LTT._test then
             LTT._test.RestorePanel(origPanelSnap)
         end
+        Lib:SetDebugMode(origDebugMode)
+        Lib.callbackRegistry = origCallbackRegistry
+        Lib.dirtyEvents = origDirtyEvents
+        Lib.fireCallbackDepth = origFireCallbackDepth
     end)
 
     describe("Metadata", function()
@@ -85,7 +108,7 @@ Taneth("BasaTools LootTrack", function()
             assert.equals(1, #LTT.TableRows)
             assert.equals(1, LTT.TableRows[1].qty)
             assert.is_true(LTT.TableRows[1].isStolen)
-            assert.equals("[Stolen] Silver Comb", LTT.TableRows[1].item)
+            assert.equals("Silver Comb", LTT.TableRows[1].item)
             assert.equals("|H1:item:62714:0:0|h|h", LTT.TableRows[1].itemLink)
             assert.is_not_nil(LTT.TableRows[1].icon)
         end)
@@ -105,10 +128,16 @@ Taneth("BasaTools LootTrack", function()
 
     describe("LibLootTracker Consumer Integration", function()
         it("logs LibLootTracker LOOT_RECEIVED and DEBUG callbacks into LootTrackTest and respects SetEnabled", function()
+            if origCallbackRegistry ~= nil then
+                assert.is_true(origCallbackRegistry ~= Lib.callbackRegistry)
+            end
+            assert.is_nil(next(Lib.callbackRegistry))
+
             LTT.ChatOutputEnabled = false
             local origEnabled = LTT.Enabled
             LTT.SetEnabled(true)
             Lib:SetDebugMode(true)
+            assert.equals(1, #(Lib.callbackRegistry[Lib.EVENT.LOOT_RECEIVED] or {}))
 
             Lib:FireCallbacks(Lib.EVENT.LOOT_RECEIVED, {
                 sourceType = ST.MAIL,
@@ -240,7 +269,7 @@ Taneth("BasaTools LootTrack", function()
             assert.equals(1, #setLinkCalls)
         end)
 
-        it("renders Stolen='Yes', [Stolen] item prefix, and red row colors in SetupRow", function()
+        it("renders StolenIcon, clean Item text, and red row colors in SetupRow", function()
             local function MakeMockRow()
                 local children = {}
                 local function GetChild(name)
@@ -248,12 +277,14 @@ Taneth("BasaTools LootTrack", function()
                         local child = {
                             text = nil,
                             color = nil,
+                            hidden = nil,
+                            mouseEnabled = nil,
                             SetText = function(self, t) self.text = t end,
                             SetColor = function(self, r, g, b, a) self.color = { r, g, b, a } end,
                             SetAlpha = function() end,
-                            SetHidden = function() end,
+                            SetHidden = function(self, h) self.hidden = h end,
                             SetTexture = function() end,
-                            SetMouseEnabled = function() end,
+                            SetMouseEnabled = function(self, m) self.mouseEnabled = m end,
                             SetHandler = function() end,
                         }
                         children[name] = child
@@ -274,25 +305,31 @@ Taneth("BasaTools LootTrack", function()
 
             local row1 = MakeMockRow()
             LTT.SetupRow(row1, LTT.TableRows[1])
-            assert.equals("Yes", row1.children.Stolen.text)
-            assert.equals("[Stolen] Rice", row1.children.Item.text)
-            assert.equals(1.0, row1.children.Stolen.color[1])
-            assert.equals(0.45, row1.children.Stolen.color[2])
-            assert.equals(0.40, row1.children.Stolen.color[3])
+            assert.is_false(row1.children.StolenIcon.hidden)
+            assert.is_true(row1.children.StolenIcon.mouseEnabled)
+            assert.equals(0.98, row1.children.StolenIcon.color[1])
+            assert.equals(0.36, row1.children.StolenIcon.color[2])
+            assert.equals(0.36, row1.children.StolenIcon.color[3])
+            assert.equals("Rice", row1.children.Item.text)
+            assert.equals(1.0, row1.children.Item.color[1])
+            assert.equals(0.45, row1.children.Item.color[2])
+            assert.equals(0.40, row1.children.Item.color[3])
 
             local row2 = MakeMockRow()
             LTT.SetupRow(row2, LTT.TableRows[2])
-            assert.equals("Yes", row2.children.Stolen.text)
-            assert.equals(0.88, row2.children.Stolen.color[1])
-            assert.equals(0.35, row2.children.Stolen.color[2])
-            assert.equals(0.45, row2.children.Stolen.color[3])
+            assert.is_false(row2.children.StolenIcon.hidden)
+            assert.equals("Argonian Reading Glass", row2.children.Item.text)
+            assert.equals(0.88, row2.children.Item.color[1])
+            assert.equals(0.35, row2.children.Item.color[2])
+            assert.equals(0.45, row2.children.Item.color[3])
 
             local row3 = MakeMockRow()
             LTT.SetupRow(row3, LTT.TableRows[3])
-            assert.equals("", row3.children.Stolen.text)
-            assert.equals(0.88, row3.children.Stolen.color[1])
-            assert.equals(0.85, row3.children.Stolen.color[2])
-            assert.equals(0.76, row3.children.Stolen.color[3])
+            assert.is_true(row3.children.StolenIcon.hidden)
+            assert.equals("Apples", row3.children.Item.text)
+            assert.equals(0.88, row3.children.Item.color[1])
+            assert.equals(0.85, row3.children.Item.color[2])
+            assert.equals(0.76, row3.children.Item.color[3])
         end)
     end)
 end)

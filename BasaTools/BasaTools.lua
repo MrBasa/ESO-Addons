@@ -8,32 +8,23 @@ local outputLines = {}
 local tanethHooked = false
 local tanethCapturing = false
 local tanethCapturedErrors = {}
-local helpEntries = {}
-local listTypesReady = false
 local outputChromeBound = false
-local showingHelp = false
-local hScroll = 0
-local updatingSlider = false
-local lastShowHScroll = nil
-
-local HELP_PAD = 4
-local HELP_GAP = 8
-local HELP_ACTION_W = 160
-local HELP_SLASH_W = 190
-local HELP_EFFECT_MIN_W = 726
-local HELP_MIN_WIDTH = HELP_PAD + HELP_ACTION_W + HELP_GAP + HELP_SLASH_W + HELP_GAP + HELP_EFFECT_MIN_W + HELP_PAD
+local winTopLevelRegistered = false
+local helpTopLevelRegistered = false
+local hoveredTabId = nil
+local sidebarChrome = { toolsHeader = nil, addonsSep = nil, addonsHeader = nil }
 
 local WIN_MIN_W, WIN_MIN_H = 840, 500
 local WIN_MAX_W, WIN_MAX_H = 1600, 1100
 local WIN_DEFAULT_W, WIN_DEFAULT_H = 860, 660
-local TAB_GAP = 6
+local TAB_GAP = 4
 local TAB_HEIGHT = 30
-local SIDEBAR_X = 16
+local SIDEBAR_X = 12
 local SIDEBAR_Y = 58
 local SIDEBAR_W = 176
 local PANEL_LEFT = 214
 local PANEL_TOP = 58
-local BUTTONS_PANEL_H = 92
+local BUTTONS_PANEL_H = 42
 local COMPACT_PANEL_H = 40
 
 local COL_OK = { 0.35, 0.85, 0.35 }
@@ -89,14 +80,6 @@ end
 
 local function GetOutputEdit()
     return Child(GetOutputBackdrop(), "Edit")
-end
-
-local function GetHelpList()
-    return Child(GetOutputBackdrop(), "HelpList")
-end
-
-local function GetHScroll()
-    return Child(GetOutputBackdrop(), "HScroll")
 end
 
 local function SpecAvailable(spec)
@@ -231,188 +214,8 @@ local function RefreshOutputEdit()
     end
 end
 
-local function HelpContentWidth()
-    local list = GetHelpList()
-    local viewW = (list and list.GetWidth and list:GetWidth()) or WIN_DEFAULT_W
-    if viewW < 1 then
-        viewW = WIN_DEFAULT_W
-    end
-    return math.max(HELP_MIN_WIDTH, viewW)
-end
-
-local function HelpMaxOffset()
-    if not showingHelp or #helpEntries == 0 then
-        return 0
-    end
-    local list = GetHelpList()
-    local viewW = (list and list.GetWidth and list:GetWidth()) or 0
-    return math.max(0, HelpContentWidth() - viewW)
-end
-
-local function LayoutHelpList(showBar)
-    local backdrop = GetOutputBackdrop()
-    local list = GetHelpList()
-    if not backdrop or not list then
-        return
-    end
-    if lastShowHScroll == showBar then
-        return
-    end
-    lastShowHScroll = showBar
-    local bottom = showBar and -20 or -4
-    if list.ClearAnchors then
-        list:ClearAnchors()
-    end
-    list:SetAnchor(TOPLEFT, backdrop, TOPLEFT, 4, 4)
-    list:SetAnchor(BOTTOMRIGHT, backdrop, BOTTOMRIGHT, -4, bottom)
-end
-
-local function ApplyHScrollToVisibleRows()
-    local list = GetHelpList()
-    if list and type(ZO_ScrollList_RefreshVisible) == "function" then
-        ZO_ScrollList_RefreshVisible(list)
-    end
-end
-
-local function UpdateHScrollBar()
-    local slider = GetHScroll()
-    local maxOff = HelpMaxOffset()
-    if hScroll > maxOff then
-        hScroll = maxOff
-    end
-    if hScroll < 0 then
-        hScroll = 0
-    end
-    local showBar = showingHelp and maxOff > 1
-    LayoutHelpList(showBar)
-    if slider then
-        if slider.SetHidden then
-            slider:SetHidden(not showBar)
-        end
-        if showBar and slider.SetMinMax then
-            updatingSlider = true
-            slider:SetMinMax(0, maxOff)
-            if slider.SetValueStep then
-                slider:SetValueStep(8)
-            end
-            slider:SetValue(hScroll)
-            updatingSlider = false
-        end
-    end
-    ApplyHScrollToVisibleRows()
-end
-
-local function SetupLineRow(control, data)
-    local label = control:GetNamedChild("Line")
-    if not label then
-        return
-    end
-    label:SetText(data.text or "")
-    local r, g, b = data.r or 0.9, data.g or 0.9, data.b or 0.85
-    if label.SetColor then
-        label:SetColor(r, g, b, 1)
-    end
-end
-
-local function SetupHelpRow(control, data)
-    local clip = control:GetNamedChild("HClip")
-    local inner = clip and clip:GetNamedChild("Inner")
-    local action = inner and inner:GetNamedChild("Action")
-    local slash = inner and inner:GetNamedChild("Slash")
-    local effect = inner and inner:GetNamedChild("Effect")
-    local r, g, b = data.r or COL_HEADER[1], data.g or COL_HEADER[2], data.b or COL_HEADER[3]
-    local contentW = HelpContentWidth()
-    local effectW = contentW - HELP_PAD - HELP_ACTION_W - HELP_GAP - HELP_SLASH_W - HELP_GAP - HELP_PAD
-    if inner and inner.SetWidth then
-        inner:SetWidth(contentW)
-    end
-    if action then
-        action:SetText(data.action or "")
-        action:SetColor(r, g, b, 1)
-        if action.SetWidth then
-            action:SetWidth(HELP_ACTION_W)
-        end
-    end
-    if slash then
-        slash:SetText(data.slash or "")
-        slash:SetColor(r, g, b, 1)
-        if slash.SetWidth then
-            slash:SetWidth(HELP_SLASH_W)
-        end
-    end
-    if effect then
-        effect:SetText(data.effect or "")
-        effect:SetColor(r, g, b, 1)
-        if effect.SetWidth then
-            effect:SetWidth(effectW)
-        end
-    end
-    if clip and clip.SetHorizontalScroll then
-        clip:SetHorizontalScroll(hScroll)
-    end
-end
-
-local function EnsureListTypes()
-    if listTypesReady then
-        return
-    end
-    local list = GetHelpList()
-    if not list or type(ZO_ScrollList_AddDataType) ~= "function" then
-        return
-    end
-    ZO_ScrollList_AddDataType(list, 1, "BasaToolsOutputLineRow", 22, SetupLineRow)
-    ZO_ScrollList_AddDataType(list, 2, "BasaToolsHelpRow", 24, SetupHelpRow)
-    listTypesReady = true
-end
-
-local function SetOutputMode(helpMode)
-    showingHelp = helpMode and true or false
-    local edit = GetOutputEdit()
-    local list = GetHelpList()
-    if edit and edit.SetHidden then
-        edit:SetHidden(showingHelp)
-    end
-    if list and list.SetHidden then
-        list:SetHidden(not showingHelp)
-    end
-    if not showingHelp then
-        lastShowHScroll = nil
-        local slider = GetHScroll()
-        if slider and slider.SetHidden then
-            slider:SetHidden(true)
-        end
-    end
-end
-
-local function RefreshHelpList()
-    EnsureListTypes()
-    local list = GetHelpList()
-    if not list or not ZO_ScrollList_Clear or not ZO_ScrollList_GetDataList then
-        return
-    end
-    SetOutputMode(true)
-    local viewW = (list.GetWidth and list:GetWidth()) or 0
-    local needBar = math.max(HELP_MIN_WIDTH, viewW) - viewW > 1
-    LayoutHelpList(needBar)
-    ZO_ScrollList_Clear(list)
-    local scrollData = ZO_ScrollList_GetDataList(list)
-    for i = 1, #helpEntries do
-        local e = helpEntries[i]
-        local rowType = e.kind == "help" and 2 or 1
-        table.insert(scrollData, ZO_ScrollList_CreateDataEntry(rowType, e))
-    end
-    ZO_ScrollList_Commit(list)
-    if type(ZO_ScrollList_ResetToTop) == "function" then
-        ZO_ScrollList_ResetToTop(list)
-    end
-    UpdateHScrollBar()
-end
-
 function BasaTools.ClearOutput()
     outputLines = {}
-    helpEntries = {}
-    hScroll = 0
-    SetOutputMode(false)
     RefreshOutputEdit()
 end
 
@@ -422,21 +225,7 @@ function BasaTools.AppendLine(msg, r, g, b)
         r, g, b = InferColor(text)
     end
     outputLines[#outputLines + 1] = ColorizeLine(text, r, g, b)
-    SetOutputMode(false)
     RefreshOutputEdit()
-end
-
-local function AppendHelpRow(action, slash, effect, r, g, b)
-    helpEntries[#helpEntries + 1] = {
-        kind = "help",
-        action = SanitizeForPanel(action),
-        slash = SanitizeForPanel(slash),
-        effect = SanitizeForPanel(effect),
-        r = r,
-        g = g,
-        b = b,
-        text = SanitizeForPanel(string.format("%s  %s  %s", action or "", slash or "", effect or "")),
-    }
 end
 
 function BasaTools.IsShown()
@@ -483,29 +272,141 @@ local function SetLabelInterfaceColor(label, textColor)
     label:SetColor(r, g, b, 1)
 end
 
-local function ApplyTabVisuals(selected, hoverId)
+local ApplyTabVisuals
+
+local function ApplyWindowTheme(theme)
+    local t = theme or (BasaTools.GetTheme and BasaTools.GetTheme())
+    if not t then
+        return
+    end
+    local ar, ag, ab = BasaTools.HexToRGB(t.accent)
+    local cr, cg, cb = BasaTools.HexToRGB(t.card)
+    local br, bg, bb = BasaTools.HexToRGB(t.border)
+    local hr, hg, hb = BasaTools.HexToRGB(t.header)
+
+    local win = GetWindow()
+    if win then
+        BasaTools.ApplyBackdropStyle(Child(win, "BG"), "window", t)
+        BasaTools.ApplyBackdropStyle(GetOutputBackdrop(), "card", t)
+        local topAccent = Child(win, "TopAccent")
+        if topAccent and topAccent.SetColor then
+            topAccent:SetColor(ar, ag, ab, 1)
+        end
+        local title = Child(win, "Title")
+        if title and title.SetColor then
+            title:SetColor(ar, ag, ab, 1)
+        end
+        local hDiv = Child(win, "HeaderDivider")
+        if hDiv and hDiv.SetColor then
+            hDiv:SetColor(br, bg, bb, 0.80)
+        end
+        local sDiv = Child(win, "SidebarDivider")
+        if sDiv and sDiv.SetColor then
+            sDiv:SetColor(br, bg, bb, 0.65)
+        end
+        local grip = Child(win, "ResizeGrip")
+        if grip then
+            for i = 1, 3 do
+                local bar = Child(grip, "Bar" .. i)
+                if bar and bar.SetColor then
+                    bar:SetColor(hr, hg, hb, 0.55)
+                end
+            end
+        end
+    end
+
+    if sidebarChrome.addonsSep and sidebarChrome.addonsSep.SetColor then
+        sidebarChrome.addonsSep:SetColor(br, bg, bb, 0.65)
+    end
+
+    local popup = rawget(_G, "BasaToolsHelpPopup")
+    if popup then
+        BasaTools.ApplyBackdropStyle(Child(popup, "BG"), "window", t)
+        BasaTools.ApplyBackdropStyle(Child(popup, "BodyBackdrop"), "card", t)
+        BasaTools.ApplyBackdropStyle(Child(popup, "SlashBackdrop"), "card", t)
+        local pAccent = Child(popup, "TopAccent")
+        if pAccent and pAccent.SetColor then
+            pAccent:SetColor(ar, ag, ab, 1)
+        end
+        local pDiv = Child(popup, "Divider")
+        if pDiv and pDiv.SetColor then
+            pDiv:SetColor(br, bg, bb, 0.80)
+        end
+        local pSlash = Child(popup, "SlashHeader")
+        if pSlash and pSlash.SetColor then
+            pSlash:SetColor(hr, hg, hb, 1)
+        end
+        local pGrip = Child(popup, "ResizeGrip")
+        if pGrip then
+            for i = 1, 3 do
+                local bar = Child(pGrip, "Bar" .. i)
+                if bar and bar.SetColor then
+                    bar:SetColor(hr, hg, hb, 0.55)
+                end
+            end
+        end
+    end
+
+    ApplyTabVisuals(saved and saved.lastTab, hoveredTabId)
+    local _ = cr; _ = cg; _ = cb
+end
+
+ApplyTabVisuals = function(selected, hoverId)
+    hoveredTabId = hoverId
+    local t = BasaTools.GetTheme and BasaTools.GetTheme() or nil
+    local ar, ag, ab = 1, 0.41, 0.71
+    local cr, cg, cb = 0.08, 0.09, 0.14
+    if t then
+        ar, ag, ab = BasaTools.HexToRGB(t.accent)
+        cr, cg, cb = BasaTools.HexToRGB(t.card)
+    end
     for i = 1, #registeredTabs do
         local spec = registeredTabs[i]
         local tab = spec.tabControl
         if tab then
             local label = Child(tab, "Label")
             local icon = Child(tab, "Icon")
+            local activeBg = Child(tab, "ActiveBG")
+            local accentBar = Child(tab, "AccentBar")
             local isSelected = spec.id == selected
             local isHover = spec.id == hoverId and not isSelected
+            if activeBg and activeBg.SetColor then
+                if isSelected then
+                    activeBg:SetColor(
+                        cr * 0.82 + ar * 0.18,
+                        cg * 0.82 + ag * 0.18,
+                        cb * 0.82 + ab * 0.18,
+                        0.90
+                    )
+                elseif isHover then
+                    activeBg:SetColor(1, 1, 1, 0.06)
+                else
+                    activeBg:SetColor(0, 0, 0, 0)
+                end
+            end
+            if accentBar and accentBar.SetColor then
+                if isSelected then
+                    accentBar:SetColor(ar, ag, ab, 1)
+                else
+                    accentBar:SetColor(ar, ag, ab, 0)
+                end
+            end
             if label then
                 if isSelected then
-                    SetLabelInterfaceColor(label, INTERFACE_TEXT_COLOR_SELECTED)
+                    if label.SetColor then
+                        label:SetColor(1, 1, 1, 1)
+                    end
                 elseif isHover then
                     SetLabelInterfaceColor(label, INTERFACE_TEXT_COLOR_HIGHLIGHT)
-                else
-                    SetLabelInterfaceColor(label, INTERFACE_TEXT_COLOR_CONTRAST)
+                elseif label.SetColor then
+                    label:SetColor(0.66, 0.70, 0.79, 1)
                 end
             end
             if icon and icon.SetColor then
                 if isSelected or isHover then
                     icon:SetColor(1, 1, 1, 1)
                 else
-                    icon:SetColor(0.55, 0.55, 0.5, 1)
+                    icon:SetColor(0.60, 0.63, 0.70, 1)
                 end
             end
         end
@@ -573,18 +474,113 @@ local function RaiseHeaderChrome()
     end
 end
 
+local function EnsureSidebarChrome(win)
+    local wm = rawget(_G, "WINDOW_MANAGER")
+    if not win or not wm or type(wm.CreateControl) ~= "function" then
+        return
+    end
+    if sidebarChrome.owner ~= win then
+        sidebarChrome = { owner = win, toolsHeader = nil, addonsSep = nil, addonsHeader = nil }
+    end
+    local winName = win:GetName()
+    if not sidebarChrome.toolsHeader then
+        local lbl = wm:CreateControl(winName .. "NavToolsLabel", win, CT_LABEL)
+        if lbl then
+            if lbl.SetFont then lbl:SetFont("ZoFontGameSmall") end
+            if lbl.SetColor then lbl:SetColor(0.56, 0.58, 0.67, 1) end
+            if lbl.SetText then lbl:SetText("TOOLS") end
+            if lbl.SetDimensions then lbl:SetDimensions(SIDEBAR_W, 16) end
+            sidebarChrome.toolsHeader = lbl
+        end
+    end
+    if not sidebarChrome.addonsSep then
+        local sep = wm:CreateControl(winName .. "NavAddonsSep", win, CT_TEXTURE)
+        if sep then
+            local t = BasaTools.GetTheme and BasaTools.GetTheme() or nil
+            local br, bg, bb = 0.20, 0.23, 0.32
+            if t then br, bg, bb = BasaTools.HexToRGB(t.border) end
+            if sep.SetColor then sep:SetColor(br, bg, bb, 0.65) end
+            if sep.SetDimensions then sep:SetDimensions(SIDEBAR_W - 12, 1) end
+            sidebarChrome.addonsSep = sep
+        end
+    end
+    if not sidebarChrome.addonsHeader then
+        local lbl = wm:CreateControl(winName .. "NavAddonsLabel", win, CT_LABEL)
+        if lbl then
+            if lbl.SetFont then lbl:SetFont("ZoFontGameSmall") end
+            if lbl.SetColor then lbl:SetColor(0.56, 0.58, 0.67, 1) end
+            if lbl.SetText then lbl:SetText("ADD-ONS") end
+            if lbl.SetDimensions then lbl:SetDimensions(SIDEBAR_W, 16) end
+            sidebarChrome.addonsHeader = lbl
+        end
+    end
+end
+
 local function LayoutTabs()
     local win = GetWindow()
     if not win then
         return
     end
-    local y = SIDEBAR_Y
+    EnsureSidebarChrome(win)
+
+    local tools = {}
+    local addons = {}
     for i = 1, #registeredTabs do
         local spec = registeredTabs[i]
-        local tab = spec.tabControl
         local ready = SpecAvailable(spec)
-        SetControlHidden(tab, not ready)
-        if ready and tab then
+        SetControlHidden(spec.tabControl, not ready)
+        if ready and spec.tabControl then
+            if spec.group == "addon" then
+                addons[#addons + 1] = spec
+            else
+                tools[#tools + 1] = spec
+            end
+        end
+    end
+
+    local y = SIDEBAR_Y
+    if sidebarChrome.toolsHeader then
+        SetControlHidden(sidebarChrome.toolsHeader, #tools == 0)
+        if #tools > 0 then
+            sidebarChrome.toolsHeader:ClearAnchors()
+            sidebarChrome.toolsHeader:SetAnchor(TOPLEFT, win, TOPLEFT, SIDEBAR_X + 8, y)
+            y = y + 18
+        end
+    end
+    for i = 1, #tools do
+        local spec = tools[i]
+        local tab = spec.tabControl
+        FitTabWidth(tab, spec)
+        if tab.ClearAnchors then
+            tab:ClearAnchors()
+        end
+        tab:SetAnchor(TOPLEFT, win, TOPLEFT, SIDEBAR_X, y)
+        y = y + TAB_HEIGHT + TAB_GAP
+    end
+
+    if sidebarChrome.addonsSep then
+        SetControlHidden(sidebarChrome.addonsSep, #addons == 0)
+    end
+    if sidebarChrome.addonsHeader then
+        SetControlHidden(sidebarChrome.addonsHeader, #addons == 0)
+    end
+    if #addons > 0 then
+        if #tools > 0 then
+            y = y + 8
+        end
+        if sidebarChrome.addonsSep then
+            sidebarChrome.addonsSep:ClearAnchors()
+            sidebarChrome.addonsSep:SetAnchor(TOPLEFT, win, TOPLEFT, SIDEBAR_X + 6, y)
+            y = y + 9
+        end
+        if sidebarChrome.addonsHeader then
+            sidebarChrome.addonsHeader:ClearAnchors()
+            sidebarChrome.addonsHeader:SetAnchor(TOPLEFT, win, TOPLEFT, SIDEBAR_X + 8, y)
+            y = y + 18
+        end
+        for i = 1, #addons do
+            local spec = addons[i]
+            local tab = spec.tabControl
             FitTabWidth(tab, spec)
             if tab.ClearAnchors then
                 tab:ClearAnchors()
@@ -746,17 +742,34 @@ function BasaTools.Show()
     if not win then
         return
     end
-    EnsureListTypes()
     ConfigureOutputEdit(GetOutputEdit())
     RefreshTabs()
     BindSinks()
-    win:SetHidden(false)
+    local sm = rawget(_G, "SCENE_MANAGER")
+    if winTopLevelRegistered and sm and type(sm.ShowTopLevel) == "function" then
+        local wasInUI = (type(IsGameCameraUIModeActive) == "function") and IsGameCameraUIModeActive() or false
+        local wantFreeCursor = saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow and true or false
+        sm:ShowTopLevel(win)
+        if not wasInUI and not wantFreeCursor and type(SetGameCameraUIMode) == "function" then
+            SetGameCameraUIMode(false)
+        end
+    else
+        win:SetHidden(false)
+    end
+    if win.BringWindowToTop then
+        win:BringWindowToTop()
+    end
 end
 
 function BasaTools.Hide()
     local win = GetWindow()
     if win then
-        win:SetHidden(true)
+        local sm = rawget(_G, "SCENE_MANAGER")
+        if winTopLevelRegistered and sm and type(sm.HideTopLevel) == "function" then
+            sm:HideTopLevel(win)
+        else
+            win:SetHidden(true)
+        end
     end
     UnbindSinks()
 end
@@ -890,6 +903,18 @@ end
 local popupSlashListReady = false
 local popupResizeBound = false
 
+local function ResizeHelpPopupBody(popup)
+    if not popup or not popup.GetHeight then
+        return
+    end
+    local body = Child(popup, "BodyBackdrop")
+    if body and body.SetHeight then
+        local totalH = popup:GetHeight() or 500
+        local bodyH = math.max(120, math.min(totalH - 180, math.floor((totalH - 110) * 0.52)))
+        body:SetHeight(bodyH)
+    end
+end
+
 local function BindHelpPopupResize(popup)
     if popupResizeBound or not popup then
         return
@@ -899,13 +924,16 @@ local function BindHelpPopupResize(popup)
         local h = math.max(360, math.min(1000, saved.helpPopupHeight))
         popup:SetDimensions(w, h)
     end
+    ResizeHelpPopupBody(popup)
     if popup.SetHandler then
         popup:SetHandler("OnResizeStop", function(control)
             if saved then
                 saved.helpPopupWidth = control:GetWidth()
                 saved.helpPopupHeight = control:GetHeight()
             end
-            local list = Child(control, "SlashList")
+            ResizeHelpPopupBody(control)
+            local slashBackdrop = Child(control, "SlashBackdrop")
+            local list = Child(slashBackdrop, "SlashList") or Child(control, "SlashList")
             if list and type(ZO_ScrollList_Commit) == "function" then
                 ZO_ScrollList_Commit(list)
             end
@@ -915,7 +943,8 @@ local function BindHelpPopupResize(popup)
 end
 
 local function RefreshPopupSlashList(popup)
-    local list = Child(popup, "SlashList")
+    local slashBackdrop = Child(popup, "SlashBackdrop")
+    local list = Child(slashBackdrop, "SlashList") or Child(popup, "SlashList")
     if not list then
         return
     end
@@ -945,11 +974,25 @@ local function RefreshPopupSlashList(popup)
     end
 end
 
+function BasaTools.HideHelp()
+    local popup = rawget(_G, "BasaToolsHelpPopup")
+    if not popup then
+        return
+    end
+    local sm = rawget(_G, "SCENE_MANAGER")
+    if helpTopLevelRegistered and sm and type(sm.HideTopLevel) == "function" then
+        sm:HideTopLevel(popup)
+    else
+        popup:SetHidden(true)
+    end
+end
+
 function BasaTools.ShowHelp(tabName)
     local spec = FindSpec(tabName) or CurrentSpec()
     local popup = rawget(_G, "BasaToolsHelpPopup")
     if popup then
         BindHelpPopupResize(popup)
+        ApplyWindowTheme()
         local title = Child(popup, "Title")
         if title and title.SetText then
             local label = (spec and (spec.title or spec.id)) or tabName or "BasaTools"
@@ -968,7 +1011,12 @@ function BasaTools.ShowHelp(tabName)
             end
         end
         RefreshPopupSlashList(popup)
-        popup:SetHidden(false)
+        local sm = rawget(_G, "SCENE_MANAGER")
+        if helpTopLevelRegistered and sm and type(sm.ShowTopLevel) == "function" then
+            sm:ShowTopLevel(popup)
+        else
+            popup:SetHidden(false)
+        end
         if popup.BringWindowToTop then
             popup:BringWindowToTop()
         end
@@ -1009,10 +1057,15 @@ function BasaTools.RunSalesRank(period)
         BasaTools.AppendLine("SalesRank is not loaded.", RGB(COL_BAD))
         return
     end
-    BasaTools.ClearOutput()
     BindSinks()
-    ShowOutputChrome(true)
     sr.Run(period)
+end
+
+function BasaTools_SalesRankToggleCopy()
+    local sr = rawget(_G, "SalesRank")
+    if sr and type(sr.ToggleCopyView) == "function" then
+        sr.ToggleCopyView()
+    end
 end
 
 function BasaTools_SetTab(tabName)
@@ -1039,23 +1092,32 @@ local function BindOutputChrome()
     if outputChromeBound then
         return
     end
-    local slider = GetHScroll()
-    if slider then
-        if slider.SetOrientation then
-            slider:SetOrientation(ORIENTATION_HORIZONTAL)
-        end
-        if slider.SetHandler then
-            slider:SetHandler("OnValueChanged", function(_, value)
-                if updatingSlider then
-                    return
-                end
-                hScroll = value or 0
-                ApplyHScrollToVisibleRows()
-            end)
-        end
-    end
     ConfigureOutputEdit(GetOutputEdit())
     outputChromeBound = true
+end
+
+local function ClampWindowGeom(w, h, left, top)
+    local root = rawget(_G, "GuiRoot")
+    local maxScreenW, maxScreenH = WIN_MAX_W, WIN_MAX_H
+    if root and type(root.GetDimensions) == "function" then
+        local rw, rh = root:GetDimensions()
+        if type(rw) == "number" and rw > 0 and type(rh) == "number" and rh > 0 then
+            maxScreenW = math.min(WIN_MAX_W, rw)
+            maxScreenH = math.min(WIN_MAX_H, rh)
+        end
+    end
+    w = math.max(WIN_MIN_W, math.min(maxScreenW, w or WIN_DEFAULT_W))
+    h = math.max(WIN_MIN_H, math.min(maxScreenH, h or WIN_DEFAULT_H))
+    if type(left) == "number" and type(top) == "number" then
+        if root and type(root.GetDimensions) == "function" then
+            local rw, rh = root:GetDimensions()
+            if type(rw) == "number" and rw > 0 and type(rh) == "number" and rh > 0 then
+                left = math.max(0, math.min(left, math.max(0, rw - w)))
+                top = math.max(0, math.min(top, math.max(0, rh - h)))
+            end
+        end
+    end
+    return w, h, left, top
 end
 
 local function ApplyWindowSize()
@@ -1069,21 +1131,19 @@ local function ApplyWindowSize()
     if win.SetDimensionConstraints then
         win:SetDimensionConstraints(WIN_MIN_W, WIN_MIN_H, WIN_MAX_W, WIN_MAX_H)
     end
-    local w = (saved and saved.width) or WIN_DEFAULT_W
-    local h = (saved and saved.height) or WIN_DEFAULT_H
-    if w < WIN_MIN_W then
-        w = WIN_MIN_W
+    local w, h, left, top = ClampWindowGeom(
+        saved and saved.width or WIN_DEFAULT_W,
+        saved and saved.height or WIN_DEFAULT_H,
+        saved and saved.left,
+        saved and saved.top
+    )
+    if win.SetDimensions then
+        win:SetDimensions(w, h)
     end
-    if h < WIN_MIN_H then
-        h = WIN_MIN_H
+    if type(left) == "number" and type(top) == "number" and win.ClearAnchors and win.SetAnchor then
+        win:ClearAnchors()
+        win:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, left, top)
     end
-    if w > WIN_MAX_W then
-        w = WIN_MAX_W
-    end
-    if h > WIN_MAX_H then
-        h = WIN_MAX_H
-    end
-    win:SetDimensions(w, h)
 end
 
 local function BindWindowResize()
@@ -1091,17 +1151,18 @@ local function BindWindowResize()
     if not win or not win.SetHandler then
         return
     end
+    win:SetHandler("OnMoveStop", function(control)
+        if saved then
+            saved.left = control:GetLeft()
+            saved.top = control:GetTop()
+        end
+    end)
     win:SetHandler("OnResizeStop", function(control)
         if saved then
             saved.width = control:GetWidth()
             saved.height = control:GetHeight()
-        end
-        if showingHelp then
-            UpdateHScrollBar()
-            local list = GetHelpList()
-            if list and type(ZO_ScrollList_Commit) == "function" then
-                ZO_ScrollList_Commit(list)
-            end
+            saved.left = control:GetLeft()
+            saved.top = control:GetTop()
         end
         local spec = CurrentSpec()
         if spec and type(spec.onResize) == "function" then
@@ -1321,13 +1382,17 @@ local function Initialize()
         lastTab = "UITweaks",
         width = WIN_DEFAULT_W,
         height = WIN_DEFAULT_H,
+        theme = {
+            preset = "basa-pink-slate",
+            colors = {},
+            opacity = nil,
+        },
         uiTweaks = {
             writVoucherOverlay = false,
-            grannyEelPieWrits = false,
             floatingIcon = false,
             freeCursorOnShow = false,
         },
-        iconPos = { x = 40, y = 200 },
+        iconPos = { x = 80, y = 180 },
         lootTrack = {
             enabled = true,
             chatOutput = true,
@@ -1364,12 +1429,20 @@ local function Initialize()
     end
 
     local win = GetWindow()
+    local sm = rawget(_G, "SCENE_MANAGER")
     if win then
+        if sm and type(sm.RegisterTopLevel) == "function" and not winTopLevelRegistered then
+            sm:RegisterTopLevel(win, false)
+            winTopLevelRegistered = true
+        end
         ApplyWindowSize()
         BindWindowResize()
         RaiseHeaderChrome()
         BindOutputChrome()
-        EnsureListTypes()
+        ApplyWindowTheme()
+        if BasaTools.RegisterThemeListener then
+            BasaTools.RegisterThemeListener(ApplyWindowTheme)
+        end
         if win.SetHandler then
             local enteredFreeCursor = false
             local function IsDescendantOf(ctrl, ancestor)
@@ -1383,7 +1456,8 @@ local function Initialize()
             end
             win:SetHandler("OnShow", function()
                 enteredFreeCursor = false
-                if saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow
+                if not winTopLevelRegistered
+                    and saved and saved.uiTweaks and saved.uiTweaks.freeCursorOnShow
                     and type(SetGameCameraUIMode) == "function"
                     and (type(IsGameCameraUIModeActive) ~= "function" or not IsGameCameraUIModeActive()) then
                     SetGameCameraUIMode(true)
@@ -1392,9 +1466,7 @@ local function Initialize()
                 BindSinks()
                 RefreshTabs()
                 BindOutputChrome()
-                if showingHelp then
-                    UpdateHScrollBar()
-                end
+                ApplyWindowTheme()
             end)
             win:SetHandler("OnHide", function()
                 UnbindSinks()
@@ -1406,15 +1478,29 @@ local function Initialize()
                 end
                 if enteredFreeCursor then
                     enteredFreeCursor = false
-                    local hudActive = (HUD_SCENE and HUD_SCENE.IsShowing and HUD_SCENE:IsShowing())
-                        or (SCENE_MANAGER and SCENE_MANAGER.IsShowing and SCENE_MANAGER:IsShowing("hud"))
-                    if hudActive and type(SetGameCameraUIMode) == "function" then
-                        SetGameCameraUIMode(false)
+                    if not winTopLevelRegistered then
+                        local hudActive = (HUD_SCENE and HUD_SCENE.IsShowing and HUD_SCENE:IsShowing())
+                            or (SCENE_MANAGER and SCENE_MANAGER.IsShowing and SCENE_MANAGER:IsShowing("hud"))
+                        if hudActive and type(SetGameCameraUIMode) == "function" then
+                            SetGameCameraUIMode(false)
+                        end
                     end
                 end
             end)
         end
         RefreshTabs()
+    end
+
+    local popup = rawget(_G, "BasaToolsHelpPopup")
+    if popup and sm and type(sm.RegisterTopLevel) == "function" and not helpTopLevelRegistered then
+        sm:RegisterTopLevel(popup, false)
+        helpTopLevelRegistered = true
+    end
+
+    if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent and rawget(_G, "EVENT_SCREEN_RESIZED") ~= nil then
+        EVENT_MANAGER:RegisterForEvent(ADDON_NAME .. "WinResize", EVENT_SCREEN_RESIZED, function()
+            ApplyWindowSize()
+        end)
     end
 
     if SLASH_COMMANDS then
@@ -1471,29 +1557,35 @@ BasaTools._test = {
     GetRegisteredTabs = function()
         return registeredTabs
     end,
+    ApplyWindowTheme = ApplyWindowTheme,
+    ClampWindowGeom = ClampWindowGeom,
+    SetTopLevelRegistered = function(winReg, helpReg)
+        winTopLevelRegistered = winReg and true or false
+        helpTopLevelRegistered = helpReg and true or false
+    end,
     SnapshotState = function()
         return {
             saved = saved,
             registeredTabs = registeredTabs,
             outputLines = outputLines,
-            helpEntries = helpEntries,
-            showingHelp = showingHelp,
-            hScroll = hScroll,
-            lastShowHScroll = lastShowHScroll,
             tanethCapturing = tanethCapturing,
             tanethCapturedErrors = tanethCapturedErrors,
+            winTopLevelRegistered = winTopLevelRegistered,
+            helpTopLevelRegistered = helpTopLevelRegistered,
+            sidebarChrome = sidebarChrome,
+            hoveredTabId = hoveredTabId,
         }
     end,
     RestoreState = function(snap)
         saved = snap.saved
         registeredTabs = snap.registeredTabs
         outputLines = snap.outputLines
-        helpEntries = snap.helpEntries
-        showingHelp = snap.showingHelp
-        hScroll = snap.hScroll
-        lastShowHScroll = snap.lastShowHScroll
         tanethCapturing = snap.tanethCapturing
         tanethCapturedErrors = snap.tanethCapturedErrors
+        winTopLevelRegistered = snap.winTopLevelRegistered or false
+        helpTopLevelRegistered = snap.helpTopLevelRegistered or false
+        sidebarChrome = snap.sidebarChrome or { toolsHeader = nil, addonsSep = nil, addonsHeader = nil }
+        hoveredTabId = snap.hoveredTabId
     end,
 }
 

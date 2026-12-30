@@ -1,4 +1,4 @@
--- Shared helpers for BasaTools (Tweaks, WritMatch, LootTrack, OptionsHost).
+-- Shared helpers and centralized theme system for BasaTools.
 BasaTools = BasaTools or {}
 
 -- Keep in sync with ## Title: |cFF69B4BasaTools|r in BasaTools.txt (manifests are static).
@@ -6,6 +6,290 @@ BasaTools.BRAND_COLOR_HEX = "FF69B4"
 
 local loggers = {}
 local boundChecks = {}
+local themeListeners = {}
+
+-- ---------------------------------------------------------------------------
+-- Centralized Theme Palette & Presets
+-- ---------------------------------------------------------------------------
+BasaTools.THEME_PRESETS = {
+    {
+        id = "basa-pink-slate",
+        name = "Basa Pink Slate",
+        surface = "0D0F18",
+        card = "141724",
+        border = "343A52",
+        accent = "FF69B4",
+        header = "EEDB8C",
+        guildTag = "6EE7A8",
+        opacity = 94,
+    },
+    {
+        id = "fury-indigo",
+        name = "Fury Indigo",
+        surface = "101222",
+        card = "171A30",
+        border = "4C5496",
+        accent = "7C8CFF",
+        header = "9EB0FF",
+        guildTag = "7CE6B8",
+        opacity = 94,
+    },
+    {
+        id = "obsidian-gold",
+        name = "Obsidian Gold",
+        surface = "0E0E10",
+        card = "16161B",
+        border = "4C432F",
+        accent = "E5B84B",
+        header = "F2D57E",
+        guildTag = "86EFAC",
+        opacity = 95,
+    },
+    {
+        id = "emerald-slate",
+        name = "Emerald Slate",
+        surface = "0B1211",
+        card = "121D1B",
+        border = "2B4A42",
+        accent = "3ED695",
+        header = "EEDB8C",
+        guildTag = "5EEAD4",
+        opacity = 94,
+    },
+    {
+        id = "eso-classic-dark",
+        name = "ESO Classic Dark",
+        surface = "0B0A08",
+        card = "14120F",
+        border = "4E4638",
+        accent = "C5B076",
+        header = "EEDB8C",
+        guildTag = "7AE582",
+        opacity = 92,
+    },
+}
+
+local THEME_COLOR_KEYS = {
+    surface = true,
+    card = true,
+    border = true,
+    accent = true,
+    header = true,
+    guildTag = true,
+}
+
+local function NormalizeHex(hex)
+    if type(hex) ~= "string" then
+        return nil
+    end
+    local clean = string.gsub(hex, "^#", "")
+    clean = string.upper(string.gsub(clean, "%s+", ""))
+    if #clean == 6 and string.match(clean, "^%x%x%x%x%x%x$") then
+        return clean
+    end
+    return nil
+end
+
+function BasaTools.HexToRGB(hex)
+    local clean = NormalizeHex(hex)
+    if not clean then
+        return 1, 1, 1
+    end
+    local r = tonumber(string.sub(clean, 1, 2), 16) or 255
+    local g = tonumber(string.sub(clean, 3, 4), 16) or 255
+    local b = tonumber(string.sub(clean, 5, 6), 16) or 255
+    return r / 255, g / 255, b / 255
+end
+
+function BasaTools.RGBToHex(r, g, b)
+    local function byte(x)
+        local n = math.floor((tonumber(x) or 0) * 255 + 0.5)
+        if n < 0 then
+            n = 0
+        elseif n > 255 then
+            n = 255
+        end
+        return n
+    end
+    return string.format("%02X%02X%02X", byte(r), byte(g), byte(b))
+end
+
+local function FindThemePreset(id)
+    for i = 1, #BasaTools.THEME_PRESETS do
+        if BasaTools.THEME_PRESETS[i].id == id then
+            return BasaTools.THEME_PRESETS[i]
+        end
+    end
+    return BasaTools.THEME_PRESETS[1]
+end
+
+local function EnsureThemeSaved()
+    local sv = (type(BasaTools.GetSaved) == "function") and BasaTools.GetSaved() or nil
+    if type(sv) ~= "table" then
+        return nil
+    end
+    if type(sv.theme) ~= "table" then
+        sv.theme = { preset = "basa-pink-slate", colors = {}, opacity = nil }
+    end
+    if type(sv.theme.colors) ~= "table" then
+        sv.theme.colors = {}
+    end
+    if type(sv.theme.preset) ~= "string" or sv.theme.preset == "" then
+        sv.theme.preset = "basa-pink-slate"
+    end
+    return sv.theme
+end
+
+function BasaTools.GetTheme()
+    local cfg = EnsureThemeSaved()
+    local preset = FindThemePreset(cfg and cfg.preset or "basa-pink-slate")
+    local resolved = {
+        id = preset.id,
+        name = preset.name,
+        surface = preset.surface,
+        card = preset.card,
+        border = preset.border,
+        accent = preset.accent,
+        header = preset.header,
+        guildTag = preset.guildTag,
+        opacity = preset.opacity,
+        text = "EEF0F6",
+        muted = "8E94AA",
+    }
+    if cfg then
+        for k in pairs(THEME_COLOR_KEYS) do
+            local ov = NormalizeHex(cfg.colors[k])
+            if ov then
+                resolved[k] = ov
+            end
+        end
+        if type(cfg.opacity) == "number" then
+            local op = math.floor(cfg.opacity + 0.5)
+            if op < 70 then
+                op = 70
+            elseif op > 100 then
+                op = 100
+            end
+            resolved.opacity = op
+        end
+    end
+    return resolved
+end
+
+function BasaTools.RegisterThemeListener(fn)
+    if type(fn) ~= "function" then
+        return
+    end
+    for i = 1, #themeListeners do
+        if themeListeners[i] == fn then
+            return
+        end
+    end
+    themeListeners[#themeListeners + 1] = fn
+end
+
+function BasaTools.NotifyThemeChanged()
+    local theme = BasaTools.GetTheme()
+    for i = 1, #themeListeners do
+        local fn = themeListeners[i]
+        pcall(fn, theme)
+    end
+end
+
+function BasaTools.SetThemePreset(id)
+    local preset = FindThemePreset(id)
+    local cfg = EnsureThemeSaved()
+    if cfg then
+        cfg.preset = preset.id
+        cfg.colors = {}
+        cfg.opacity = nil
+    end
+    BasaTools.NotifyThemeChanged()
+end
+
+function BasaTools.SetThemeColor(key, hex)
+    if not THEME_COLOR_KEYS[key] then
+        return false
+    end
+    local clean = NormalizeHex(hex)
+    if not clean then
+        return false
+    end
+    local cfg = EnsureThemeSaved()
+    if cfg then
+        cfg.colors[key] = clean
+    end
+    BasaTools.NotifyThemeChanged()
+    return true
+end
+
+function BasaTools.SetThemeOpacity(pct)
+    local n = tonumber(pct)
+    if not n then
+        return false
+    end
+    n = math.floor(n + 0.5)
+    if n < 70 then
+        n = 70
+    elseif n > 100 then
+        n = 100
+    end
+    local cfg = EnsureThemeSaved()
+    if cfg then
+        cfg.opacity = n
+    end
+    BasaTools.NotifyThemeChanged()
+    return true
+end
+
+function BasaTools.ResetTheme()
+    local cfg = EnsureThemeSaved()
+    if cfg then
+        cfg.colors = {}
+        cfg.opacity = nil
+    end
+    BasaTools.NotifyThemeChanged()
+end
+
+function BasaTools.ApplyBackdropStyle(ctrl, kind, theme)
+    if not ctrl then
+        return
+    end
+    local t = theme or BasaTools.GetTheme()
+    local op = (t.opacity or 94) / 100
+    local sr, sg, sb = BasaTools.HexToRGB(t.surface)
+    local cr, cg, cb = BasaTools.HexToRGB(t.card)
+    local br, bg, bb = BasaTools.HexToRGB(t.border)
+
+    if ctrl.SetCenterTexture then
+        ctrl:SetCenterTexture("")
+    end
+    if ctrl.SetEdgeTexture then
+        ctrl:SetEdgeTexture("", 1, 1, 1)
+    end
+    if kind == "card" then
+        if ctrl.SetCenterColor then
+            ctrl:SetCenterColor(cr, cg, cb, math.max(0.55, math.min(1, op - 0.02)))
+        end
+        if ctrl.SetEdgeColor then
+            ctrl:SetEdgeColor(br, bg, bb, 0.85)
+        end
+    elseif kind == "pill" then
+        if ctrl.SetCenterColor then
+            ctrl:SetCenterColor(sr, sg, sb, math.min(0.95, op))
+        end
+        if ctrl.SetEdgeColor then
+            ctrl:SetEdgeColor(br, bg, bb, 0.90)
+        end
+    else
+        if ctrl.SetCenterColor then
+            ctrl:SetCenterColor(sr, sg, sb, op)
+        end
+        if ctrl.SetEdgeColor then
+            ctrl:SetEdgeColor(br, bg, bb, 0.95)
+        end
+    end
+end
 
 local function ChatSystem(msg)
     if CHAT_ROUTER and type(CHAT_ROUTER.AddSystemMessage) == "function" then
@@ -114,8 +398,10 @@ function BasaTools.SanitizeMarkup(text, opts)
         s = string.gsub(s, "/R", "")
     end
     s = string.gsub(s, "|", " ")
-    s = string.gsub(s, "%[", "(")
-    s = string.gsub(s, "%]", ")")
+    if not opts.preserveBrackets then
+        s = string.gsub(s, "%[", "(")
+        s = string.gsub(s, "%]", ")")
+    end
     if opts.editBoxStrict then
         s = string.gsub(s, "^%s+", "")
         s = string.gsub(s, "%s+$", "")
@@ -160,14 +446,28 @@ function BasaTools.BindCheck(control, label, tooltip, getFn, setFn)
             setFn(on and true or false)
         end)
         if tooltip then
+            local function ShowTip(anchorCtrl)
+                if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                    ZO_Tooltips_ShowTextTooltip(anchorCtrl, TOP, tooltip)
+                end
+            end
+            local function HideTip()
+                if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                    ZO_Tooltips_HideTextTooltip()
+                end
+            end
+            if control.SetHandler then
+                control:SetHandler("OnMouseEnter", function()
+                    ShowTip(control)
+                end)
+                control:SetHandler("OnMouseExit", HideTip)
+            end
             local tipLabel = control.label or BasaTools.Child(control, "Label")
             if tipLabel and tipLabel.SetHandler then
                 tipLabel:SetHandler("OnMouseEnter", function()
-                    ZO_Tooltips_ShowTextTooltip(tipLabel, TOP, tooltip)
+                    ShowTip(tipLabel)
                 end)
-                tipLabel:SetHandler("OnMouseExit", function()
-                    ZO_Tooltips_HideTextTooltip()
-                end)
+                tipLabel:SetHandler("OnMouseExit", HideTip)
             end
         end
         boundChecks[control] = true
@@ -290,3 +590,12 @@ function BasaTools.LayoutFlow(container, items, opts)
 
     return (y - startY) + rowH
 end
+
+BasaTools._testShared = {
+    SnapshotThemeListeners = function()
+        return themeListeners
+    end,
+    SetThemeListeners = function(list)
+        themeListeners = list or {}
+    end,
+}

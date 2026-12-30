@@ -21,14 +21,12 @@ local currentView = "log"
 local callbacksRegistered = false
 
 local HEADER_SPECS = {
-    { child = "Time", key = "time", label = "Time", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_DOWN },
-    { child = "SourceType", key = "sourceType", label = "Source Type", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
-    { child = "SubSourceType", key = "subSourceType", label = "Sub-Source", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
-    { child = "SourceName", key = "sourceName", label = "Source Name", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
-    { child = "Qty", key = "qty", label = "Qty", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
-    { child = "Stolen", key = "stolen", label = "Stolen", align = TEXT_ALIGN_CENTER, dir = ZO_SORT_ORDER_DOWN },
-    { child = "Cat", key = "cat", label = "Category", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
     { child = "Item", key = "item", label = "Item", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "Qty", key = "qty", label = "Qty", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
+    { child = "Cat", key = "cat", label = "Cat", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "SourceName", key = "sourceName", label = "From", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "SourceType", key = "sourceType", label = "Source", align = TEXT_ALIGN_LEFT, dir = ZO_SORT_ORDER_UP },
+    { child = "Time", key = "time", label = "Time", align = TEXT_ALIGN_RIGHT, dir = ZO_SORT_ORDER_DOWN },
 }
 
 local SORT_KEYS = {
@@ -41,6 +39,8 @@ local SORT_KEYS = {
     stolen = true,
     item = true,
 }
+
+local themeListenerBound = false
 
 local SOURCE_COLORS = nil
 local DEFAULT_ROW_COLOR = { 0.88, 0.85, 0.76 }
@@ -205,7 +205,7 @@ function LTT.AddLog(sourceType, subSourceType, sourceName, itemName, quantity, i
         sourceName = sourceName,
         qty = tonumber(quantity) or 0,
         isStolen = isStolen == true,
-        item = string.format("%s%s", stolenTag, tostring(itemName or "")),
+        item = tostring(itemName or ""),
         itemLink = type(rawLink) == "string" and rawLink or "",
         icon = ResolveItemIcon(rawLink, itemCategory),
         rawTime = GetGameTimeMilliseconds(),
@@ -296,14 +296,97 @@ local function SetRowLabel(control, childName, text, r, g, b)
     end
 end
 
+local function ApplyTabButtonState(btn, active)
+    if not btn then
+        return
+    end
+    local lbl = Child(btn, "Label")
+    local line = Child(btn, "Underline")
+    local t = BasaTools and BasaTools.GetTheme and BasaTools.GetTheme() or nil
+    local ar, ag, ab = 1, 0.41, 0.71
+    if t and BasaTools.HexToRGB then
+        ar, ag, ab = BasaTools.HexToRGB(t.accent)
+    end
+    if lbl and lbl.SetColor then
+        if active then
+            lbl:SetColor(1, 1, 1, 1)
+        else
+            lbl:SetColor(0.56, 0.58, 0.67, 1)
+        end
+    end
+    if line and line.SetColor then
+        line:SetColor(ar, ag, ab, active and 1 or 0)
+    end
+end
+
+local function UpdateTabChrome()
+    if not boundPanel then
+        return
+    end
+    local tabLog = Child(boundPanel, "TabLog")
+    local tabTable = Child(boundPanel, "TabTable")
+    local tableLbl = Child(tabTable, "Label")
+    if tableLbl and tableLbl.SetText then
+        tableLbl:SetText(string.format("Data Table (%d)", #LTT.TableRows))
+    end
+    ApplyTabButtonState(tabLog, currentView == "log")
+    ApplyTabButtonState(tabTable, currentView == "table")
+end
+
+local function ApplyLootTrackTheme()
+    if not boundPanel or not BasaTools or not BasaTools.ApplyBackdropStyle then
+        return
+    end
+    local t = BasaTools.GetTheme and BasaTools.GetTheme() or nil
+    local logPane = Child(boundPanel, "LogPane")
+    BasaTools.ApplyBackdropStyle(Child(logPane, "Backdrop"), "card", t)
+    local tablePane = Child(boundPanel, "TablePane")
+    local listBd = Child(tablePane, "ListBackdrop")
+    BasaTools.ApplyBackdropStyle(listBd, "card", t)
+    local tabDiv = Child(boundPanel, "TabDivider")
+    local hdrDiv = Child(listBd, "HeaderDivider")
+    if t and BasaTools.HexToRGB then
+        local br, bg, bb = BasaTools.HexToRGB(t.border)
+        if tabDiv and tabDiv.SetColor then tabDiv:SetColor(br, bg, bb, 0.70) end
+        if hdrDiv and hdrDiv.SetColor then hdrDiv:SetColor(br, bg, bb, 0.70) end
+    end
+    UpdateTabChrome()
+end
+
 local function SetupRowCallback(control, data)
     local icon = Child(control, "Icon")
+    local stolenIcon = Child(control, "StolenIcon")
+    local highlight = Child(control, "Highlight")
     local divider = Child(control, "RowDivider")
 
     if divider then
-        if divider.SetColor then divider:SetColor(1, 1, 1, 0.18) end
-        if divider.SetAlpha then divider:SetAlpha(0.18) end
+        if divider.SetColor then divider:SetColor(1, 1, 1, 0.10) end
+        if divider.SetAlpha then divider:SetAlpha(0.10) end
         divider:SetHidden(false)
+    end
+    if highlight and highlight.SetAlpha then
+        highlight:SetAlpha(0)
+    end
+    if stolenIcon then
+        if data.isStolen then
+            if stolenIcon.SetColor then stolenIcon:SetColor(0.98, 0.36, 0.36, 1) end
+            stolenIcon:SetHidden(false)
+            if stolenIcon.SetMouseEnabled then stolenIcon:SetMouseEnabled(true) end
+            if stolenIcon.SetHandler then
+                stolenIcon:SetHandler("OnMouseEnter", function(self)
+                    if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                        ZO_Tooltips_ShowTextTooltip(self, TOP, "Stolen item")
+                    end
+                end)
+                stolenIcon:SetHandler("OnMouseExit", function()
+                    if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                        ZO_Tooltips_HideTextTooltip()
+                    end
+                end)
+            end
+        else
+            stolenIcon:SetHidden(true)
+        end
     end
     if icon then
         if type(data.icon) == "string" and data.icon ~= "" then
@@ -317,17 +400,17 @@ local function SetupRowCallback(control, data)
     SetRowLabel(control, "Time", data.time or "", r, g, b)
     SetRowLabel(control, "Cat", data.cat or "", r, g, b)
     SetRowLabel(control, "SourceType", data.sourceType or "", r, g, b)
-    SetRowLabel(control, "SubSourceType", data.subSourceType or "", r, g, b)
     SetRowLabel(control, "SourceName", data.sourceName or "", r, g, b)
     SetRowLabel(control, "Qty", tostring(data.qty or ""), r, g, b)
-    SetRowLabel(control, "Stolen", data.isStolen and "Yes" or "", r, g, b)
     SetRowLabel(control, "Item", data.item or "", r, g, b)
 
     if control.SetHandler then
         control:SetHandler("OnMouseEnter", function(self)
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0.08) end
             ShowItemTooltip(self, data.itemLink)
         end)
         control:SetHandler("OnMouseExit", function()
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0) end
             HideTooltip()
         end)
     end
@@ -340,6 +423,7 @@ local function SetupRowCallback(control, data)
             cell:SetMouseEnabled(true)
         end
         cell:SetHandler("OnMouseEnter", function(self)
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0.08) end
             if self.WasTruncated and self:WasTruncated() and self.GetText then
                 local text = self:GetText()
                 if type(text) == "string" and text ~= "" and type(ZO_Tooltips_ShowTextTooltip) == "function" then
@@ -350,6 +434,7 @@ local function SetupRowCallback(control, data)
             ShowItemTooltip(control, data.itemLink)
         end)
         cell:SetHandler("OnMouseExit", function()
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0) end
             if type(ZO_Tooltips_HideTextTooltip) == "function" then
                 ZO_Tooltips_HideTextTooltip()
             end
@@ -359,7 +444,6 @@ local function SetupRowCallback(control, data)
     BindCellTooltip("Time")
     BindCellTooltip("Cat")
     BindCellTooltip("SourceType")
-    BindCellTooltip("SubSourceType")
     BindCellTooltip("SourceName")
     BindCellTooltip("Item")
 end
@@ -388,6 +472,7 @@ function LTT.RefreshTableView()
     end
 
     ZO_ScrollList_Commit(list)
+    UpdateTabChrome()
 end
 
 local function OnSortHeaderClicked(key, order)
@@ -446,6 +531,7 @@ function LTT.SetView(view)
     local tablePane = Child(boundPanel, "TablePane")
     if logPane then logPane:SetHidden(currentView ~= "log") end
     if tablePane then tablePane:SetHidden(currentView ~= "table") end
+    UpdateTabChrome()
     if currentView == "log" then
         LTT.RefreshLogView()
     else
@@ -460,19 +546,32 @@ function LTT.Clear()
     LTT.RefreshTableView()
 end
 
+function LTT.GetHelpEntries()
+    return {
+        intro = {
+            { text = "LootTrack v" .. LTT.version .. " (LibLootTracker v" .. (LibLootTracker and tostring(LibLootTracker.version) or "?") .. ")" },
+            { text = "Live diagnostic trace and sortable table for every event emitted by LibLootTracker." },
+            { text = "Stolen items display a dedicated red hand icon before the item name so long names truncate cleanly without overlap." },
+        },
+        rows = {
+            { action = "Open Tab", slash = "/ltt  |  /loottrack", effect = "Open LootTrack raw log & sortable data table" },
+        },
+    }
+end
+
 function LTT.ShowHelp()
     LTT.SetView("log")
     local editBox = GetLogEdit()
     if not editBox then return end
     local helpLines = {
-        "LootTrackTest v" .. LTT.version .. " (LibLootTracker v" .. (LibLootTracker and tostring(LibLootTracker.version) or "?") .. ")",
+        "LootTrack v" .. LTT.version .. " (LibLootTracker v" .. (LibLootTracker and tostring(LibLootTracker.version) or "?") .. ")",
         "",
         "Controls:",
-        "  Enable       - Toggle live LibLootTracker event capture on/off.",
-        "  Chat Output  - Mirror [LTT] and [LTT Debug] lines to system chat.",
-        "  Raw Text Log - Copyable chronological trace of all loot & debug lines.",
-        "  Data Table   - Sortable table with item icons and mouse-over tooltips.",
-        "  Clear        - Wipe the current session log and table.",
+        "  Enable Tracking - Toggle live LibLootTracker event capture on/off.",
+        "  Chat Output     - Mirror [LTT] and [LTT Debug] lines to system chat.",
+        "  Raw Text Log    - Copyable chronological trace of all loot & debug lines.",
+        "  Data Table      - Sortable table with item icons, stolen icon, and tooltips.",
+        "  Clear           - Wipe the current session log and table.",
         "",
         "Slash commands: /ltt or /loottrack opens this tab.",
     }
@@ -534,8 +633,8 @@ local function BindChecks(panel)
     end
     BasaTools.BindCheck(
         Child(panel, "CheckEnable"),
-        "Enable",
-        "Capture LibLootTracker loot and debug events into LootTrackTest.",
+        "Enable Tracking",
+        "Capture LibLootTracker loot and debug events into LootTrack.",
         function()
             return LTT.Enabled
         end,
@@ -567,6 +666,11 @@ function LTT.BindPanel(panel)
     panelBound = true
     BindChecks(boundPanel)
     BindSortHeaders()
+    ApplyLootTrackTheme()
+    if not themeListenerBound and BasaTools and BasaTools.RegisterThemeListener then
+        themeListenerBound = true
+        BasaTools.RegisterThemeListener(ApplyLootTrackTheme)
+    end
     LTT.SetView(currentView)
 end
 
@@ -658,13 +762,21 @@ end
 
 LTT._test = {
     SnapshotPanel = function()
-        return { boundPanel = boundPanel, currentView = currentView, saved = saved }
+        return {
+            boundPanel = boundPanel,
+            currentView = currentView,
+            saved = saved,
+            callbacksRegistered = callbacksRegistered,
+        }
     end,
     RestorePanel = function(snap)
         if type(snap) ~= "table" then return end
         boundPanel = snap.boundPanel
         currentView = snap.currentView
         saved = snap.saved
+        if snap.callbacksRegistered ~= nil then
+            callbacksRegistered = snap.callbacksRegistered
+        end
     end,
 }
 
@@ -695,6 +807,14 @@ if type(BasaTools.RegisterTab) == "function" then
         end,
         onHelp = function()
             LTT.ShowHelp()
+        end,
+        getHelp = function()
+            local e = LTT.GetHelpEntries()
+            local lines = {}
+            for i = 1, #e.intro do
+                lines[#lines + 1] = e.intro[i].text
+            end
+            return table.concat(lines, "\n")
         end,
     })
 end

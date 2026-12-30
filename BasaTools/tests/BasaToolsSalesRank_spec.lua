@@ -33,6 +33,9 @@ Taneth("BasaTools SalesRank", function()
 
     before_each(function()
         snapshot = T.SnapshotState()
+        if T.ClearBoundPanel then
+            T.ClearBoundPanel()
+        end
     end)
 
     after_each(function()
@@ -250,6 +253,21 @@ Taneth("BasaTools SalesRank", function()
             assert.is_not_nil(joined:find("Trade Guild Two  (No guild trader)  [syncing]", 1, true))
             assert.is_not_nil(joined:find("Unranked (0g)", 1, true))
             assert.is_not_nil(joined:find("No Trader Guild — No guild store", 1, true))
+
+            -- Option B dashboard report & copy-view preservation of [syncing]
+            local report = T.GetLastReport()
+            assert.is_not_nil(report)
+            assert.equals(100000, report.grandMyGold)
+            assert.equals(1, report.grandMyCount)
+            assert.equals(7000, report.grandMyTax)
+            assert.equals(1, report.guildsWithMySales)
+            assert.equals(3, #report.cards)
+
+            local plain = T.GetLastPlainText()
+            assert.is_not_nil(plain:find("[syncing]", 1, true))
+            assert.is_false(T.IsCopyViewMode())
+            T.SetCopyViewMode(true)
+            assert.is_true(T.IsCopyViewMode())
         end)
 
         it("warns cleanly when LibHistoire is missing", function()

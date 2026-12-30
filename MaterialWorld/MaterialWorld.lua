@@ -1,11 +1,11 @@
--- MaterialWorld entry: SavedVars, standalone TopLevel window, Inventory footer button,
+-- MaterialWorld entry: SavedVars, standalone TopLevel window, Inventory/Craft Bag footer button,
 -- global keybind, optional LAM panel, and slash commands.
 local C = MaterialWorld.C
 local S = MaterialWorld._
 
 local INVENTORY_BUTTON_HOSTS = {
-    { barName = "ZO_PlayerInventoryInfoBar", btnName = "MaterialWorldInventoryFooterButton" },
-    { barName = "ZO_CraftBagInfoBar", btnName = "MaterialWorldCraftBagFooterButton" },
+    { parentName = "ZO_PlayerInventoryInfoBar", moneyName = "ZO_PlayerInventoryInfoBarMoney", tabsName = "ZO_PlayerInventoryTabs", btnName = "MaterialWorldInventoryButton" },
+    { parentName = "ZO_CraftBagInfoBar", moneyName = "ZO_CraftBagInfoBarMoney", tabsName = "ZO_CraftBagTabs", btnName = "MaterialWorldCraftBagButton" },
 }
 
 local function GetStandaloneWindow()
@@ -30,12 +30,29 @@ local function RestoreWindowGeom(win)
         return
     end
     local g = S.saved.window
-    if type(g.width) == "number" and type(g.height) == "number" then
-        win:SetDimensions(math.max(660, math.min(1500, g.width)), math.max(420, math.min(1050, g.height)))
+    local root = rawget(_G, "GuiRoot")
+    local maxW, maxH = 1500, 1050
+    local rw, rh = nil, nil
+    if root and type(root.GetDimensions) == "function" then
+        rw, rh = root:GetDimensions()
+        if type(rw) == "number" and rw > 0 and type(rh) == "number" and rh > 0 then
+            maxW = math.min(1500, rw)
+            maxH = math.min(1050, rh)
+        end
+    end
+    local w = math.max(660, math.min(maxW, (type(g.width) == "number" and g.width) or 780))
+    local h = math.max(420, math.min(maxH, (type(g.height) == "number" and g.height) or 560))
+    if win.SetDimensions then
+        win:SetDimensions(w, h)
     end
     if type(g.left) == "number" and type(g.top) == "number" then
+        local left, top = g.left, g.top
+        if type(rw) == "number" and rw > 0 and type(rh) == "number" and rh > 0 then
+            left = math.max(0, math.min(left, math.max(0, rw - w)))
+            top = math.max(0, math.min(top, math.max(0, rh - h)))
+        end
         win:ClearAnchors()
-        win:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, g.left, g.top)
+        win:SetAnchor(TOPLEFT, GuiRoot, TOPLEFT, left, top)
     end
 end
 
@@ -142,14 +159,77 @@ function MaterialWorld.ToggleWindow()
     end
 end
 
+local function IsInventorySceneActive()
+    if SCENE_MANAGER and type(SCENE_MANAGER.IsShowing) == "function" then
+        return SCENE_MANAGER:IsShowing("inventory") and true or false
+    end
+    return true
+end
+
+local function IsControlOwnHidden(ctrl)
+    if not ctrl then
+        return false
+    end
+    if type(ctrl.IsControlHidden) == "function" then
+        return ctrl:IsControlHidden() and true or false
+    end
+    if type(ctrl.IsHidden) == "function" then
+        return ctrl:IsHidden() and true or false
+    end
+    return false
+end
+
+local function EnsureInventorySceneHooks()
+    if S.inventorySceneHooked then
+        return
+    end
+    local hookedAny = false
+    local fragShowing = rawget(_G, "SCENE_FRAGMENT_SHOWING")
+    local fragShown = rawget(_G, "SCENE_FRAGMENT_SHOWN")
+    for _, fragName in ipairs({ "INVENTORY_FRAGMENT", "CRAFT_BAG_FRAGMENT" }) do
+        local frag = rawget(_G, fragName)
+        if frag and type(frag.RegisterCallback) == "function" then
+            frag:RegisterCallback("StateChange", function(_, newState)
+                if fragShowing == nil or newState == fragShowing or newState == fragShown then
+                    MaterialWorld.RefreshInventoryButtons()
+                end
+            end)
+            hookedAny = true
+        end
+    end
+    if SCENE_MANAGER and type(SCENE_MANAGER.GetScene) == "function" then
+        local invScene = SCENE_MANAGER:GetScene("inventory")
+        if invScene and type(invScene.RegisterCallback) == "function" then
+            local sceneShowing = rawget(_G, "SCENE_SHOWING")
+            local sceneShown = rawget(_G, "SCENE_SHOWN")
+            local sceneHiding = rawget(_G, "SCENE_HIDING")
+            local sceneHidden = rawget(_G, "SCENE_HIDDEN")
+            invScene:RegisterCallback("StateChange", function(_, newState)
+                if newState == sceneShowing or newState == sceneShown or newState == sceneHiding or newState == sceneHidden then
+                    MaterialWorld.RefreshInventoryButtons()
+                end
+            end)
+            hookedAny = true
+        end
+    end
+    if hookedAny then
+        S.inventorySceneHooked = true
+    end
+end
+
 function MaterialWorld.RefreshInventoryButtons()
-    local show = not S.saved or S.saved.showInventoryButton ~= false
+    local enabled = (not S.saved or S.saved.showInventoryButton ~= false)
+    local inInvScene = IsInventorySceneActive()
     if type(S.inventoryButtons) ~= "table" then
         return
     end
-    for _, btn in pairs(S.inventoryButtons) do
+    for i = 1, #INVENTORY_BUTTON_HOSTS do
+        local spec = INVENTORY_BUTTON_HOSTS[i]
+        local btn = S.inventoryButtons[spec.parentName]
         if btn and btn.SetHidden then
-            btn:SetHidden(not show)
+            local tabs = rawget(_G, spec.tabsName)
+            local tabsHidden = IsControlOwnHidden(tabs)
+            btn:SetHidden(not (enabled and inInvScene and not tabsHidden))
         end
     end
 end
@@ -163,37 +243,40 @@ function MaterialWorld.EnsureInventoryButtons()
     end
     for i = 1, #INVENTORY_BUTTON_HOSTS do
         local spec = INVENTORY_BUTTON_HOSTS[i]
-        local bar = rawget(_G, spec.barName)
-        if bar then
-            local btn = S.inventoryButtons[spec.barName] or rawget(_G, spec.btnName)
+        local parent = rawget(_G, spec.parentName)
+        if parent then
+            local btn = S.inventoryButtons[spec.parentName] or rawget(_G, spec.btnName)
             if not btn then
-                btn = WINDOW_MANAGER:CreateControl(spec.btnName, bar, CT_BUTTON)
+                btn = WINDOW_MANAGER:CreateControl(spec.btnName, parent, CT_BUTTON)
             end
             if btn then
-                S.inventoryButtons[spec.barName] = btn
+                S.inventoryButtons[spec.parentName] = btn
                 if btn.SetDimensions then
-                    btn:SetDimensions(28, 28)
+                    btn:SetDimensions(32, 32)
                 end
                 if btn.SetNormalTexture then
-                    btn:SetNormalTexture("EsoUI/Art/Inventory/inventory_tabIcon_crafting_up.dds")
+                    btn:SetNormalTexture("EsoUI/Art/Inventory/inventory_tabIcon_Craftbag_up.dds")
                 end
                 if btn.SetPressedTexture then
-                    btn:SetPressedTexture("EsoUI/Art/Inventory/inventory_tabIcon_crafting_down.dds")
+                    btn:SetPressedTexture("EsoUI/Art/Inventory/inventory_tabIcon_Craftbag_down.dds")
                 end
                 if btn.SetMouseOverTexture then
-                    btn:SetMouseOverTexture("EsoUI/Art/Inventory/inventory_tabIcon_crafting_over.dds")
+                    btn:SetMouseOverTexture("EsoUI/Art/Inventory/inventory_tabIcon_Craftbag_over.dds")
                 end
                 if btn.SetMouseEnabled then
                     btn:SetMouseEnabled(true)
                 end
+                if btn.SetDrawLevel then
+                    btn:SetDrawLevel(5)
+                end
                 if btn.ClearAnchors then
                     btn:ClearAnchors()
                 end
-                local money = MaterialWorld.Child(bar, "Money") or rawget(_G, spec.barName .. "Money")
+                local money = MaterialWorld.Child(parent, "Money") or rawget(_G, spec.moneyName)
                 if money and btn.SetAnchor then
                     btn:SetAnchor(RIGHT, money, LEFT, -12, 0)
                 elseif btn.SetAnchor then
-                    btn:SetAnchor(TOPRIGHT, bar, TOPRIGHT, -140, 3)
+                    btn:SetAnchor(TOPRIGHT, parent, TOPRIGHT, -160, 1)
                 end
                 if btn.SetHandler then
                     btn:SetHandler("OnClicked", function()
@@ -213,38 +296,31 @@ function MaterialWorld.EnsureInventoryButtons()
             end
         end
     end
+    EnsureInventorySceneHooks()
     MaterialWorld.RefreshInventoryButtons()
 end
 
-local function RegisterLamPanel()
-    if S.lamPanel then
-        return
-    end
+function MaterialWorld.OpenSettings()
     local lam = rawget(_G, "LibAddonMenu2")
-    if not lam or type(lam.RegisterAddonPanel) ~= "function" then
-        return
+    if lam and S.lamPanel and type(lam.OpenToPanel) == "function" then
+        lam:OpenToPanel(S.lamPanel)
     end
+end
+
+function MaterialWorld.GetLamOptions()
     local priceNames = { "NPC vendor", "Tamriel Trade Centre", "Master Merchant" }
     local priceByValue = { npc = "NPC vendor", ttc = "Tamriel Trade Centre", mm = "Master Merchant" }
     local valueByName = { ["NPC vendor"] = "npc", ["Tamriel Trade Centre"] = "ttc", ["Master Merchant"] = "mm" }
 
-    S.lamPanel = lam:RegisterAddonPanel("MaterialWorldSettingsPanel", {
-        type = "panel",
-        name = "Material World",
-        displayName = "Material World",
-        author = "MrBasa",
-        version = "1.0.0",
-        website = "https://github.com/MrBasa/ESO-Addons",
-        feedback = "https://github.com/MrBasa/ESO-Addons/issues",
-        donation = "https://ko-fi.com/mrbasa",
-        registerForRefresh = true,
-        registerForDefaults = false,
-    })
-    lam:RegisterOptionControls("MaterialWorldSettingsPanel", {
+    return {
+        {
+            type = "header",
+            name = "Tracking & Display",
+        },
         {
             type = "checkbox",
-            name = "Enable recording",
-            tooltip = "Record gathered materials, survey caches, daily-writ coffer contents, and hireling mail (rolling 1–7 day window).",
+            name = "Enable Tracking",
+            tooltip = "Record gathered materials, survey caches, daily-writ coffer contents, and hireling mail (rolling 1-7 day window).",
             getFunc = function()
                 return S.saved and S.saved.enabled ~= false
             end,
@@ -261,13 +337,16 @@ local function RegisterLamPanel()
         {
             type = "checkbox",
             name = "Summary view",
-            tooltip = "Stack identical items across characters (with separate Unit and Total gold columns). Off shows one row per item per character.",
+            tooltip = "Stacks identical items across characters, sources, and days (hides the Character column). Syncs with the Summary checkbox in Material World.",
             getFunc = function()
                 return S.saved and S.saved.view == "summary"
             end,
             setFunc = function(checked)
                 if S.saved then
                     S.saved.view = checked and "summary" or "full"
+                end
+                if MaterialWorld.SyncSummaryCheckbox then
+                    MaterialWorld.SyncSummaryCheckbox()
                 end
                 if MaterialWorld.IsPanelVisible() then
                     MaterialWorld.RefreshReport()
@@ -277,7 +356,7 @@ local function RegisterLamPanel()
         {
             type = "checkbox",
             name = "Show button in Inventory & Craft Bag",
-            tooltip = "Add a quick-launch Material World icon button to the footer bar of the Inventory and Craft Bag windows.",
+            tooltip = "Add a quick-launch Material World icon button to the Inventory and Craft Bag windows.",
             getFunc = function()
                 return not S.saved or S.saved.showInventoryButton ~= false
             end,
@@ -289,9 +368,13 @@ local function RegisterLamPanel()
             end,
         },
         {
+            type = "header",
+            name = "Data & Pricing",
+        },
+        {
             type = "slider",
             name = "History retention (days)",
-            tooltip = "Number of daily-reset days to retain in saved history (1–7 days, default 3). Lowering this value prunes older days immediately.",
+            tooltip = "Number of daily-reset days to retain in saved history (1-7 days, default 3). Lowering this value prunes older days immediately.",
             min = C.MIN_RETENTION_DAYS or 1,
             max = C.MAX_RETENTION_DAYS or 7,
             step = 1,
@@ -312,7 +395,7 @@ local function RegisterLamPanel()
         },
         {
             type = "dropdown",
-            name = "Price source",
+            name = "Price Source",
             tooltip = "Pricing source used when LibPrice is installed.",
             choices = priceNames,
             getFunc = function()
@@ -338,11 +421,41 @@ local function RegisterLamPanel()
             end,
         },
         {
-            type = "description",
-            title = "How to Use",
-            text = "Material World tracks world materials, survey caches, daily-writ rewards, and hireling mail over a configurable 1–7 day window (default 3 days). Vendor buys, guild-store buys, gold, and player mail are ignored. Open it anytime from the Inventory/Craft Bag footer icon, your Controls keybind, or /mw (/materialworld).",
+            type = "submenu",
+            name = "How to Use",
+            controls = {
+                {
+                    type = "description",
+                    text = "Material World tracks world materials, survey caches, daily-writ rewards, and hireling mail over a configurable 1-7 day window (default 3 days). Vendor buys, guild-store buys, gold, and player mail are ignored. Open it anytime from the Inventory/Craft Bag icon, your Controls keybind, the button above, or /mw (/materialworld).",
+                },
+            },
         },
+    }
+end
+
+local function RegisterLamPanel()
+    if S.lamPanel then
+        return
+    end
+    local lam = rawget(_G, "LibAddonMenu2")
+    if not lam or type(lam.RegisterAddonPanel) ~= "function" then
+        return
+    end
+
+    S.lamPanel = lam:RegisterAddonPanel("MaterialWorldSettingsPanel", {
+        type = "panel",
+        name = "Material World",
+        displayName = "Material World",
+        author = "MrBasa",
+        version = "1.0.0",
+        slashCommand = "/mw",
+        website = "https://github.com/MrBasa/ESO-Addons",
+        feedback = "https://github.com/MrBasa/ESO-Addons/issues",
+        donation = "https://ko-fi.com/mrbasa",
+        registerForRefresh = true,
+        registerForDefaults = false,
     })
+    lam:RegisterOptionControls("MaterialWorldSettingsPanel", MaterialWorld.GetLamOptions())
 end
 
 function MaterialWorld.Initialize(savedVars)
@@ -385,8 +498,30 @@ function MaterialWorld.Initialize(savedVars)
     end
 
     if SLASH_COMMANDS then
-        SLASH_COMMANDS["/materialworld"] = MaterialWorld.ToggleWindow
-        SLASH_COMMANDS["/mw"] = MaterialWorld.ToggleWindow
+        local function HandleSlash(arg)
+            local cmd = string.lower(string.gsub(tostring(arg or ""), "^%s*(.-)%s*$", "%1"))
+            if cmd == "settings" then
+                MaterialWorld.OpenSettings()
+                return
+            elseif cmd == "help" then
+                MaterialWorld.Open()
+                MaterialWorld.ShowHelp()
+                return
+            end
+            MaterialWorld.ToggleWindow()
+        end
+        SLASH_COMMANDS["/materialworld"] = HandleSlash
+        SLASH_COMMANDS["/mw"] = HandleSlash
+    end
+
+    if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent and rawget(_G, "EVENT_SCREEN_RESIZED") ~= nil then
+        EVENT_MANAGER:RegisterForEvent(C.ADDON_NAME .. "Resize", EVENT_SCREEN_RESIZED, function()
+            local win = GetStandaloneWindow()
+            if win then
+                RestoreWindowGeom(win)
+                MaterialWorld.OnPanelResize(S.boundPanel)
+            end
+        end)
     end
 end
 

@@ -8,6 +8,7 @@ Taneth("BasaTools Core", function()
     local T = BT._test
     local OHT = OH._test
     local snap
+    local themeListenersSnap
     local activeStubs
     local createdControls
 
@@ -15,6 +16,12 @@ Taneth("BasaTools Core", function()
         local orig = rawget(REAL_G, name)
         REAL_G[name] = val
         table.insert(activeStubs, { name = name, orig = orig })
+    end
+
+    local function StubGlobalIfNil(name, val)
+        if rawget(REAL_G, name) == nil then
+            StubGlobal(name, val)
+        end
     end
 
     local function MakeMockControl(name, parent, template)
@@ -117,23 +124,28 @@ Taneth("BasaTools Core", function()
 
     before_each(function()
         snap = T.SnapshotState()
+        if BT._testShared then
+            themeListenersSnap = BT._testShared.SnapshotThemeListeners()
+            BT._testShared.SetThemeListeners({})
+        end
         activeStubs = {}
         createdControls = {}
         StubGlobal("WINDOW_MANAGER", MakeMockWM())
-        StubGlobal("CT_CONTROL", 1)
-        StubGlobal("CT_LABEL", 2)
-        StubGlobal("TOPLEFT", 1)
-        StubGlobal("TOPRIGHT", 2)
-        StubGlobal("BOTTOMLEFT", 3)
-        StubGlobal("BOTTOMRIGHT", 4)
-        StubGlobal("RIGHT", 5)
-        StubGlobal("BOTTOM", 6)
-        StubGlobal("TOP", 7)
-        StubGlobal("TEXT_ALIGN_RIGHT", 2)
-        StubGlobal("MOUSE_BUTTON_INDEX_LEFT", 1)
-        StubGlobal("DT_HIGH", 3)
-        StubGlobal("DL_OVERLAY", 3)
-        StubGlobal("ZO_SCROLL_BAR_WIDTH", 16)
+        StubGlobalIfNil("CT_CONTROL", 1)
+        StubGlobalIfNil("CT_LABEL", 2)
+        StubGlobalIfNil("CT_TEXTURE", 3)
+        StubGlobalIfNil("TOPLEFT", 1)
+        StubGlobalIfNil("TOPRIGHT", 2)
+        StubGlobalIfNil("BOTTOMLEFT", 3)
+        StubGlobalIfNil("BOTTOMRIGHT", 4)
+        StubGlobalIfNil("RIGHT", 5)
+        StubGlobalIfNil("BOTTOM", 6)
+        StubGlobalIfNil("TOP", 7)
+        StubGlobalIfNil("TEXT_ALIGN_RIGHT", 2)
+        StubGlobalIfNil("MOUSE_BUTTON_INDEX_LEFT", 1)
+        StubGlobalIfNil("DT_HIGH", 3)
+        StubGlobalIfNil("DL_OVERLAY", 3)
+        StubGlobalIfNil("ZO_SCROLL_BAR_WIDTH", 16)
         StubGlobal("ZO_CheckButton_SetLabelText", function(ctrl, text)
             if ctrl.label then ctrl.label:SetText(text) end
         end)
@@ -164,6 +176,10 @@ Taneth("BasaTools Core", function()
         for i = #activeStubs, 1, -1 do
             local entry = activeStubs[i]
             REAL_G[entry.name] = entry.orig
+        end
+        if BT._testShared then
+            BT._testShared.SetThemeListeners(themeListenersSnap)
+            themeListenersSnap = nil
         end
         T.RestoreState(snap)
     end)
@@ -648,6 +664,127 @@ Taneth("BasaTools Core", function()
             BasaTools.TintLamPanel(mockPanel)
             assert.equals("|cFF69B4Port Authority|r", mockPanel.data.displayName)
             assert.equals("|cFF69B4Port Authority|r", labelText)
+        end)
+    end)
+
+    describe("Centralized Theme System, Dropdown Host & Escape Handling", function()
+        it("manages THEME_PRESETS, color overrides, opacity clamping, ResetTheme, and listeners", function()
+            local sv = {}
+            T.SetSaved(sv)
+            local notified = {}
+            BT.RegisterThemeListener(function(t)
+                table.insert(notified, t)
+            end)
+
+            assert.is_true(#BT.THEME_PRESETS >= 5)
+            local base = BT.GetTheme()
+            assert.equals("basa-pink-slate", base.id)
+            assert.equals("FF69B4", base.accent)
+
+            BT.SetThemePreset("fury-indigo")
+            assert.equals("fury-indigo", BT.GetTheme().id)
+            assert.equals("7C8CFF", BT.GetTheme().accent)
+            assert.is_true(#notified >= 1)
+
+            assert.is_true(BT.SetThemeColor("accent", "#12ab34"))
+            assert.equals("12AB34", BT.GetTheme().accent)
+            assert.is_false(BT.SetThemeColor("accent", "not-hex"))
+            assert.is_false(BT.SetThemeColor("invalidKey", "FFFFFF"))
+
+            assert.is_true(BT.SetThemeOpacity(50))
+            assert.equals(70, BT.GetTheme().opacity)
+            assert.is_true(BT.SetThemeOpacity(120))
+            assert.equals(100, BT.GetTheme().opacity)
+
+            BT.ResetTheme()
+            assert.equals("7C8CFF", BT.GetTheme().accent)
+            assert.equals(94, BT.GetTheme().opacity)
+        end)
+
+        it("builds and refreshes dropdown LAM controls in BasaToolsOptionsHost", function()
+            local panel = MakeOptionsPanel(600, 400)
+            local selectedVal = "two"
+            local comboStub = {
+                items = {},
+                selected = nil,
+                enabled = true,
+                SetSortsItems = function() end,
+                ClearItems = function(self) self.items = {} end,
+                CreateItemEntry = function(_, text, cb) return { text = text, cb = cb } end,
+                AddItem = function(self, entry) table.insert(self.items, entry) end,
+                SetSelectedItem = function(self, text) self.selected = text end,
+                SetEnabled = function(self, e) self.enabled = e end,
+            }
+            StubGlobal("ZO_ComboBox_ObjectFromContainer", function() return comboStub end)
+
+            local host = OH.Build(panel, "TestOpt", {
+                {
+                    type = "dropdown",
+                    name = "Preset",
+                    choices = { "One", "Two" },
+                    choicesValues = { "one", "two" },
+                    getFunc = function() return selectedVal end,
+                    setFunc = function(v) selectedVal = v end,
+                },
+            })
+            assert.is_not_nil(host)
+            assert.equals(2, #comboStub.items)
+            assert.equals("Two", comboStub.selected)
+
+            comboStub.items[1].cb()
+            assert.equals("one", selectedVal)
+            assert.equals("One", comboStub.selected)
+        end)
+
+        it("clamps window geometry to GuiRoot bounds and exposes top-level registration state", function()
+            StubGlobal("GuiRoot", {
+                GetDimensions = function() return 1366, 768 end,
+            })
+            local w, h, left, top = T.ClampWindowGeom(960, 700, 1200, 700)
+            assert.equals(960, w)
+            assert.equals(700, h)
+            assert.is_true(left >= 0 and left + w <= 1366)
+            assert.is_true(top >= 0 and top + h <= 768)
+
+            local w2, h2, left2, top2 = T.ClampWindowGeom(1800, 900, -50, -30)
+            assert.is_true(left2 >= 0)
+            assert.is_true(top2 >= 0)
+            assert.is_true(w2 <= 1366)
+            assert.is_true(h2 <= 768)
+
+            T.SetTopLevelRegistered(false, false)
+            local snapNow = T.SnapshotState()
+            assert.is_false(snapNow.winTopLevelRegistered)
+            assert.is_false(snapNow.helpTopLevelRegistered)
+        end)
+
+        it("isolates sidebarChrome per window owner and never clobbers pre-existing engine constants", function()
+            local sentinel = { isLiveHeader = true }
+            T.RestoreState({
+                saved = { lastTab = nil },
+                registeredTabs = {},
+                outputLines = {},
+                tanethCapturing = false,
+                tanethCapturedErrors = {},
+                winTopLevelRegistered = false,
+                helpTopLevelRegistered = false,
+                sidebarChrome = { owner = {}, toolsHeader = sentinel, addonsSep = nil, addonsHeader = nil },
+                hoveredTabId = nil,
+            })
+            local mockWin = MakeMockControl("BasaToolsWindow", nil, nil)
+            StubGlobal("BasaToolsWindow", mockWin)
+            BT.RegisterTab({ id = "Solo", title = "Solo", available = function() return true end })
+            T.RefreshTabs()
+            local afterState = T.SnapshotState()
+            assert.equals(mockWin, afterState.sidebarChrome.owner)
+            assert.is_true(sentinel ~= afterState.sidebarChrome.toolsHeader)
+
+            -- Verify StubGlobalIfNil preserved any pre-existing global TOPLEFT value
+            local origTopLeft = rawget(REAL_G, "TOPLEFT")
+            StubGlobal("TOPLEFT", 99)
+            StubGlobalIfNil("TOPLEFT", 1)
+            assert.equals(99, rawget(REAL_G, "TOPLEFT"))
+            REAL_G["TOPLEFT"] = origTopLeft
         end)
     end)
 end)

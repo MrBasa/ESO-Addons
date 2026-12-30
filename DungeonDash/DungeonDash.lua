@@ -117,6 +117,15 @@ local function SRTable()
     if sr.enableSounds == nil then
         sr.enableSounds = true
     end
+    if sr.enableStartSound == nil then
+        sr.enableStartSound = sr.enableSounds and true or false
+    end
+    if sr.enableWarningSound == nil then
+        sr.enableWarningSound = sr.enableSounds and true or false
+    end
+    if sr.enableExpiredSound == nil then
+        sr.enableExpiredSound = sr.enableSounds and true or false
+    end
     if sr.enablePulse == nil then
         sr.enablePulse = true
     end
@@ -482,6 +491,24 @@ local function SaveHudPos()
     sr.hudPos.y = hud:GetTop()
 end
 
+local function ClampHudCoords(x, y, hud)
+    local root = rawget(_G, "GuiRoot")
+    if root and type(root.GetDimensions) == "function" then
+        local rw, rh = root:GetDimensions()
+        if type(rw) == "number" and rw > 0 and type(rh) == "number" and rh > 0 then
+            local hw, hh = 236, 56
+            if hud and type(hud.GetDimensions) == "function" then
+                local w, h = hud:GetDimensions()
+                if type(w) == "number" and w > 0 then hw = w end
+                if type(h) == "number" and h > 0 then hh = h end
+            end
+            x = math.max(0, math.min(x, math.max(0, rw - hw)))
+            y = math.max(0, math.min(y, math.max(0, rh - hh)))
+        end
+    end
+    return x, y
+end
+
 local function RestoreHudPos()
     local hud = GetHud()
     local sr = SRTable()
@@ -490,6 +517,9 @@ local function RestoreHudPos()
     end
     local x = type(sr.hudPos.x) == "number" and sr.hudPos.x or 400
     local y = type(sr.hudPos.y) == "number" and sr.hudPos.y or 120
+    x, y = ClampHudCoords(x, y, hud)
+    sr.hudPos.x = x
+    sr.hudPos.y = y
     if hud.ClearAnchors then
         hud:ClearAnchors()
     end
@@ -523,15 +553,32 @@ local function UpdatePanelMode()
     end
 end
 
-local function PlayTimerSound(soundKey)
-    local sr = SRTable()
-    if not sr or not sr.enableSounds then
-        return
-    end
+local function PreviewSoundKey(soundKey)
     local soundsTbl = rawget(_G, "SOUNDS")
     if type(soundsTbl) == "table" and soundKey and soundsTbl[soundKey] and type(PlaySound) == "function" then
         PlaySound(soundsTbl[soundKey])
     end
+end
+
+local function PlayTimerSound(soundKey, kind)
+    local sr = SRTable()
+    if not sr then
+        return
+    end
+    local allow
+    if kind == "start" then
+        allow = sr.enableStartSound
+    elseif kind == "warning" then
+        allow = sr.enableWarningSound
+    elseif kind == "expired" then
+        allow = sr.enableExpiredSound
+    else
+        allow = sr.enableSounds
+    end
+    if not allow then
+        return
+    end
+    PreviewSoundKey(soundKey)
 end
 
 local function StopNativePulse()
@@ -545,7 +592,7 @@ local function SetHudBorderDefault(hud)
     StopNativePulse()
     local bg = Child(hud, "BG")
     if bg and bg.SetEdgeColor then
-        bg:SetEdgeColor(0.227, 0.251, 0.282, 0.8)
+        bg:SetEdgeColor(0.204, 0.227, 0.322, 0.85)
     end
     for i = 1, 3 do
         local g = Child(hud, "Glow" .. i)
@@ -557,6 +604,30 @@ local function SetHudBorderDefault(hud)
                 g:SetHidden(true)
             end
         end
+    end
+end
+
+local function UpdateProgressBar(hud, frac, r, g, b)
+    local track = Child(hud, "ProgressTrack")
+    local fill = Child(hud, "ProgressFill")
+    if not track or not fill then
+        return
+    end
+    if frac == nil then
+        SetControlHidden(track, true)
+        SetControlHidden(fill, true)
+        return
+    end
+    local clamped = math.max(0, math.min(1, frac))
+    local hudW = (hud.GetWidth and hud:GetWidth()) or 236
+    local barMaxW = math.max(1, hudW - 2)
+    SetControlHidden(track, false)
+    SetControlHidden(fill, clamped <= 0)
+    if fill.SetWidth then
+        fill:SetWidth(math.max(1, math.floor(barMaxW * clamped + 0.5)))
+    end
+    if fill.SetColor then
+        fill:SetColor(r, g, b, 1)
     end
 end
 
@@ -654,12 +725,13 @@ local function UpdateHudDisplay()
                 titleLabel:SetAnchor(TOPLEFT, hud, TOPLEFT, 8, 4)
                 titleLabel:SetAnchor(TOPRIGHT, hud, TOPRIGHT, -8, 4)
             end
-            titleLabel:SetText(lang.HUD_PREVIEW_TITLE or "DungeonDash Preview")
+            titleLabel:SetText(lang.HUD_PREVIEW_TITLE or "Dungeon Dash Preview")
         end
         if timerLabel and timerLabel.SetText then
             timerLabel:SetColor(COL_GREEN[1], COL_GREEN[2], COL_GREEN[3], 1)
             timerLabel:SetText(lang.HUD_PREVIEW_TIME or "15:00")
         end
+        UpdateProgressBar(hud, 1.0, COL_GREEN[1], COL_GREEN[2], COL_GREEN[3])
         return
     end
 
@@ -730,6 +802,7 @@ local function UpdateHudDisplay()
         else
             timerLabel:SetText(lang.HUD_READY_NO_LIMIT or "Ready (No limit)")
         end
+        UpdateProgressBar(hud, state.limitMinutes and 1.0 or nil, 0.82, 0.86, 0.90)
         return
     end
 
@@ -743,6 +816,7 @@ local function UpdateHudDisplay()
         local warnFrac = (sr and sr.warningThreshold or 0) / 100
         local r, g, b = CountdownColor(remainingS, totalS, warnFrac)
         timerLabel:SetColor(r, g, b, 1)
+        UpdateProgressBar(hud, (totalS > 0) and (remainingS / totalS) or 0, r, g, b)
 
         if state.mode == STATE_RUNNING then
             if remainingS <= 0 then
@@ -753,7 +827,7 @@ local function UpdateHudDisplay()
                         sr.activeRun.warned = true
                         sr.activeRun.expiredSoundPlayed = true
                     end
-                    PlayTimerSound(SOUND_EXPIRED_KEY)
+                    PlayTimerSound(SOUND_EXPIRED_KEY, "expired")
                 end
             elseif warnFrac > 0 and remainingS <= (totalS * warnFrac) then
                 if not state.warned then
@@ -761,7 +835,7 @@ local function UpdateHudDisplay()
                     if sr and sr.activeRun then
                         sr.activeRun.warned = true
                     end
-                    PlayTimerSound(SOUND_WARNING_KEY)
+                    PlayTimerSound(SOUND_WARNING_KEY, "warning")
                 end
                 if sr and sr.enablePulse then
                     wantPulse = true
@@ -782,6 +856,7 @@ local function UpdateHudDisplay()
     else
         timerLabel:SetColor(0.85, 0.92, 1.0, 1)
         timerLabel:SetText(FormatTimeMMSS(elapsedS))
+        UpdateProgressBar(hud, nil, 0.85, 0.92, 1.0)
     end
 
     if not wantPulse then
@@ -861,7 +936,7 @@ local function BeginRunning()
     state.warned = false
     state.expiredSoundPlayed = false
     SaveActiveRun()
-    PlayTimerSound(SOUND_START_KEY)
+    PlayTimerSound(SOUND_START_KEY, "start")
     StartTick()
     UpdateHudDisplay()
     UpdatePanelMode()
@@ -1078,6 +1153,50 @@ local function InitHudControl()
         hud:SetHandler("OnMoveStop", function()
             SaveHudPos()
         end)
+        hud:SetHandler("OnMouseEnter", function(self)
+            if type(ZO_Tooltips_ShowTextTooltip) == "function" then
+                local lang = L()
+                local hint = lang.HUD_TOOLTIP_HINT or "Drag to reposition  |  Right-click for quick menu"
+                ZO_Tooltips_ShowTextTooltip(self, TOP, "Dungeon Dash\n" .. GetStatusText() .. "\n" .. hint)
+            end
+        end)
+        hud:SetHandler("OnMouseExit", function()
+            if type(ZO_Tooltips_HideTextTooltip) == "function" then
+                ZO_Tooltips_HideTextTooltip()
+            end
+        end)
+        hud:SetHandler("OnMouseUp", function(self, button, upInside)
+            if upInside and button == MOUSE_BUTTON_INDEX_RIGHT
+                and type(ClearMenu) == "function"
+                and type(AddCustomMenuItem) == "function"
+                and type(ShowMenu) == "function"
+            then
+                local lang = L()
+                local sr = SRTable()
+                ClearMenu()
+                AddCustomMenuItem(lang.MENU_RESET or "Reset Timer", function()
+                    DungeonDash.Reset()
+                end)
+                AddCustomMenuItem(lang.MENU_STOP or "Stop Timer", function()
+                    DungeonDash.Stop()
+                end)
+                AddCustomMenuItem(
+                    (sr and sr.lockHud) and (lang.MENU_UNLOCK or "Unlock HUD") or (lang.MENU_LOCK or "Lock HUD"),
+                    function()
+                        local cur = SRTable()
+                        if cur then
+                            cur.lockHud = not cur.lockHud
+                            ApplyHudLock()
+                            UpdatePanelMode()
+                        end
+                    end
+                )
+                AddCustomMenuItem(lang.MENU_SETTINGS or "Open Settings", function()
+                    DungeonDash.OpenSettings()
+                end)
+                ShowMenu(self)
+            end
+        end)
     end
     local titleLabel = Child(hud, "Title")
     if titleLabel then
@@ -1155,16 +1274,58 @@ function DungeonDash.GetLamOptions()
         },
         {
             type = "checkbox",
-            name = lang.CHECK_SOUNDS_LABEL or "Play timer sounds",
-            tooltip = lang.CHECK_SOUNDS_TOOLTIP,
+            name = lang.CHECK_START_SOUND_LABEL or "Play start sound",
+            tooltip = lang.CHECK_START_SOUND_TOOLTIP,
             getFunc = function()
                 local sr = SRTable()
-                return sr and sr.enableSounds and true or false
+                return sr and sr.enableStartSound and true or false
             end,
             setFunc = function(checked)
                 local sr = SRTable()
                 if sr then
-                    sr.enableSounds = checked and true or false
+                    sr.enableStartSound = checked and true or false
+                    sr.enableSounds = (sr.enableStartSound or sr.enableWarningSound or sr.enableExpiredSound) and true or false
+                    if sr.enableStartSound then
+                        PreviewSoundKey(SOUND_START_KEY)
+                    end
+                end
+            end,
+        },
+        {
+            type = "checkbox",
+            name = lang.CHECK_WARNING_SOUND_LABEL or "Play warning sound",
+            tooltip = lang.CHECK_WARNING_SOUND_TOOLTIP,
+            getFunc = function()
+                local sr = SRTable()
+                return sr and sr.enableWarningSound and true or false
+            end,
+            setFunc = function(checked)
+                local sr = SRTable()
+                if sr then
+                    sr.enableWarningSound = checked and true or false
+                    sr.enableSounds = (sr.enableStartSound or sr.enableWarningSound or sr.enableExpiredSound) and true or false
+                    if sr.enableWarningSound then
+                        PreviewSoundKey(SOUND_WARNING_KEY)
+                    end
+                end
+            end,
+        },
+        {
+            type = "checkbox",
+            name = lang.CHECK_EXPIRED_SOUND_LABEL or "Play time-up sound",
+            tooltip = lang.CHECK_EXPIRED_SOUND_TOOLTIP,
+            getFunc = function()
+                local sr = SRTable()
+                return sr and sr.enableExpiredSound and true or false
+            end,
+            setFunc = function(checked)
+                local sr = SRTable()
+                if sr then
+                    sr.enableExpiredSound = checked and true or false
+                    sr.enableSounds = (sr.enableStartSound or sr.enableWarningSound or sr.enableExpiredSound) and true or false
+                    if sr.enableExpiredSound then
+                        PreviewSoundKey(SOUND_EXPIRED_KEY)
+                    end
                 end
             end,
         },
@@ -1279,7 +1440,7 @@ function DungeonDash.GetLamOptions()
             type = "button",
             name = lang.BTN_START_TIMER or "Start Timer",
             tooltip = lang.BTN_START_TIMER_TOOLTIP,
-            width = "half",
+            width = "full",
             disabled = function()
                 return IsInEligibleInstance()
             end,
@@ -1310,9 +1471,14 @@ function DungeonDash.GetLamOptions()
             end,
         },
         {
-            type = "description",
-            title = lang.SUBMENU_HOW_TO_USE or "How to Use",
-            text = table.concat(lang.HELP_LINES or {}, "\n\n"),
+            type = "submenu",
+            name = lang.SUBMENU_HOW_TO_USE or "How to Use",
+            controls = {
+                {
+                    type = "description",
+                    text = table.concat(lang.HELP_LINES or {}, "\n\n"),
+                },
+            },
         },
     }
 end
@@ -1335,6 +1501,7 @@ local function RegisterLamPanel()
         displayName = "Dungeon Dash",
         author = "MrBasa",
         version = "1.0.0",
+        slashCommand = "/dungeondash",
         website = "https://github.com/MrBasa/ESO-Addons",
         feedback = "https://github.com/MrBasa/ESO-Addons/issues",
         donation = "https://ko-fi.com/mrbasa",
@@ -1452,6 +1619,12 @@ function DungeonDash.Initialize(savedVars)
                 end
             end
         end)
+
+        if rawget(_G, "EVENT_SCREEN_RESIZED") ~= nil then
+            EVENT_MANAGER:RegisterForEvent(EVENT_TAG .. "Resize", EVENT_SCREEN_RESIZED, function()
+                RestoreHudPos()
+            end)
+        end
     end
 
     if SLASH_COMMANDS then
@@ -1560,6 +1733,9 @@ if EVENT_MANAGER and EVENT_MANAGER.RegisterForEvent then
             incompleteOnly = true,
             lockHud = false,
             enableSounds = true,
+            enableStartSound = true,
+            enableWarningSound = true,
+            enableExpiredSound = true,
             enablePulse = true,
             warningThreshold = 20,
             hudAlpha = 0.95,

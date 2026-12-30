@@ -82,16 +82,23 @@ end
 
 function MaterialWorld.RefreshHeaders()
     MaterialWorld.BindSortHeaders()
-    if not S.sortHeaderGroup then
-        return
-    end
     local summary = S.saved and S.saved.view == "summary"
-    if S.sortHeaderGroup.SetHeaderHiddenForKey then
-        S.sortHeaderGroup:SetHeaderHiddenForKey("character", summary and true or false)
-    else
-        local charHdr = MaterialWorld.Child(MaterialWorld.GetHeaders(), "Character")
-        if charHdr and charHdr.SetHidden then
+    local headers = MaterialWorld.GetHeaders()
+    if headers then
+        local charHdr = MaterialWorld.Child(headers, "Character")
+        local catHdr = MaterialWorld.Child(headers, "Category")
+        local unitHdr = MaterialWorld.Child(headers, "Unit")
+        if S.sortHeaderGroup and S.sortHeaderGroup.SetHeaderHiddenForKey then
+            S.sortHeaderGroup:SetHeaderHiddenForKey("character", summary and true or false)
+        elseif charHdr and charHdr.SetHidden then
             charHdr:SetHidden(summary and true or false)
+        end
+        if catHdr and catHdr.ClearAnchors and catHdr.SetAnchor then
+            local anchorTo = (summary and unitHdr) or charHdr
+            if anchorTo then
+                catHdr:ClearAnchors()
+                catHdr:SetAnchor(RIGHT, anchorTo, LEFT, -6, 0)
+            end
         end
     end
 end
@@ -133,6 +140,7 @@ end
 
 function MaterialWorld.SetupMaterialWorldRow(control, data)
     local icon = MaterialWorld.Child(control, "Icon")
+    local highlight = MaterialWorld.Child(control, "Highlight")
     local item = MaterialWorld.Child(control, "Item")
     local qty = MaterialWorld.Child(control, "Qty")
     local category = MaterialWorld.Child(control, "Category")
@@ -142,12 +150,15 @@ function MaterialWorld.SetupMaterialWorldRow(control, data)
     local divider = MaterialWorld.Child(control, "RowDivider")
     if divider then
         if divider.SetColor then
-            divider:SetColor(1, 1, 1, 0.18)
+            divider:SetColor(1, 1, 1, 0.10)
         end
         if divider.SetAlpha then
-            divider:SetAlpha(0.18)
+            divider:SetAlpha(0.10)
         end
         divider:SetHidden(false)
+    end
+    if highlight and highlight.SetAlpha then
+        highlight:SetAlpha(0)
     end
     local r, g, b = data.r or 0.9, data.g or 0.9, data.b or 0.85
     if icon then
@@ -170,6 +181,13 @@ function MaterialWorld.SetupMaterialWorldRow(control, data)
         category:SetText(data.category or "")
         category:SetColor(r, g, b, 1)
         category:SetHidden(data.hideCategory and true or false)
+        if category.ClearAnchors and category.SetAnchor then
+            local anchorTo = (data.hideCharacter and valueUnit) or character
+            if anchorTo then
+                category:ClearAnchors()
+                category:SetAnchor(RIGHT, anchorTo, LEFT, -6, 0)
+            end
+        end
     end
     if character then
         character:SetText(data.character or "")
@@ -191,9 +209,11 @@ function MaterialWorld.SetupMaterialWorldRow(control, data)
     end
     if control.SetHandler then
         control:SetHandler("OnMouseEnter", function(self)
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0.08) end
             MaterialWorld.ShowItemTooltip(self, data.link)
         end)
         control:SetHandler("OnMouseExit", function()
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0) end
             MaterialWorld.HideTooltip()
         end)
     end
@@ -205,6 +225,7 @@ function MaterialWorld.SetupMaterialWorldRow(control, data)
             cell:SetMouseEnabled(true)
         end
         cell:SetHandler("OnMouseEnter", function(self)
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0.08) end
             if self.WasTruncated and self:WasTruncated() and self.GetText then
                 local text = self:GetText()
                 if type(text) == "string" and text ~= "" and type(ZO_Tooltips_ShowTextTooltip) == "function" then
@@ -215,6 +236,7 @@ function MaterialWorld.SetupMaterialWorldRow(control, data)
             MaterialWorld.ShowItemTooltip(control, data.link)
         end)
         cell:SetHandler("OnMouseExit", function()
+            if highlight and highlight.SetAlpha then highlight:SetAlpha(0) end
             if type(ZO_Tooltips_HideTextTooltip) == "function" then
                 ZO_Tooltips_HideTextTooltip()
             end
@@ -260,7 +282,6 @@ end
 
 function MaterialWorld.CollectRows()
     local dayKey = S.selectedDayKey or MaterialWorld.CurrentDayKey()
-    local names, day = MaterialWorld.DayChars(dayKey)
     local summary = S.saved and S.saved.view == "summary"
     local rows = {}
     local stacked = {}
@@ -359,7 +380,11 @@ function MaterialWorld.CollectRows()
         end
     end
 
-    if type(day) == "table" then
+    local function ProcessDay(targetDayKey)
+        local names, day = MaterialWorld.DayChars(targetDayKey)
+        if type(day) ~= "table" then
+            return
+        end
         for i = 1, #names do
             local charName = names[i]
             if wantChar(charName) then
@@ -382,6 +407,15 @@ function MaterialWorld.CollectRows()
                 end
             end
         end
+    end
+
+    if dayKey == "all" then
+        local dayKeys = MaterialWorld.SortedDayKeys()
+        for dIdx = 1, #dayKeys do
+            ProcessDay(dayKeys[dIdx])
+        end
+    else
+        ProcessDay(dayKey)
     end
 
     if summary then
@@ -503,21 +537,133 @@ function MaterialWorld.TotalsText(info)
     return table.concat(parts, "   ·   ")
 end
 
+function MaterialWorld.UpdateFooter(info)
+    local panel = MaterialWorld.GetPanel()
+    if not panel then
+        return
+    end
+    local totalsLabel = MaterialWorld.Child(panel, "Totals")
+    local goldLabel = MaterialWorld.Child(panel, "TotalsGold")
+    if not goldLabel then
+        if totalsLabel and totalsLabel.SetText then
+            totalsLabel:SetText(MaterialWorld.TotalsText(info))
+        end
+        return
+    end
+    info = info or {}
+    local parts = {}
+    if info.summary then
+        parts[#parts + 1] = string.format("%d stacked item(s)", info.count or 0)
+    else
+        parts[#parts + 1] = string.format("%d row(s)", info.count or 0)
+    end
+    parts[#parts + 1] = MaterialWorld.FormatDayKey(S.selectedDayKey or MaterialWorld.CurrentDayKey())
+    parts[#parts + 1] = (S.selectedChar == "all") and "All characters" or tostring(S.selectedChar)
+    parts[#parts + 1] = (S.selectedCategory == "all") and "All categories" or (C.SOURCE_LABEL[S.selectedCategory] or tostring(S.selectedCategory))
+    if not info.priced and type(rawget(_G, "LibPrice")) ~= "table" then
+        parts[#parts + 1] = "(LibPrice missing)"
+    end
+    if totalsLabel and totalsLabel.SetText then
+        totalsLabel:SetText(table.concat(parts, "  ·  "))
+    end
+    if goldLabel.SetText then
+        if info.priced then
+            goldLabel:SetText("Total: " .. MaterialWorld.FormatGold(info.totalValue))
+        else
+            goldLabel:SetText("")
+        end
+    end
+end
+
+local HELP_BODY_TEXT = table.concat({
+    "Enable Tracking - record world loot, daily-writ coffer contents (including auto-loot by Lazy Writ Crafter), and hireling mail (single take or hireling-only Take All). Turning tracking off keeps existing rows until they age out.",
+    "Summary - stack identical items across characters, sources, and days (hides the Character column so item names have extra room). Unchecked shows one row per item per character and source (Writ, Hireling, World).",
+    "Filters - filter by Price source (when LibPrice is installed), Day (including All retained days), Character, and Category. History retention is configurable from 1-7 daily-reset days (default 3).",
+    "Click any column header (Item, Qty, Category, Character, Unit, Total) to sort; click again to reverse. Hover truncated cells for full text. Click the gear icon for settings, or press Esc to close.",
+}, "\n\n")
+
 function MaterialWorld.ShowHelp()
     S.showingHelp = true
+    local panel = MaterialWorld.GetPanel()
+    local helpPane = panel and MaterialWorld.Child(panel, "HelpPane")
+    local listBackdrop = panel and MaterialWorld.Child(panel, "ListBackdrop")
+    if helpPane then
+        local body = MaterialWorld.Child(helpPane, "Body")
+        if body and body.SetText then
+            body:SetText(HELP_BODY_TEXT)
+        end
+        if listBackdrop and listBackdrop.SetHidden then
+            listBackdrop:SetHidden(true)
+        end
+        helpPane:SetHidden(false)
+        local totalsLabel = MaterialWorld.Child(panel, "Totals")
+        local goldLabel = MaterialWorld.Child(panel, "TotalsGold")
+        if totalsLabel and totalsLabel.SetText then totalsLabel:SetText("Help") end
+        if goldLabel and goldLabel.SetText then goldLabel:SetText("") end
+        return
+    end
     local lines = {
         { text = "Material World — materials, surveys, and master writs you gather.", r = C.COL_HEADER[1], g = C.COL_HEADER[2], b = C.COL_HEADER[3] },
-        { text = "Enable — record world loot, daily-writ coffer contents (including auto-loot by Lazy Writ Crafter), and hireling mail (single take or hireling-only Take All). Player mail, guild-store mail, and mixed system Take All are skipped. Turning Enable off keeps existing rows until they age out." },
-        { text = "Kept for 1–7 daily-reset days (configurable in Settings → Add-Ons; default 3). Use the day dropdown to switch." },
-        { text = "Full — one row per item per character. Category is Writ (daily writ coffers), Hireling (mail), or World (loot). The Category dropdown filters that column; footer totals follow the filter." },
-        { text = "Summary — stack identical items across characters. Unit and Total columns show per-item and stack gold values when LibPrice is installed." },
-        { text = "Click any column header (Item, Qty, Category, Character, Unit, Total) to sort; click again to reverse." },
-        { text = "Does not track gold, vendor purchases, or guild-store buys." },
+        { text = HELP_BODY_TEXT },
     }
     local totalsLabel = MaterialWorld.FillList(lines, true, false)
     if totalsLabel then
         totalsLabel:SetText("Help")
     end
+end
+
+function MaterialWorld.HideHelp()
+    S.showingHelp = false
+    local panel = MaterialWorld.GetPanel()
+    local helpPane = panel and MaterialWorld.Child(panel, "HelpPane")
+    local listBackdrop = panel and MaterialWorld.Child(panel, "ListBackdrop")
+    if helpPane and helpPane.SetHidden then
+        helpPane:SetHidden(true)
+    end
+    if listBackdrop and listBackdrop.SetHidden then
+        listBackdrop:SetHidden(false)
+    end
+    MaterialWorld.RefreshReport()
+end
+
+function MaterialWorld.ToggleHelp()
+    if S.showingHelp then
+        MaterialWorld.HideHelp()
+    else
+        MaterialWorld.ShowHelp()
+    end
+end
+
+function MaterialWorld.SyncSummaryCheckbox()
+    local panel = MaterialWorld.GetPanel()
+    if not panel then
+        return
+    end
+    local check = MaterialWorld.Child(panel, "CheckSummary")
+    if not check then
+        return
+    end
+    local isSummary = S.saved and S.saved.view == "summary"
+    if isSummary and type(ZO_CheckButton_SetChecked) == "function" then
+        ZO_CheckButton_SetChecked(check)
+    elseif not isSummary and type(ZO_CheckButton_SetUnchecked) == "function" then
+        ZO_CheckButton_SetUnchecked(check)
+    end
+end
+
+function MaterialWorld.SetView(view)
+    local nextView = (view == "summary") and "summary" or "full"
+    if S.saved then
+        S.saved.view = nextView
+    end
+    S.showingHelp = false
+    local panel = MaterialWorld.GetPanel()
+    local helpPane = panel and MaterialWorld.Child(panel, "HelpPane")
+    local listBackdrop = panel and MaterialWorld.Child(panel, "ListBackdrop")
+    if helpPane and helpPane.SetHidden then helpPane:SetHidden(true) end
+    if listBackdrop and listBackdrop.SetHidden then listBackdrop:SetHidden(false) end
+    MaterialWorld.SyncSummaryCheckbox()
+    MaterialWorld.RefreshReport()
 end
 
 function MaterialWorld.ComboCallback(setter)
@@ -562,7 +708,20 @@ function MaterialWorld.RefreshFilterCombos()
     if not S.selectedDayKey then
         S.selectedDayKey = MaterialWorld.CurrentDayKey()
     end
-    local dayItems = {}
+    local dayItems = {
+        {
+            text = "All",
+            value = "all",
+            setter = function(value)
+                S.selectedDayKey = value
+                S.selectedChar = "all"
+                if S.saved then
+                    S.saved.dayKey = value
+                    S.saved.char = "all"
+                end
+            end,
+        },
+    }
     for i = 1, #dayKeys do
         local key = dayKeys[i]
         dayItems[#dayItems + 1] = {
@@ -587,7 +746,7 @@ function MaterialWorld.RefreshFilterCombos()
     local names = MaterialWorld.DayChars(S.selectedDayKey or MaterialWorld.CurrentDayKey())
     local charItems = {
         {
-            text = "All characters",
+            text = "All",
             value = "all",
             setter = function(value)
                 S.selectedChar = value
@@ -613,7 +772,7 @@ function MaterialWorld.RefreshFilterCombos()
         charCombo:SetSortsItems(false)
         MaterialWorld.RebuildCombo(charCombo, charItems, S.selectedChar)
         if S.selectedChar == "all" then
-            charCombo:SetSelectedItem("All characters")
+            charCombo:SetSelectedItem("All")
         else
             charCombo:SetSelectedItem(S.selectedChar)
         end
@@ -621,7 +780,7 @@ function MaterialWorld.RefreshFilterCombos()
 
     local categoryItems = {
         {
-            text = "All categories",
+            text = "All",
             value = "all",
             setter = function(value)
                 S.selectedCategory = value
@@ -649,9 +808,9 @@ function MaterialWorld.RefreshFilterCombos()
         categoryCombo:SetSortsItems(false)
         MaterialWorld.RebuildCombo(categoryCombo, categoryItems, S.selectedCategory)
         if S.selectedCategory == "all" then
-            categoryCombo:SetSelectedItem("All categories")
+            categoryCombo:SetSelectedItem("All")
         else
-            categoryCombo:SetSelectedItem(C.SOURCE_LABEL[S.selectedCategory] or "All categories")
+            categoryCombo:SetSelectedItem(C.SOURCE_LABEL[S.selectedCategory] or "All")
         end
     end
 end
@@ -701,17 +860,24 @@ local function BindCheck(control, label, tooltip, getFn, setFn)
         end)
         if tooltip then
             local tipLabel = control.label or MaterialWorld.Child(control, "Label")
-            if tipLabel and tipLabel.SetHandler then
-                tipLabel:SetHandler("OnMouseEnter", function()
+            local function AttachTip(target)
+                if not target or not target.SetHandler then
+                    return
+                end
+                target:SetHandler("OnMouseEnter", function()
                     if type(ZO_Tooltips_ShowTextTooltip) == "function" then
-                        ZO_Tooltips_ShowTextTooltip(tipLabel, TOP, tooltip)
+                        ZO_Tooltips_ShowTextTooltip(target, TOP, tooltip)
                     end
                 end)
-                tipLabel:SetHandler("OnMouseExit", function()
+                target:SetHandler("OnMouseExit", function()
                     if type(ZO_Tooltips_HideTextTooltip) == "function" then
                         ZO_Tooltips_HideTextTooltip()
                     end
                 end)
+            end
+            AttachTip(control)
+            if tipLabel and tipLabel ~= control then
+                AttachTip(tipLabel)
             end
         end
         S.boundChecks[control] = true
@@ -800,7 +966,7 @@ function MaterialWorld.BindPanel(panel)
     S.panelBound = true
     BindCheck(
         MaterialWorld.Child(panel, "CheckEnable"),
-        "Enable",
+        "Enable Tracking",
         "Record gathered materials, surveys, and master writs. Existing rows stay until they age out of your retention window.",
         function()
             return S.saved and S.saved.enabled ~= false
@@ -817,16 +983,12 @@ function MaterialWorld.BindPanel(panel)
     BindCheck(
         MaterialWorld.Child(panel, "CheckSummary"),
         "Summary",
-        "Stack identical items across characters (with separate Unit and Total gold columns). Unchecked shows one row per item per character.",
+        "Stack identical items across characters, sources, and days (hides the Character column). Unchecked shows one row per item per character and source.",
         function()
             return S.saved and S.saved.view == "summary"
         end,
         function(checked)
-            if S.saved then
-                S.saved.view = checked and "summary" or "full"
-            end
-            S.showingHelp = false
-            MaterialWorld.RefreshReport()
+            MaterialWorld.SetView(checked and "summary" or "full")
         end
     )
     MaterialWorld.RefreshFilterCombos()
@@ -869,26 +1031,49 @@ function MaterialWorld.LayoutPanel(panel)
     if not panel then
         return
     end
-    local items = {
-        { control = MaterialWorld.Child(panel, "PriceSourceLabel"), gapX = 8, offsetY = 4, keepWithNext = true },
-        { control = MaterialWorld.Child(panel, "PriceSourceDrop"), gapX = 12 },
-        { control = MaterialWorld.Child(panel, "DayDrop"), gapX = 8 },
-        { control = MaterialWorld.Child(panel, "CharDrop"), gapX = 8 },
-        { control = MaterialWorld.Child(panel, "CategoryDrop"), gapX = 8 },
+    local totalW = (panel.GetWidth and panel:GetWidth()) or 748
+    if totalW < 300 then
+        totalW = 748
+    end
+    local gap = 8
+    local availW = totalW - gap * 3
+    local cols = {
+        { label = "PriceLabel", drop = "PriceSourceDrop", w = math.floor(availW * 0.25) },
+        { label = "DayLabel", drop = "DayDrop", w = math.floor(availW * 0.28) },
+        { label = "CharLabel", drop = "CharDrop", w = math.floor(availW * 0.25) },
+        { label = "CategoryLabel", drop = "CategoryDrop", w = 0 },
     }
-    local startY = 34
-    local usedH = LayoutFlow(panel, items, {
-        startX = 0,
-        startY = startY,
-        gapX = 8,
-        rowGap = 8,
-        rowHeight = 28,
-    })
+    cols[4].w = math.max(96, availW - cols[1].w - cols[2].w - cols[3].w)
+
+    local x = 0
+    for i = 1, #cols do
+        local c = cols[i]
+        local lbl = MaterialWorld.Child(panel, c.label)
+        local drop = MaterialWorld.Child(panel, c.drop)
+        if lbl and lbl.ClearAnchors and lbl.SetAnchor then
+            lbl:ClearAnchors()
+            lbl:SetAnchor(TOPLEFT, panel, TOPLEFT, x, 34)
+            if lbl.SetWidth then lbl:SetWidth(c.w) end
+        end
+        if drop and drop.ClearAnchors and drop.SetAnchor then
+            drop:ClearAnchors()
+            drop:SetAnchor(TOPLEFT, panel, TOPLEFT, x, 50)
+            if drop.SetWidth then drop:SetWidth(c.w) end
+        end
+        x = x + c.w + gap
+    end
+
     local backdrop = MaterialWorld.Child(panel, "ListBackdrop")
     if backdrop and backdrop.ClearAnchors then
         backdrop:ClearAnchors()
-        backdrop:SetAnchor(TOPLEFT, panel, TOPLEFT, 0, startY + usedH + 8)
+        backdrop:SetAnchor(TOPLEFT, panel, TOPLEFT, 0, 86)
         backdrop:SetAnchor(BOTTOMRIGHT, panel, BOTTOMRIGHT, 0, -28)
+    end
+    local helpPane = MaterialWorld.Child(panel, "HelpPane")
+    if helpPane and helpPane.ClearAnchors then
+        helpPane:ClearAnchors()
+        helpPane:SetAnchor(TOPLEFT, panel, TOPLEFT, 0, 86)
+        helpPane:SetAnchor(BOTTOMRIGHT, panel, BOTTOMRIGHT, 0, -28)
     end
 end
 
@@ -912,21 +1097,17 @@ function MaterialWorld.RefreshReport()
     end
     local rows, info = MaterialWorld.CollectRows()
     if #rows == 0 then
-        local totalsLabel = MaterialWorld.FillList({
+        MaterialWorld.FillList({
             {
-                text = "Nothing recorded for this day yet. Gather materials, surveys, or master writs with Material World enabled.",
+                text = "Nothing recorded for the selected filters yet. Gather materials, surveys, or master writs with Material World enabled.",
                 r = C.COL_MUTED[1],
                 g = C.COL_MUTED[2],
                 b = C.COL_MUTED[3],
             },
         }, true, true)
-        if totalsLabel then
-            totalsLabel:SetText(MaterialWorld.TotalsText(info or {}))
-        end
+        MaterialWorld.UpdateFooter(info or {})
         return
     end
-    local totalsLabel = MaterialWorld.FillList(rows, false, true)
-    if totalsLabel then
-        totalsLabel:SetText(MaterialWorld.TotalsText(info))
-    end
+    MaterialWorld.FillList(rows, false, true)
+    MaterialWorld.UpdateFooter(info)
 end

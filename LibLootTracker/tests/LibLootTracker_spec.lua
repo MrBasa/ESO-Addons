@@ -11,6 +11,10 @@ Taneth("LibLootTracker", function()
     local S = Lib._state
     local capturedLogs
     local origDebugMode
+    local origCallbackRegistry
+    local origDirtyEvents
+    local origFireCallbackDepth
+    local origLibState
     local activeStubs
     local lootCallback
 
@@ -29,6 +33,17 @@ Taneth("LibLootTracker", function()
     end
 
     before_each(function()
+        origCallbackRegistry = Lib.callbackRegistry
+        origDirtyEvents = Lib.dirtyEvents
+        origFireCallbackDepth = Lib.fireCallbackDepth
+        origLibState = {}
+        for k, v in pairs(S) do
+            origLibState[k] = v
+        end
+        Lib.callbackRegistry = {}
+        Lib.dirtyEvents = nil
+        Lib.fireCallbackDepth = 0
+
         Lib.ResetState()
         origDebugMode = Lib:IsDebugMode()
         Lib:SetDebugMode(false)
@@ -70,6 +85,15 @@ Taneth("LibLootTracker", function()
             activeStubs[i]:revert()
         end
         Lib:SetDebugMode(origDebugMode)
+        for k in pairs(S) do
+            S[k] = nil
+        end
+        for k, v in pairs(origLibState) do
+            S[k] = v
+        end
+        Lib.callbackRegistry = origCallbackRegistry
+        Lib.dirtyEvents = origDirtyEvents
+        Lib.fireCallbackDepth = origFireCallbackDepth
     end)
 
     describe("Metadata, Pub/Sub & Sanitization", function()
@@ -82,6 +106,15 @@ Taneth("LibLootTracker", function()
             assert.equals(Lib.addOnVersion, addonVer)
             assert.equals("boolean", type(Lib:IsInitialized()))
             assert.equals("Jazbay Grapes", Lib:GetCleanName(MakeLink(28610, "Jazbay Grapes")))
+        end)
+
+        it("isolates callbackRegistry so live subscribers do not receive synthetic test loot", function()
+            if origCallbackRegistry ~= nil then
+                assert.is_true(origCallbackRegistry ~= Lib.callbackRegistry)
+            end
+            local lootRegs = Lib.callbackRegistry and Lib.callbackRegistry[Lib.EVENT.LOOT_RECEIVED]
+            assert.is_not_nil(lootRegs)
+            assert.equals(1, #lootRegs)
         end)
 
         it("supports multiple independent LOOT_RECEIVED and DEBUG subscribers and respects debugMode", function()

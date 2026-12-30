@@ -3,56 +3,23 @@
         <Control name="BasaToolsTab" virtual="true" mouseEnabled="true">
             <Dimensions x="176" y="30" />
             <Controls>
+                <Texture name="$(parent)ActiveBG" color="141724" alpha="0">
+                    <AnchorFill />
+                </Texture>
+                <Texture name="$(parent)AccentBar" color="FF69B4" alpha="0">
+                    <Anchor point="TOPLEFT" offsetY="4" />
+                    <Anchor point="BOTTOMLEFT" offsetY="-4" />
+                    <Dimensions x="3" />
+                </Texture>
                 <Texture name="$(parent)Icon">
-                    <Anchor point="LEFT" offsetX="2" />
-                    <Dimensions x="24" y="24" />
+                    <Anchor point="LEFT" offsetX="10" />
+                    <Dimensions x="20" y="20" />
                 </Texture>
                 <Label name="$(parent)Label" font="ZoFontHeader" verticalAlignment="CENTER" wrapMode="ELLIPSIS" mouseEnabled="false">
                     <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="8" />
-                    <Dimensions x="140" y="26" />
+                    <Anchor point="RIGHT" offsetX="-6" />
+                    <Dimensions y="26" />
                 </Label>
-            </Controls>
-        </Control>
-
-        <Control name="BasaToolsOutputLineRow" virtual="true" mouseEnabled="false">
-            <Dimensions y="22" />
-            <Anchor point="RIGHT" relativeTo="$(parent)" />
-            <Controls>
-                <Label name="$(parent)Line" font="ZoFontGame" wrapMode="ELLIPSIS">
-                    <Anchor point="TOPLEFT" offsetX="4" offsetY="2" />
-                    <Anchor point="BOTTOMRIGHT" offsetX="-4" offsetY="-2" />
-                </Label>
-            </Controls>
-        </Control>
-
-        <Control name="BasaToolsHelpRow" virtual="true" mouseEnabled="false">
-            <Dimensions y="24" />
-            <Anchor point="RIGHT" relativeTo="$(parent)" />
-            <Controls>
-                <Scroll name="$(parent)HClip">
-                    <Anchor point="TOPLEFT" />
-                    <Anchor point="BOTTOMRIGHT" />
-                    <Controls>
-                        <Control name="$(parent)Inner">
-                            <Dimensions x="1100" y="24" />
-                            <Anchor point="TOPLEFT" />
-                            <Controls>
-                                <Label name="$(parent)Action" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                                    <Anchor point="TOPLEFT" offsetX="4" offsetY="2" />
-                                    <Dimensions x="160" y="20" />
-                                </Label>
-                                <Label name="$(parent)Slash" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                                    <Anchor point="TOPLEFT" relativeTo="$(parent)Action" relativePoint="TOPRIGHT" offsetX="8" />
-                                    <Dimensions x="190" y="20" />
-                                </Label>
-                                <Label name="$(parent)Effect" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                                    <Anchor point="TOPLEFT" relativeTo="$(parent)Slash" relativePoint="TOPRIGHT" offsetX="8" />
-                                    <Dimensions x="726" y="20" />
-                                </Label>
-                            </Controls>
-                        </Control>
-                    </Controls>
-                </Scroll>
             </Controls>
         </Control>
 
@@ -60,35 +27,35 @@
             <Controls>
                 <Button name="$(parent)Reconcile" inherits="ZO_DefaultButton" text="Match writs">
                     <Anchor point="TOPLEFT" />
-                    <Dimensions x="180" y="28" />
+                    <Dimensions x="116" y="28" />
                     <OnClicked>BasaTools_RunWritMatch("reconcile")</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Pair sealed backpack writs with crafted gear. Mark complete, queue leftover improves, list unmatched and orphans. Does not dequeue unmatched WritWorthy rows. Same as /writmatch.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Queues" inherits="ZO_DefaultButton" text="Show LLC queue">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Reconcile" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Queues" inherits="ZO_DefaultButton" text="Show queue">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Reconcile" relativePoint="TOPRIGHT" offsetX="6" />
+                    <Dimensions x="116" y="28" />
                     <OnClicked>BasaTools_RunWritMatch("queues")</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Dump every LibLazyCrafting job (addon, station, type, item). Same as /writmatch queues.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Crafts" inherits="ZO_DefaultButton" text="Clear LLC queue">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Queues" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Crafts" inherits="ZO_DefaultButton" text="Clear queue">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Queues" relativePoint="TOPRIGHT" offsetX="6" />
+                    <Dimensions x="116" y="28" />
                     <OnClicked>BasaTools_RunWritMatch("crafts")</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Clear WritWorthy queued flags and all craft-new LLC jobs (including provisioning/alchemy/enchanting). Keeps improvement jobs. Same as /writmatch crafts.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
                 <Button name="$(parent)Kick" inherits="ZO_DefaultButton" text="Kick improve">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Reconcile" relativePoint="BOTTOMLEFT" offsetY="8" />
-                    <Dimensions x="180" y="28" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Crafts" relativePoint="TOPRIGHT" offsetX="6" />
+                    <Dimensions x="116" y="28" />
                     <OnClicked>BasaTools_RunWritMatch("kick")</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "At a crafting station, start the next improve if LLC stopped after one. Same as /writmatch kick.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Orphans" inherits="ZO_DefaultButton" text="Drop orphan jobs">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Kick" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Orphans" inherits="ZO_DefaultButton" text="Drop orphans">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Kick" relativePoint="TOPRIGHT" offsetX="6" />
+                    <Dimensions x="116" y="28" />
                     <OnClicked>BasaTools_RunWritMatch("orphans")</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Cancel LLC jobs whose sealed writ is no longer in the backpack. Same as /writmatch orphans.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
@@ -96,50 +63,189 @@
             </Controls>
         </Control>
 
+        <Control name="SalesRankGuildRow" virtual="true" mouseEnabled="true">
+            <Dimensions y="70" />
+            <Anchor point="RIGHT" relativeTo="$(parent)" />
+            <Controls>
+                <Backdrop name="$(parent)BG" centerColor="EB141724" edgeColor="CC343A52">
+                    <Anchor point="TOPLEFT" offsetX="0" offsetY="0" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-6" />
+                    <Edge edgeSize="1" />
+                </Backdrop>
+                <Label name="$(parent)GuildName" font="ZoFontGameBold" color="EEF0F6" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" offsetX="10" offsetY="6" />
+                    <Anchor point="TOPRIGHT" offsetX="-150" offsetY="6" />
+                    <Dimensions y="20" />
+                </Label>
+                <Label name="$(parent)RankBadge" font="ZoFontGameSmall" color="52D67A" horizontalAlignment="RIGHT" verticalAlignment="CENTER" wrapMode="ELLIPSIS">
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="6" />
+                    <Dimensions x="136" y="20" />
+                </Label>
+                <Label name="$(parent)Metrics" font="ZoFontGameSmall" color="CDD3E4" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)GuildName" relativePoint="BOTTOMLEFT" offsetY="2" />
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="28" />
+                    <Dimensions y="18" />
+                </Label>
+                <Label name="$(parent)TopLine" font="ZoFontGameSmall" color="8E94AA" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Metrics" relativePoint="BOTTOMLEFT" offsetY="1" />
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="47" />
+                    <Dimensions y="16" />
+                </Label>
+            </Controls>
+        </Control>
+
         <Control name="BasaToolsSalesRankPanel" virtual="true">
             <Controls>
                 <Button name="$(parent)ThisWeek" inherits="ZO_DefaultButton" text="This Week">
                     <Anchor point="TOPLEFT" />
-                    <Dimensions x="180" y="28" />
+                    <Dimensions x="92" y="26" />
                     <OnClicked>BasaTools_RunSalesRank("week")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank for the current trading week (since Tuesday flip). Same as /salesrank week.")</OnMouseEnter>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Current trading week sales and rank (since Tuesday flip). Same as /salesrank week.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
                 <Button name="$(parent)LastWeek" inherits="ZO_DefaultButton" text="Last Week">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)ThisWeek" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)ThisWeek" relativePoint="TOPRIGHT" offsetX="5" />
+                    <Dimensions x="92" y="26" />
                     <OnClicked>BasaTools_RunSalesRank("lastweek")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank for the previous trading week. Same as /salesrank lastweek.")</OnMouseEnter>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Previous trading week sales and rank. Same as /salesrank lastweek.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Day1" inherits="ZO_DefaultButton" text="24 Hours">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)LastWeek" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Day1" inherits="ZO_DefaultButton" text="24h">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)LastWeek" relativePoint="TOPRIGHT" offsetX="5" />
+                    <Dimensions x="54" y="26" />
                     <OnClicked>BasaTools_RunSalesRank("1d")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 24 hours. Same as /salesrank 1d.")</OnMouseEnter>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Last 24 hours. Same as /salesrank 1d.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Day7" inherits="ZO_DefaultButton" text="7 Days">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)ThisWeek" relativePoint="BOTTOMLEFT" offsetY="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Day7" inherits="ZO_DefaultButton" text="7d">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day1" relativePoint="TOPRIGHT" offsetX="5" />
+                    <Dimensions x="50" y="26" />
                     <OnClicked>BasaTools_RunSalesRank("7d")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 7 days. Same as /salesrank 7d.")</OnMouseEnter>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Last 7 days. Same as /salesrank 7d.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Day14" inherits="ZO_DefaultButton" text="14 Days">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day7" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Day14" inherits="ZO_DefaultButton" text="14d">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day7" relativePoint="TOPRIGHT" offsetX="5" />
+                    <Dimensions x="50" y="26" />
                     <OnClicked>BasaTools_RunSalesRank("14d")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 14 days. Same as /salesrank 14d.")</OnMouseEnter>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Last 14 days. Same as /salesrank 14d.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
-                <Button name="$(parent)Day30" inherits="ZO_DefaultButton" text="30 Days">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day14" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="180" y="28" />
+                <Button name="$(parent)Day30" inherits="ZO_DefaultButton" text="30d">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)Day14" relativePoint="TOPRIGHT" offsetX="5" />
+                    <Dimensions x="50" y="26" />
                     <OnClicked>BasaTools_RunSalesRank("30d")</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Calculate your guild sales and rank over the last 30 days. Same as /salesrank 30d.")</OnMouseEnter>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Last 30 days. Same as /salesrank 30d.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
+                <Button name="$(parent)CopyToggle" inherits="ZO_DefaultButton" text="Copy Text">
+                    <Anchor point="TOPRIGHT" />
+                    <Dimensions x="108" y="26" />
+                    <OnClicked>BasaTools_SalesRankToggleCopy()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Switch between structured guild cards and selectable plain text.")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+
+                <Label name="$(parent)Status" font="ZoFontGameSmall" color="8E94AA" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
+                    <Anchor point="TOPLEFT" offsetY="34" />
+                    <Anchor point="TOPRIGHT" offsetY="34" />
+                    <Dimensions y="18" />
+                </Label>
+
+                <Control name="$(parent)DashboardPane">
+                    <Anchor point="TOPLEFT" offsetY="56" />
+                    <Anchor point="BOTTOMRIGHT" />
+                    <Controls>
+                        <Control name="$(parent)KpiStrip">
+                            <Anchor point="TOPLEFT" />
+                            <Anchor point="TOPRIGHT" />
+                            <Dimensions y="54" />
+                            <Controls>
+                                <Backdrop name="$(parent)Card1" centerColor="EB141724" edgeColor="CC343A52">
+                                    <Anchor point="TOPLEFT" />
+                                    <Dimensions x="140" y="50" />
+                                    <Edge edgeSize="1" />
+                                    <Controls>
+                                        <Label name="$(parent)Label" font="ZoFontGameSmall" color="8E94AA" text="TOTAL SALES">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="6" />
+                                        </Label>
+                                        <Label name="$(parent)Value" font="ZoFontHeader2" color="EEDB8C" text="-" wrapMode="ELLIPSIS">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="22" />
+                                            <Anchor point="TOPRIGHT" offsetX="-8" offsetY="22" />
+                                            <Dimensions y="22" />
+                                        </Label>
+                                    </Controls>
+                                </Backdrop>
+                                <Backdrop name="$(parent)Card2" centerColor="EB141724" edgeColor="CC343A52">
+                                    <Anchor point="TOPLEFT" relativeTo="$(parent)Card1" relativePoint="TOPRIGHT" offsetX="8" />
+                                    <Dimensions x="140" y="50" />
+                                    <Edge edgeSize="1" />
+                                    <Controls>
+                                        <Label name="$(parent)Label" font="ZoFontGameSmall" color="8E94AA" text="SALES COUNT">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="6" />
+                                        </Label>
+                                        <Label name="$(parent)Value" font="ZoFontHeader2" color="EEF0F6" text="-" wrapMode="ELLIPSIS">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="22" />
+                                            <Anchor point="TOPRIGHT" offsetX="-8" offsetY="22" />
+                                            <Dimensions y="22" />
+                                        </Label>
+                                    </Controls>
+                                </Backdrop>
+                                <Backdrop name="$(parent)Card3" centerColor="EB141724" edgeColor="CC343A52">
+                                    <Anchor point="TOPLEFT" relativeTo="$(parent)Card2" relativePoint="TOPRIGHT" offsetX="8" />
+                                    <Dimensions x="140" y="50" />
+                                    <Edge edgeSize="1" />
+                                    <Controls>
+                                        <Label name="$(parent)Label" font="ZoFontGameSmall" color="8E94AA" text="GUILD TAX">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="6" />
+                                        </Label>
+                                        <Label name="$(parent)Value" font="ZoFontHeader2" color="EEF0F6" text="-" wrapMode="ELLIPSIS">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="22" />
+                                            <Anchor point="TOPRIGHT" offsetX="-8" offsetY="22" />
+                                            <Dimensions y="22" />
+                                        </Label>
+                                    </Controls>
+                                </Backdrop>
+                                <Backdrop name="$(parent)Card4" centerColor="EB141724" edgeColor="CC343A52">
+                                    <Anchor point="TOPLEFT" relativeTo="$(parent)Card3" relativePoint="TOPRIGHT" offsetX="8" />
+                                    <Dimensions x="140" y="50" />
+                                    <Edge edgeSize="1" />
+                                    <Controls>
+                                        <Label name="$(parent)Label" font="ZoFontGameSmall" color="8E94AA" text="ACTIVE GUILDS">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="6" />
+                                        </Label>
+                                        <Label name="$(parent)Value" font="ZoFontHeader2" color="52D67A" text="-" wrapMode="ELLIPSIS">
+                                            <Anchor point="TOPLEFT" offsetX="8" offsetY="22" />
+                                            <Anchor point="TOPRIGHT" offsetX="-8" offsetY="22" />
+                                            <Dimensions y="22" />
+                                        </Label>
+                                    </Controls>
+                                </Backdrop>
+                            </Controls>
+                        </Control>
+                        <Control name="$(parent)GuildList" inherits="ZO_ScrollList">
+                            <Anchor point="TOPLEFT" relativeTo="$(parent)KpiStrip" relativePoint="BOTTOMLEFT" offsetY="6" />
+                            <Anchor point="BOTTOMRIGHT" />
+                        </Control>
+                    </Controls>
+                </Control>
+
+                <Control name="$(parent)CopyPane" hidden="true">
+                    <Anchor point="TOPLEFT" offsetY="56" />
+                    <Anchor point="BOTTOMRIGHT" />
+                    <Controls>
+                        <Backdrop name="$(parent)Backdrop" centerColor="EB0E1018" edgeColor="CC343A52">
+                            <AnchorFill />
+                            <Edge edgeSize="1" />
+                            <Controls>
+                                <EditBox name="$(parent)Edit" editEnabled="false" inherits="ZO_DefaultEditMultiLineForBackdrop" maxInputCharacters="50000" mouseEnabled="true">
+                                    <Anchor point="TOPLEFT" offsetX="8" offsetY="8" />
+                                    <Anchor point="BOTTOMRIGHT" offsetX="-8" offsetY="-8" />
+                                </EditBox>
+                            </Controls>
+                        </Backdrop>
+                    </Controls>
+                </Control>
             </Controls>
         </Control>
 
@@ -153,73 +259,9 @@
 
         <Control name="BasaToolsTweaksPanel" virtual="true">
             <Controls>
-                <Label name="$(parent)Intro" font="ZoFontGame" color="CFDCBD">
-                    <Anchor point="TOPLEFT" />
-                    <Anchor point="TOPRIGHT" />
-                    <Dimensions y="24" />
-                </Label>
-                <Button name="$(parent)CheckOverlay" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)Intro" relativePoint="BOTTOMLEFT" offsetY="18" />
-                </Button>
-                <Button name="$(parent)CheckEelPie" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckOverlay" relativePoint="BOTTOMLEFT" offsetY="16" />
-                </Button>
-                <Button name="$(parent)CheckIcon" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckOverlay" relativePoint="BOTTOMLEFT" offsetY="16" />
-                </Button>
-                <Button name="$(parent)ResetIcon" inherits="ZO_DefaultButton" text="Reset Position">
-                    <Anchor point="LEFT" relativeTo="$(parent)CheckIcon" relativePoint="LEFT" offsetX="436" />
-                    <Dimensions x="124" y="26" />
-                    <OnClicked>BasaTools_TweaksResetHudIcon()</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Move the floating HUD icon back to its default on-screen position (80, 180).")</OnMouseEnter>
-                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
-                </Button>
-                <Button name="$(parent)CheckCursor" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckIcon" relativePoint="BOTTOMLEFT" offsetY="16" />
-                </Button>
-                <Button name="$(parent)CheckTtcDeals" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckCursor" relativePoint="BOTTOMLEFT" offsetY="16" />
-                </Button>
-                <Label name="$(parent)TtcDealSourceLabel" font="ZoFontGame" text="Deal baseline:" color="CFDCBD" verticalAlignment="CENTER">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckTtcDeals" relativePoint="BOTTOMLEFT" offsetX="26" offsetY="10" />
-                    <Dimensions x="115" y="28" />
-                </Label>
-                <Control name="$(parent)TtcDealSourceDrop" inherits="ZO_ComboBox">
-                    <Anchor point="LEFT" relativeTo="$(parent)TtcDealSourceLabel" relativePoint="RIGHT" offsetX="6" />
-                    <Dimensions x="260" y="28" />
+                <Control name="$(parent)Scroll" inherits="ZO_ScrollContainer">
+                    <AnchorFill />
                 </Control>
-                <Button name="$(parent)CheckAgsCharKnowledge" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)TtcDealSourceLabel" relativePoint="BOTTOMLEFT" offsetX="-26" offsetY="14" />
-                </Button>
-                <Button name="$(parent)CheckAgsAutoFetch" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckAgsCharKnowledge" relativePoint="BOTTOMLEFT" offsetY="16" />
-                </Button>
-                <Button name="$(parent)CheckGuildTarget" inherits="ZO_CheckButton">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckAgsAutoFetch" relativePoint="BOTTOMLEFT" offsetY="16" />
-                </Button>
-
-                <Texture name="$(parent)SoundDivider" inherits="ZO_HorizontalDivider">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckGuildTarget" relativePoint="BOTTOMLEFT" offsetY="20" />
-                    <Dimensions x="560" y="4" />
-                </Texture>
-                <Label name="$(parent)SoundHeader" font="ZoFontGameBold" text="Sound Tester" color="EEDB8C">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)SoundDivider" relativePoint="BOTTOMLEFT" offsetY="10" />
-                </Label>
-                <Control name="$(parent)SoundCatDrop" inherits="ZO_ComboBox">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)SoundHeader" relativePoint="BOTTOMLEFT" offsetY="8" />
-                    <Dimensions x="175" y="28" />
-                </Control>
-                <Control name="$(parent)SoundDrop" inherits="ZO_ComboBox">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)SoundCatDrop" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="275" y="28" />
-                </Control>
-                <Button name="$(parent)PlaySound" inherits="ZO_DefaultButton" text="Play">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)SoundDrop" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="80" y="28" />
-                    <OnClicked>BasaTools_TweaksPlaySound()</OnClicked>
-                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Play the selected SOUNDS constant.")</OnMouseEnter>
-                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
-                </Button>
             </Controls>
         </Control>
 
@@ -228,33 +270,37 @@
             <DimensionConstraints minX="840" minY="500" maxX="1600" maxY="1100" />
             <Anchor point="CENTER" />
             <Controls>
-                <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop">
+                <Backdrop name="$(parent)BG" centerColor="F00D0F18" edgeColor="F2343A52">
                     <AnchorFill />
+                    <Edge edgeSize="1" />
                 </Backdrop>
+                <Texture name="$(parent)TopAccent" color="FF69B4">
+                    <Anchor point="TOPLEFT" offsetX="1" offsetY="1" />
+                    <Anchor point="TOPRIGHT" offsetX="-1" offsetY="1" />
+                    <Dimensions y="2" />
+                </Texture>
 
-                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="BasaTools" color="CFDCBD">
+                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="BasaTools" color="FF69B4">
                     <Anchor point="TOPLEFT" offsetX="20" offsetY="10" />
                 </Label>
+                <Label name="$(parent)Version" font="ZoFontGameSmall" text="v2.3.0" color="8E94AA">
+                    <Anchor point="LEFT" relativeTo="$(parent)Title" relativePoint="RIGHT" offsetX="10" offsetY="1" />
+                </Label>
                 <Button name="$(parent)RunTests" inherits="ZO_DefaultButton" text="Run Tests" hidden="true">
-                    <Anchor point="TOPRIGHT" offsetX="-88" offsetY="10" />
-                    <Dimensions x="112" y="28" />
+                    <Anchor point="TOPRIGHT" offsetX="-86" offsetY="10" />
+                    <Dimensions x="108" y="26" />
                     <OnClicked>BasaTools_RunTests()</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, BOTTOM, "Run installed add-on Taneth unit test suites (/bttest).")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
                 <Button name="$(parent)HelpIcon" mouseEnabled="true">
-                    <Anchor point="TOPRIGHT" offsetX="-46" offsetY="8" />
-                    <Dimensions x="32" y="32" />
+                    <Anchor point="TOPRIGHT" offsetX="-46" offsetY="9" />
+                    <Dimensions x="28" y="28" />
                     <Textures
                         normal="EsoUI/Art/menubar/menubar_help_up.dds"
                         pressed="EsoUI/Art/menubar/menubar_help_down.dds"
                         mouseOver="EsoUI/Art/menubar/menubar_help_over.dds"
                     />
-                    <Controls>
-                        <Texture name="$(parent)Ring" textureFile="EsoUI/Art/ActionBar/passiveAbilityFrame_round_up.dds">
-                            <AnchorFill />
-                        </Texture>
-                    </Controls>
                     <OnClicked>BasaTools_ShowHelp()</OnClicked>
                     <OnMouseEnter>BasaTools_HelpIconEnter(self)</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
@@ -262,57 +308,46 @@
                 <Button name="$(parent)CloseHit" mouseEnabled="true">
                     <Anchor point="TOPRIGHT" />
                     <Dimensions x="44" y="44" />
-                    <OnClicked>BasaToolsWindow:SetHidden(true)</OnClicked>
+                    <OnClicked>BasaTools.Hide()</OnClicked>
                 </Button>
                 <Button name="$(parent)Close" inherits="ZO_CloseButton">
-                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="8" />
-                    <Dimensions x="32" y="32" />
-                    <OnClicked>BasaToolsWindow:SetHidden(true)</OnClicked>
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="10" />
+                    <Dimensions x="28" y="28" />
+                    <OnClicked>BasaTools.Hide()</OnClicked>
                 </Button>
 
-                <Texture name="$(parent)HeaderDivider" inherits="ZO_HorizontalDivider">
-                    <Anchor point="TOPLEFT" offsetX="20" offsetY="46" />
-                    <Anchor point="TOPRIGHT" offsetX="-20" offsetY="46" />
-                    <Dimensions y="4" />
+                <Texture name="$(parent)HeaderDivider" color="343A52" alpha="0.80">
+                    <Anchor point="TOPLEFT" offsetX="16" offsetY="46" />
+                    <Anchor point="TOPRIGHT" offsetX="-16" offsetY="46" />
+                    <Dimensions y="1" />
                 </Texture>
 
-                <Texture name="$(parent)SidebarDivider" color="CFDCBD" alpha="0.22">
-                    <Anchor point="TOPLEFT" offsetX="198" offsetY="56" />
-                    <Anchor point="BOTTOMLEFT" offsetX="198" offsetY="-18" />
+                <Texture name="$(parent)SidebarDivider" color="343A52" alpha="0.65">
+                    <Anchor point="TOPLEFT" offsetX="198" offsetY="54" />
+                    <Anchor point="BOTTOMLEFT" offsetX="198" offsetY="-14" />
                     <Dimensions x="1" />
                 </Texture>
 
-                <Label name="$(parent)OutputLabel" font="ZoFontGame" text="Output">
-                    <Anchor point="TOPLEFT" offsetX="214" offsetY="160" />
+                <Label name="$(parent)OutputLabel" font="ZoFontGameSmall" text="OUTPUT" color="8E94AA">
+                    <Anchor point="TOPLEFT" offsetX="214" offsetY="108" />
                 </Label>
                 <Button name="$(parent)ClearOutput" inherits="ZO_DefaultButton" text="Clear">
-                    <Anchor point="TOPRIGHT" offsetX="-20" offsetY="156" />
-                    <Dimensions x="90" y="26" />
+                    <Anchor point="TOPRIGHT" offsetX="-20" offsetY="102" />
+                    <Dimensions x="82" y="24" />
                     <OnClicked>BasaTools_ClearOutput()</OnClicked>
                     <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, TOP, "Clear the output pane.")</OnMouseEnter>
                     <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
                 </Button>
 
-                <Backdrop name="$(parent)OutputBackdrop" inherits="ZO_MultiLineEditBackdrop_Keyboard">
-                    <Anchor point="TOPLEFT" offsetX="214" offsetY="188" />
+                <Backdrop name="$(parent)OutputBackdrop" centerColor="EB0E1018" edgeColor="CC343A52">
+                    <Anchor point="TOPLEFT" offsetX="214" offsetY="132" />
                     <Anchor point="BOTTOMRIGHT" offsetX="-20" offsetY="-20" />
+                    <Edge edgeSize="1" />
                     <Controls>
-                        <EditBox name="$(parent)Edit" editEnabled="false" inherits="ZO_DefaultEditMultiLineForBackdrop" maxInputCharacters="50000" mouseEnabled="true" />
-                        <Control name="$(parent)HelpList" inherits="ZO_ScrollList" hidden="true">
-                            <Anchor point="TOPLEFT" offsetX="4" offsetY="4" />
-                            <Anchor point="BOTTOMRIGHT" offsetX="-4" offsetY="-20" />
-                        </Control>
-                        <Slider name="$(parent)HScroll" mouseEnabled="true" orientation="HORIZONTAL" hidden="true">
-                            <Dimensions y="12" />
-                            <Anchor point="BOTTOMLEFT" offsetX="4" offsetY="-4" />
-                            <Anchor point="BOTTOMRIGHT" offsetX="-4" offsetY="-4" />
-                            <ThumbTexture
-                                textureFile="EsoUI/Art/Miscellaneous/scrollbox_elevator.dds"
-                                disabledTextureFile="EsoUI/Art/Miscellaneous/scrollbox_elevator_disabled.dds"
-                                thumbWidth="16"
-                                thumbHeight="12"
-                            />
-                        </Slider>
+                        <EditBox name="$(parent)Edit" editEnabled="false" inherits="ZO_DefaultEditMultiLineForBackdrop" maxInputCharacters="50000" mouseEnabled="true">
+                            <Anchor point="TOPLEFT" offsetX="8" offsetY="8" />
+                            <Anchor point="BOTTOMRIGHT" offsetX="-8" offsetY="-8" />
+                        </EditBox>
                     </Controls>
                 </Backdrop>
 
@@ -320,15 +355,15 @@
                     <Anchor point="BOTTOMRIGHT" offsetX="-5" offsetY="-5" />
                     <Dimensions x="14" y="14" />
                     <Controls>
-                        <Texture name="$(parent)Bar1" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar1" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="0" />
                             <Dimensions x="12" y="2" />
                         </Texture>
-                        <Texture name="$(parent)Bar2" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar2" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-4" />
                             <Dimensions x="8" y="2" />
                         </Texture>
-                        <Texture name="$(parent)Bar3" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar3" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-8" />
                             <Dimensions x="4" y="2" />
                         </Texture>
@@ -369,52 +404,67 @@
             <DimensionConstraints minX="500" minY="360" maxX="1400" maxY="1000" />
             <Anchor point="CENTER" />
             <Controls>
-                <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop">
+                <Backdrop name="$(parent)BG" centerColor="F00D0F18" edgeColor="F2343A52">
                     <AnchorFill />
+                    <Edge edgeSize="1" />
                 </Backdrop>
-                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="Help" color="CFDCBD">
-                    <Anchor point="TOPLEFT" offsetX="18" offsetY="12" />
+                <Texture name="$(parent)TopAccent" color="FF69B4">
+                    <Anchor point="TOPLEFT" offsetX="1" offsetY="1" />
+                    <Anchor point="TOPRIGHT" offsetX="-1" offsetY="1" />
+                    <Dimensions y="2" />
+                </Texture>
+                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="Help" color="EEF0F6">
+                    <Anchor point="TOPLEFT" offsetX="18" offsetY="10" />
                 </Label>
                 <Button name="$(parent)Close" inherits="ZO_CloseButton">
-                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="8" />
-                    <Dimensions x="32" y="32" />
-                    <OnClicked>BasaToolsHelpPopup:SetHidden(true)</OnClicked>
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="10" />
+                    <Dimensions x="28" y="28" />
+                    <OnClicked>BasaTools.HideHelp()</OnClicked>
                 </Button>
-                <Texture name="$(parent)Divider" inherits="ZO_HorizontalDivider">
+                <Texture name="$(parent)Divider" color="343A52" alpha="0.80">
                     <Anchor point="TOPLEFT" offsetX="16" offsetY="44" />
                     <Anchor point="TOPRIGHT" offsetX="-16" offsetY="44" />
-                    <Dimensions y="4" />
+                    <Dimensions y="1" />
                 </Texture>
-                <Control name="$(parent)BodyBackdrop">
+                <Backdrop name="$(parent)BodyBackdrop" centerColor="EB141724" edgeColor="CC343A52">
                     <Anchor point="TOPLEFT" offsetX="16" offsetY="56" />
                     <Anchor point="TOPRIGHT" offsetX="-16" offsetY="56" />
-                    <Dimensions y="240" />
+                    <Dimensions y="210" />
+                    <Edge edgeSize="1" />
                     <Controls>
                         <EditBox name="$(parent)Edit" editEnabled="false" inherits="ZO_DefaultEditMultiLineForBackdrop" maxInputCharacters="50000" mouseEnabled="true">
-                            <AnchorFill />
+                            <Anchor point="TOPLEFT" offsetX="8" offsetY="8" />
+                            <Anchor point="BOTTOMRIGHT" offsetX="-8" offsetY="-8" />
                         </EditBox>
                     </Controls>
-                </Control>
+                </Backdrop>
                 <Label name="$(parent)SlashHeader" font="ZoFontGameBold" text="Slash Commands" color="EEDB8C">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)BodyBackdrop" relativePoint="BOTTOMLEFT" offsetY="12" />
                 </Label>
-                <Control name="$(parent)SlashList" inherits="ZO_ScrollList">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)SlashHeader" relativePoint="BOTTOMLEFT" offsetY="4" />
+                <Backdrop name="$(parent)SlashBackdrop" centerColor="EB141724" edgeColor="CC343A52">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)SlashHeader" relativePoint="BOTTOMLEFT" offsetY="6" />
                     <Anchor point="BOTTOMRIGHT" offsetX="-16" offsetY="-18" />
-                </Control>
+                    <Edge edgeSize="1" />
+                    <Controls>
+                        <Control name="$(parent)SlashList" inherits="ZO_ScrollList">
+                            <Anchor point="TOPLEFT" offsetX="6" offsetY="6" />
+                            <Anchor point="BOTTOMRIGHT" offsetX="-6" offsetY="-6" />
+                        </Control>
+                    </Controls>
+                </Backdrop>
                 <Control name="$(parent)ResizeGrip" mouseEnabled="false">
                     <Anchor point="BOTTOMRIGHT" offsetX="-5" offsetY="-5" />
                     <Dimensions x="14" y="14" />
                     <Controls>
-                        <Texture name="$(parent)Bar1" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar1" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="0" />
                             <Dimensions x="12" y="2" />
                         </Texture>
-                        <Texture name="$(parent)Bar2" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar2" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-4" />
                             <Dimensions x="8" y="2" />
                         </Texture>
-                        <Texture name="$(parent)Bar3" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar3" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-8" />
                             <Dimensions x="4" y="2" />
                         </Texture>

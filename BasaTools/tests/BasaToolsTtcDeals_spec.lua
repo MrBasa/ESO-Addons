@@ -177,21 +177,30 @@ Taneth("BasaTools TtcDeals", function()
                 end,
             }
 
-            -- Great deal (+50%)
+            -- Great deal (+50%) shifts TimeRemaining up by -9px
             TD.DecorateRow(row, { itemLink = "|H0:item:1|h|h", purchasePrice = 500, stackCount = 1 })
             assert.is_not_nil(createdLabel)
             assert.equals("+50%", createdLabel.text)
             assert.is_false(createdLabel.hidden)
-            assert.equals(-10, timeRemaining.anchors[1][6])
+            assert.equals(-9, timeRemaining.anchors[1][6])
 
-            -- Purchased hides badge
+            -- Purchased hides badge and restores original TimeRemaining anchor
             TD.DecorateRow(row, { itemLink = "|H0:item:1|h|h", purchasePrice = 500, stackCount = 1, purchased = true })
             assert.is_true(createdLabel.hidden)
+            assert.equals(0, timeRemaining.anchors[1][6])
 
-            -- Disabled hides badge
+            -- Unpriced row keeps badge hidden and anchor restored
+            TD.DecorateRow(row, { itemLink = "|H0:item:999|h|h", purchasePrice = 500, stackCount = 1 })
+            assert.is_true(createdLabel.hidden)
+            assert.equals(0, timeRemaining.anchors[1][6])
+
+            -- Disabled hides badge and restores original anchor even for priced rows
+            TD.DecorateRow(row, { itemLink = "|H0:item:1|h|h", purchasePrice = 500, stackCount = 1 })
+            assert.equals(-9, timeRemaining.anchors[1][6])
             sv.uiTweaks.ttcDealRating = false
             TD.DecorateRow(row, { itemLink = "|H0:item:1|h|h", purchasePrice = 500, stackCount = 1 })
             assert.is_true(createdLabel.hidden)
+            assert.equals(0, timeRemaining.anchors[1][6])
         end)
     end)
 

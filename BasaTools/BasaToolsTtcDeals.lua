@@ -186,6 +186,46 @@ local function ResolveResultItemLink(result)
     return nil
 end
 
+local function RestoreTimeRemainingAnchor(rowControl)
+    if not rowControl or type(rowControl.GetNamedChild) ~= "function" then
+        return
+    end
+    local timeRemaining = rowControl:GetNamedChild("TimeRemaining")
+    local orig = timeRemaining and timeRemaining._basaOrigAnchor
+    if timeRemaining and orig and timeRemaining.ClearAnchors and timeRemaining.SetAnchor then
+        timeRemaining:ClearAnchors()
+        timeRemaining:SetAnchor(orig.point, orig.relTo, orig.relPoint, orig.offsX, orig.offsY)
+    end
+end
+
+local function ShiftTimeRemainingAnchor(rowControl)
+    if not rowControl or type(rowControl.GetNamedChild) ~= "function" then
+        return nil
+    end
+    local timeRemaining = rowControl:GetNamedChild("TimeRemaining")
+    if not timeRemaining then
+        return nil
+    end
+    if not timeRemaining._basaOrigAnchor and type(timeRemaining.GetAnchor) == "function" then
+        local valid, point, relTo, relPoint, offsX, offsY = timeRemaining:GetAnchor(0)
+        if valid and point ~= nil then
+            timeRemaining._basaOrigAnchor = {
+                point = point,
+                relTo = relTo,
+                relPoint = relPoint,
+                offsX = offsX or 0,
+                offsY = offsY or 0,
+            }
+        end
+    end
+    local orig = timeRemaining._basaOrigAnchor
+    if orig and timeRemaining.ClearAnchors and timeRemaining.SetAnchor then
+        timeRemaining:ClearAnchors()
+        timeRemaining:SetAnchor(orig.point, orig.relTo, orig.relPoint, orig.offsX, orig.offsY - 9)
+    end
+    return timeRemaining
+end
+
 local function ClearDealLabel(rowControl)
     if not rowControl or type(rowControl.GetNamedChild) ~= "function" then
         return
@@ -195,6 +235,7 @@ local function ClearDealLabel(rowControl)
         label:SetText("")
         label:SetHidden(true)
     end
+    RestoreTimeRemainingAnchor(rowControl)
 end
 
 local function EnsureDealLabel(rowControl)
@@ -208,16 +249,21 @@ local function EnsureDealLabel(rowControl)
     local controlName = rowControl:GetName() .. ROW_LABEL_CHILD
     label = rowControl:CreateControl(controlName, CT_LABEL)
     label:SetFont("ZoFontWinT2")
+    if label.SetMouseEnabled then
+        label:SetMouseEnabled(false)
+    end
     label:SetHidden(true)
 
     local timeRemaining = rowControl:GetNamedChild("TimeRemaining")
-    if timeRemaining and type(timeRemaining.GetAnchor) == "function" then
-        local _, point, relTo, relPoint, offsX, offsY = timeRemaining:GetAnchor(0)
-        if point ~= nil then
-            timeRemaining:ClearAnchors()
-            timeRemaining:SetAnchor(point, relTo, relPoint, offsX, (offsY or 0) - 10)
+    if timeRemaining then
+        if timeRemaining.GetHorizontalAlignment and label.SetHorizontalAlignment then
+            local align = timeRemaining:GetHorizontalAlignment()
+            if align ~= nil then
+                label:SetHorizontalAlignment(align)
+            end
         end
         label:SetAnchor(TOPLEFT, timeRemaining, BOTTOMLEFT, 0, 0)
+        label:SetAnchor(TOPRIGHT, timeRemaining, BOTTOMRIGHT, 0, 0)
     else
         label:SetAnchor(LEFT, rowControl, LEFT, 410, 10)
     end
@@ -246,6 +292,7 @@ function TtcDeals.DecorateRow(rowControl, result)
     if not label then
         return
     end
+    ShiftTimeRemainingAnchor(rowControl)
     local info = TtcDeals.GetTierInfo(tier)
     label:SetText(TtcDeals.FormatMargin(margin))
     if info and label.SetColor then
@@ -426,7 +473,7 @@ local function CreateDealFilterFragmentClass(AGS)
         local control = WINDOW_MANAGER:CreateControlFromVirtual("$(parent)Button", container, "AwesomeGuildStoreQualityButtonTemplate", i)
         local button = SimpleIconButton:New(control)
         button:SetSize(BUTTON_SIZE)
-        button:SetTooltipText(data.label)
+        button:SetTooltipText(data.label .. "\n|c9EA4BA(Left-click: select | Shift+Left / Right-click: min / max)|r")
         button:SetTextureTemplate(QUALITY_BUTTON_ICON)
         button.value = data.id
         local colorTex = control:GetNamedChild("Color")

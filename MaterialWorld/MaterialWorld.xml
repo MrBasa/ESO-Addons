@@ -5,8 +5,8 @@
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
                 <Label name="$(parent)Line" font="ZoFontGame" wrapMode="ELLIPSIS">
-                    <Anchor point="TOPLEFT" offsetX="4" offsetY="2" />
-                    <Anchor point="BOTTOMRIGHT" offsetX="-4" offsetY="-2" />
+                    <Anchor point="TOPLEFT" offsetX="6" offsetY="2" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-6" offsetY="-2" />
                 </Label>
             </Controls>
         </Control>
@@ -16,36 +16,39 @@
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
                 <Texture name="$(parent)BG" inherits="ZO_ThinListBgStrip" />
+                <Texture name="$(parent)Highlight" color="FFFFFF" alpha="0">
+                    <AnchorFill />
+                </Texture>
                 <Texture name="$(parent)Icon" layer="OVERLAY">
                     <Anchor point="LEFT" offsetX="4" />
-                    <Dimensions x="22" y="22" />
+                    <Dimensions x="20" y="20" />
                 </Texture>
                 <Label name="$(parent)Total" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
-                    <Anchor point="RIGHT" offsetX="-18" />
-                    <Dimensions x="95" y="26" />
+                    <Anchor point="RIGHT" offsetX="-16" />
+                    <Dimensions x="84" y="26" />
                 </Label>
                 <Label name="$(parent)Unit" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
-                    <Anchor point="RIGHT" relativeTo="$(parent)Total" relativePoint="LEFT" offsetX="-10" />
-                    <Dimensions x="90" y="26" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Total" relativePoint="LEFT" offsetX="-6" />
+                    <Dimensions x="76" y="26" />
                 </Label>
                 <Label name="$(parent)Character" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="RIGHT" relativeTo="$(parent)Unit" relativePoint="LEFT" offsetX="-8" />
-                    <Dimensions x="125" y="26" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Unit" relativePoint="LEFT" offsetX="-6" />
+                    <Dimensions x="104" y="26" />
                 </Label>
                 <Label name="$(parent)Category" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
-                    <Anchor point="RIGHT" relativeTo="$(parent)Character" relativePoint="LEFT" offsetX="-8" />
-                    <Dimensions x="98" y="26" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Character" relativePoint="LEFT" offsetX="-6" />
+                    <Dimensions x="74" y="26" />
                 </Label>
                 <Label name="$(parent)Qty" font="ZoFontGame" wrapMode="ELLIPSIS" horizontalAlignment="RIGHT" verticalAlignment="CENTER">
-                    <Anchor point="RIGHT" relativeTo="$(parent)Category" relativePoint="LEFT" offsetX="-10" />
-                    <Dimensions x="48" y="26" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Category" relativePoint="LEFT" offsetX="-6" />
+                    <Dimensions x="42" y="26" />
                 </Label>
                 <Label name="$(parent)Item" font="ZoFontGame" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
                     <Anchor point="LEFT" relativeTo="$(parent)Icon" relativePoint="RIGHT" offsetX="6" />
-                    <Anchor point="RIGHT" relativeTo="$(parent)Qty" relativePoint="LEFT" offsetX="-8" />
+                    <Anchor point="RIGHT" relativeTo="$(parent)Qty" relativePoint="LEFT" offsetX="-6" />
                     <Dimensions y="26" />
                 </Label>
-                <Texture name="$(parent)RowDivider" color="FFFFFF" alpha="0.18">
+                <Texture name="$(parent)RowDivider" color="FFFFFF" alpha="0.10">
                     <Anchor point="BOTTOMLEFT" offsetX="6" />
                     <Anchor point="BOTTOMRIGHT" offsetX="-6" />
                     <Dimensions y="1" />
@@ -62,72 +65,124 @@
                     <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="TOPLEFT" offsetX="160" />
                 </Button>
 
-                <Label name="$(parent)PriceSourceLabel" font="ZoFontGame" text="Price source">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CheckEnable" relativePoint="BOTTOMLEFT" offsetY="14" />
+                <Label name="$(parent)PriceLabel" font="ZoFontGameSmall" color="8E94AA" text="PRICE">
+                    <Anchor point="TOPLEFT" offsetY="34" />
+                    <Dimensions x="140" y="14" />
                 </Label>
                 <Control name="$(parent)PriceSourceDrop" inherits="ZO_ComboBox">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)PriceSourceLabel" relativePoint="TOPRIGHT" offsetX="8" offsetY="-4" />
-                    <Dimensions x="205" y="28" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)PriceLabel" relativePoint="BOTTOMLEFT" offsetY="2" />
+                    <Dimensions x="140" y="28" />
                 </Control>
+
+                <Label name="$(parent)DayLabel" font="ZoFontGameSmall" color="8E94AA" text="DAY">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)PriceLabel" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="150" y="14" />
+                </Label>
                 <Control name="$(parent)DayDrop" inherits="ZO_ComboBox">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)PriceSourceDrop" relativePoint="TOPRIGHT" offsetX="12" />
-                    <Dimensions x="170" y="28" />
-                </Control>
-                <Control name="$(parent)CharDrop" inherits="ZO_ComboBox">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)DayDrop" relativePoint="TOPRIGHT" offsetX="8" />
-                    <Dimensions x="165" y="28" />
-                </Control>
-                <Control name="$(parent)CategoryDrop" inherits="ZO_ComboBox">
-                    <Anchor point="TOPLEFT" relativeTo="$(parent)CharDrop" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)DayLabel" relativePoint="BOTTOMLEFT" offsetY="2" />
                     <Dimensions x="150" y="28" />
                 </Control>
 
-                <Backdrop name="$(parent)ListBackdrop" inherits="ZO_DefaultBackdrop">
-                    <Anchor point="TOPLEFT" offsetY="76" />
+                <Label name="$(parent)CharLabel" font="ZoFontGameSmall" color="8E94AA" text="CHARACTER">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)DayLabel" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="140" y="14" />
+                </Label>
+                <Control name="$(parent)CharDrop" inherits="ZO_ComboBox">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CharLabel" relativePoint="BOTTOMLEFT" offsetY="2" />
+                    <Dimensions x="140" y="28" />
+                </Control>
+
+                <Label name="$(parent)CategoryLabel" font="ZoFontGameSmall" color="8E94AA" text="CATEGORY">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CharLabel" relativePoint="TOPRIGHT" offsetX="8" />
+                    <Dimensions x="120" y="14" />
+                </Label>
+                <Control name="$(parent)CategoryDrop" inherits="ZO_ComboBox">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)CategoryLabel" relativePoint="BOTTOMLEFT" offsetY="2" />
+                    <Dimensions x="120" y="28" />
+                </Control>
+
+                <Backdrop name="$(parent)ListBackdrop" centerColor="EB141724" edgeColor="CC343A52">
+                    <Anchor point="TOPLEFT" offsetY="86" />
                     <Anchor point="BOTTOMRIGHT" offsetY="-28" />
+                    <Edge edgeSize="1" />
                     <Controls>
                         <Control name="$(parent)Headers">
                             <Anchor point="TOPLEFT" offsetX="4" offsetY="2" />
                             <Anchor point="TOPRIGHT" offsetX="-4" />
-                            <Dimensions y="32" />
+                            <Dimensions y="30" />
                             <Controls>
                                 <Control name="$(parent)Total" inherits="ZO_SortHeader">
-                                    <Anchor point="RIGHT" offsetX="-18" />
-                                    <Dimensions x="95" y="32" />
+                                    <Anchor point="RIGHT" offsetX="-16" />
+                                    <Dimensions x="84" y="30" />
                                 </Control>
                                 <Control name="$(parent)Unit" inherits="ZO_SortHeader">
-                                    <Anchor point="RIGHT" relativeTo="$(parent)Total" relativePoint="LEFT" offsetX="-10" />
-                                    <Dimensions x="90" y="32" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Total" relativePoint="LEFT" offsetX="-6" />
+                                    <Dimensions x="76" y="30" />
                                 </Control>
                                 <Control name="$(parent)Character" inherits="ZO_SortHeader">
-                                    <Anchor point="RIGHT" relativeTo="$(parent)Unit" relativePoint="LEFT" offsetX="-8" />
-                                    <Dimensions x="125" y="32" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Unit" relativePoint="LEFT" offsetX="-6" />
+                                    <Dimensions x="104" y="30" />
                                 </Control>
                                 <Control name="$(parent)Category" inherits="ZO_SortHeader">
-                                    <Anchor point="RIGHT" relativeTo="$(parent)Character" relativePoint="LEFT" offsetX="-8" />
-                                    <Dimensions x="98" y="32" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Character" relativePoint="LEFT" offsetX="-6" />
+                                    <Dimensions x="74" y="30" />
                                 </Control>
                                 <Control name="$(parent)Qty" inherits="ZO_SortHeader">
-                                    <Anchor point="RIGHT" relativeTo="$(parent)Category" relativePoint="LEFT" offsetX="-10" />
-                                    <Dimensions x="48" y="32" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Category" relativePoint="LEFT" offsetX="-6" />
+                                    <Dimensions x="42" y="30" />
                                 </Control>
                                 <Control name="$(parent)Item" inherits="ZO_SortHeader">
-                                    <Anchor point="LEFT" offsetX="32" />
-                                    <Anchor point="RIGHT" relativeTo="$(parent)Qty" relativePoint="LEFT" offsetX="-8" />
-                                    <Dimensions y="32" />
+                                    <Anchor point="LEFT" offsetX="30" />
+                                    <Anchor point="RIGHT" relativeTo="$(parent)Qty" relativePoint="LEFT" offsetX="-6" />
+                                    <Dimensions y="30" />
                                 </Control>
                             </Controls>
                         </Control>
+                        <Texture name="$(parent)HeaderDivider" color="343A52" alpha="0.70">
+                            <Anchor point="TOPLEFT" offsetX="4" offsetY="32" />
+                            <Anchor point="TOPRIGHT" offsetX="-4" offsetY="32" />
+                            <Dimensions y="1" />
+                        </Texture>
                         <Control name="$(parent)List" inherits="ZO_ScrollList">
                             <Anchor point="TOPLEFT" offsetX="4" offsetY="34" />
                             <Anchor point="BOTTOMRIGHT" offsetX="-4" offsetY="-4" />
                         </Control>
                     </Controls>
                 </Backdrop>
-                <Label name="$(parent)Totals" font="ZoFontGame" wrapMode="ELLIPSIS">
+
+                <Backdrop name="$(parent)HelpPane" hidden="true" centerColor="EB141724" edgeColor="CC343A52">
+                    <Anchor point="TOPLEFT" offsetY="86" />
+                    <Anchor point="BOTTOMRIGHT" offsetY="-28" />
+                    <Edge edgeSize="1" />
+                    <Controls>
+                        <Label name="$(parent)Title" font="ZoFontGameBold" color="EEDB8C" text="Material World - Help">
+                            <Anchor point="TOPLEFT" offsetX="12" offsetY="10" />
+                        </Label>
+                        <Button name="$(parent)BackToItems" inherits="ZO_DefaultButton" text="Back to Items">
+                            <Anchor point="TOPRIGHT" offsetX="-12" offsetY="6" />
+                            <Dimensions x="122" y="26" />
+                            <OnClicked>MaterialWorld.HideHelp()</OnClicked>
+                        </Button>
+                        <Texture name="$(parent)Divider" color="343A52" alpha="0.70">
+                            <Anchor point="TOPLEFT" offsetX="12" offsetY="38" />
+                            <Anchor point="TOPRIGHT" offsetX="-12" offsetY="38" />
+                            <Dimensions y="1" />
+                        </Texture>
+                        <Label name="$(parent)Body" font="ZoFontGame" color="DCE1EE">
+                            <Anchor point="TOPLEFT" offsetX="12" offsetY="48" />
+                            <Anchor point="BOTTOMRIGHT" offsetX="-12" offsetY="-12" />
+                        </Label>
+                    </Controls>
+                </Backdrop>
+
+                <Label name="$(parent)Totals" font="ZoFontGameSmall" color="8E94AA" wrapMode="ELLIPSIS" verticalAlignment="CENTER">
                     <Anchor point="BOTTOMLEFT" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-190" />
+                    <Dimensions y="22" />
+                </Label>
+                <Label name="$(parent)TotalsGold" font="ZoFontGameBold" color="EEDB8C" horizontalAlignment="RIGHT" verticalAlignment="CENTER" wrapMode="ELLIPSIS">
                     <Anchor point="BOTTOMRIGHT" />
-                    <Dimensions y="24" />
+                    <Dimensions x="184" y="22" />
                 </Label>
             </Controls>
         </Control>
@@ -137,39 +192,72 @@
             <DimensionConstraints minX="660" minY="420" maxX="1500" maxY="1050" />
             <Anchor point="CENTER" />
             <Controls>
-                <Backdrop name="$(parent)BG" inherits="ZO_DefaultBackdrop">
+                <Backdrop name="$(parent)BG" centerColor="F00D0F18" edgeColor="F2343A52">
                     <AnchorFill />
+                    <Edge edgeSize="1" />
                 </Backdrop>
-                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="Material World" color="CFDCBD">
-                    <Anchor point="TOPLEFT" offsetX="20" offsetY="10" />
+                <Texture name="$(parent)TopAccent" color="FF69B4">
+                    <Anchor point="TOPLEFT" offsetX="1" offsetY="1" />
+                    <Anchor point="TOPRIGHT" offsetX="-1" offsetY="1" />
+                    <Dimensions y="2" />
+                </Texture>
+                <Label name="$(parent)Title" font="ZoFontWindowTitle" text="Material World" color="EEF0F6">
+                    <Anchor point="TOPLEFT" offsetX="18" offsetY="10" />
                 </Label>
+                <Label name="$(parent)Version" font="ZoFontGameSmall" text="v1.0.0" color="8E94AA">
+                    <Anchor point="LEFT" relativeTo="$(parent)Title" relativePoint="RIGHT" offsetX="10" offsetY="1" />
+                </Label>
+                <Button name="$(parent)SettingsBtn" mouseEnabled="true">
+                    <Anchor point="TOPRIGHT" offsetX="-78" offsetY="10" />
+                    <Dimensions x="26" y="26" />
+                    <Textures
+                        normal="EsoUI/Art/ChatWindow/chat_options_up.dds"
+                        pressed="EsoUI/Art/ChatWindow/chat_options_down.dds"
+                        mouseOver="EsoUI/Art/ChatWindow/chat_options_over.dds"
+                    />
+                    <OnClicked>MaterialWorld.OpenSettings()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, BOTTOM, "Open Material World settings (/mw settings).")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
+                <Button name="$(parent)HelpBtn" mouseEnabled="true">
+                    <Anchor point="TOPRIGHT" offsetX="-44" offsetY="9" />
+                    <Dimensions x="28" y="28" />
+                    <Textures
+                        normal="EsoUI/Art/menubar/menubar_help_up.dds"
+                        pressed="EsoUI/Art/menubar/menubar_help_down.dds"
+                        mouseOver="EsoUI/Art/menubar/menubar_help_over.dds"
+                    />
+                    <OnClicked>MaterialWorld.ToggleHelp()</OnClicked>
+                    <OnMouseEnter>ZO_Tooltips_ShowTextTooltip(self, BOTTOM, "Toggle Material World help (/mw help).")</OnMouseEnter>
+                    <OnMouseExit>ZO_Tooltips_HideTextTooltip()</OnMouseExit>
+                </Button>
                 <Button name="$(parent)Close" inherits="ZO_CloseButton">
-                    <Anchor point="TOPRIGHT" offsetX="-8" offsetY="8" />
-                    <Dimensions x="32" y="32" />
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="10" />
+                    <Dimensions x="28" y="28" />
                     <OnClicked>MaterialWorld.HideWindow()</OnClicked>
                 </Button>
-                <Texture name="$(parent)HeaderDivider" inherits="ZO_HorizontalDivider">
+                <Texture name="$(parent)HeaderDivider" color="343A52" alpha="0.80">
                     <Anchor point="TOPLEFT" offsetX="16" offsetY="44" />
                     <Anchor point="TOPRIGHT" offsetX="-16" offsetY="44" />
-                    <Dimensions y="4" />
+                    <Dimensions y="1" />
                 </Texture>
                 <Control name="$(parent)Content">
-                    <Anchor point="TOPLEFT" offsetX="16" offsetY="54" />
-                    <Anchor point="BOTTOMRIGHT" offsetX="-16" offsetY="-18" />
+                    <Anchor point="TOPLEFT" offsetX="16" offsetY="52" />
+                    <Anchor point="BOTTOMRIGHT" offsetX="-16" offsetY="-14" />
                 </Control>
                 <Control name="$(parent)ResizeGrip" mouseEnabled="false">
                     <Anchor point="BOTTOMRIGHT" offsetX="-5" offsetY="-5" />
                     <Dimensions x="14" y="14" />
                     <Controls>
-                        <Texture name="$(parent)Bar1" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar1" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="0" />
                             <Dimensions x="12" y="2" />
                         </Texture>
-                        <Texture name="$(parent)Bar2" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar2" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-4" />
                             <Dimensions x="8" y="2" />
                         </Texture>
-                        <Texture name="$(parent)Bar3" color="CFDCBD" alpha="0.45">
+                        <Texture name="$(parent)Bar3" color="EEDB8C" alpha="0.55">
                             <Anchor point="BOTTOMRIGHT" offsetX="0" offsetY="-8" />
                             <Dimensions x="4" y="2" />
                         </Texture>

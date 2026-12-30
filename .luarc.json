@@ -19,8 +19,6 @@
   "diagnostics.globals": [
     "BasaTools",
     "BasaToolsWindow",
-    "BasaToolsWindowOutputBackdropList",
-    "BasaToolsWindowOutputBackdropHScroll",
     "BasaToolsHudIcon",
     "BasaToolsHelpPopup",
     "LibAddonMenu2",

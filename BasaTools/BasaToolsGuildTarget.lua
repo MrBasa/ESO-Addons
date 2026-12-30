@@ -1,8 +1,10 @@
 local ADDON_NAME = "BasaTools"
 local EVENT_NS = ADDON_NAME .. "GuildTarget"
 local LABEL_SUFFIX = "BasaToolsGuildTag"
+local BG_SUFFIX = "BasaToolsGuildTagBG"
 local GUILD_ICON = "|t18:18:EsoUI/Art/MainMenu/menuBar_guilds_up.dds|t "
-local COL_R, COL_G, COL_B = 0.48, 0.94, 0.62
+local DEFAULT_R, DEFAULT_G, DEFAULT_B = 0.43, 0.91, 0.66
+local MAX_TAG_WIDTH = 360
 
 BasaTools = BasaTools or {}
 BasaTools.GuildTarget = BasaTools.GuildTarget or {}
@@ -13,6 +15,7 @@ local saved = nil
 local rosterByAccount = {}
 local rosterBuilt = false
 local eventsRegistered = false
+local themeListenerBound = false
 
 local function TweaksTable()
     if not saved then
@@ -108,6 +111,62 @@ function GuildTarget.FormatGuildTag(guilds)
     return GUILD_ICON .. "<" .. table.concat(guilds, " · ") .. ">"
 end
 
+local function GetGuildTagRGB()
+    if BasaTools.GetTheme and BasaTools.HexToRGB then
+        local theme = BasaTools.GetTheme()
+        if theme and theme.guildTag then
+            return BasaTools.HexToRGB(theme.guildTag)
+        end
+    end
+    return DEFAULT_R, DEFAULT_G, DEFAULT_B
+end
+
+local function IsPillEnabled()
+    local tweaks = TweaksTable()
+    if not tweaks then
+        return true
+    end
+    return tweaks.guildTargetPill ~= false
+end
+
+local function EnsureTagBackdrop(parentFrame, label)
+    if not parentFrame or not label or type(parentFrame.GetNamedChild) ~= "function" then
+        return nil
+    end
+    local bg = parentFrame:GetNamedChild(BG_SUFFIX)
+    if bg then
+        return bg
+    end
+    local wm = rawget(_G, "WINDOW_MANAGER")
+    local ctBackdrop = rawget(_G, "CT_BACKDROP")
+    if not wm or not ctBackdrop or type(wm.CreateControl) ~= "function" or type(parentFrame.GetName) ~= "function" then
+        return nil
+    end
+    bg = wm:CreateControl(parentFrame:GetName() .. BG_SUFFIX, parentFrame, ctBackdrop)
+    if not bg then
+        return nil
+    end
+    if bg.SetEdgeSize then
+        bg:SetEdgeSize(1)
+    end
+    if bg.SetMouseEnabled then
+        bg:SetMouseEnabled(false)
+    end
+    if bg.SetDrawTier and DT_HIGH then
+        bg:SetDrawTier(DT_HIGH)
+    end
+    if bg.SetDrawLevel then
+        bg:SetDrawLevel(0)
+    end
+    if label.SetDrawLevel then
+        label:SetDrawLevel(1)
+    end
+    bg:SetAnchor(TOPLEFT, label, TOPLEFT, -8, -2)
+    bg:SetAnchor(BOTTOMRIGHT, label, BOTTOMRIGHT, 8, 2)
+    bg:SetHidden(true)
+    return bg
+end
+
 local function EnsureTagLabel(parentFrame)
     if not parentFrame or type(parentFrame.GetNamedChild) ~= "function" then
         return nil
@@ -124,7 +183,17 @@ local function EnsureTagLabel(parentFrame)
     label:SetFont("ZoFontGameShadow")
     label:SetHorizontalAlignment(TEXT_ALIGN_CENTER)
     label:SetVerticalAlignment(TEXT_ALIGN_TOP)
-    label:SetColor(COL_R, COL_G, COL_B, 1)
+    local r, g, b = GetGuildTagRGB()
+    label:SetColor(r, g, b, 1)
+    if label.SetDimensionConstraints then
+        label:SetDimensionConstraints(0, 0, MAX_TAG_WIDTH, 0)
+    end
+    if label.SetWrapMode and TEXT_WRAP_MODE_ELLIPSIS then
+        label:SetWrapMode(TEXT_WRAP_MODE_ELLIPSIS)
+    end
+    if label.SetMouseEnabled then
+        label:SetMouseEnabled(false)
+    end
     if label.SetDrawTier and DT_HIGH then
         label:SetDrawTier(DT_HIGH)
     end
@@ -144,7 +213,7 @@ local function AnchorDefaultFrameLabel(frame, label)
     if label.ClearAnchors then
         label:ClearAnchors()
     end
-    label:SetAnchor(TOP, anchorTarget, BOTTOM, 0, 2)
+    label:SetAnchor(TOP, anchorTarget, BOTTOM, 0, 4)
 end
 
 local function AnchorBuiFrameLabel(frame, label)
@@ -152,7 +221,7 @@ local function AnchorBuiFrameLabel(frame, label)
     if label.ClearAnchors then
         label:ClearAnchors()
     end
-    label:SetAnchor(TOP, lplate, BOTTOM, 0, 2)
+    label:SetAnchor(TOP, lplate, BOTTOM, 0, 4)
 end
 
 local function ApplyTagToFrame(frame, anchorFn, text)
@@ -165,15 +234,34 @@ local function ApplyTagToFrame(frame, anchorFn, text)
             existing:SetText("")
             existing:SetHidden(true)
         end
+        local existingBg = type(frame.GetNamedChild) == "function" and frame:GetNamedChild(BG_SUFFIX)
+        if existingBg then
+            existingBg:SetHidden(true)
+        end
         return
     end
     local label = EnsureTagLabel(frame)
     if not label then
         return
     end
+    local r, g, b = GetGuildTagRGB()
+    if label.SetColor then
+        label:SetColor(r, g, b, 1)
+    end
     anchorFn(frame, label)
     label:SetText(text)
     label:SetHidden(false)
+    local bg = EnsureTagBackdrop(frame, label)
+    if bg then
+        if IsPillEnabled() then
+            if BasaTools.ApplyBackdropStyle then
+                BasaTools.ApplyBackdropStyle(bg, "pill")
+            end
+            bg:SetHidden(false)
+        else
+            bg:SetHidden(true)
+        end
+    end
 end
 
 function GuildTarget.ResolveTargetGuildText()
@@ -255,8 +343,19 @@ end
 function GuildTarget.Initialize(savedVars)
     saved = savedVars
     local tweaks = TweaksTable()
-    if tweaks and tweaks.guildTargetTag == nil then
-        tweaks.guildTargetTag = true
+    if tweaks then
+        if tweaks.guildTargetTag == nil then
+            tweaks.guildTargetTag = true
+        end
+        if tweaks.guildTargetPill == nil then
+            tweaks.guildTargetPill = true
+        end
+    end
+    if not themeListenerBound and BasaTools.RegisterThemeListener then
+        themeListenerBound = true
+        BasaTools.RegisterThemeListener(function()
+            GuildTarget.UpdateTarget()
+        end)
     end
     RegisterEvents()
     GuildTarget.RebuildRoster()

@@ -55,7 +55,12 @@ Taneth("DungeonDash", function()
             StatusIcon = MakeMockLabel(),
             Title = MakeMockLabel(),
             Timer = MakeMockLabel(),
+            ProgressTrack = MakeMockLabel(),
+            ProgressFill = MakeMockLabel(),
         }
+        children.ProgressTrack.width = 236
+        children.ProgressTrack.GetWidth = function(self) return self.width end
+        children.ProgressFill.SetWidth = function(self, w) self.width = w end
         local hud = {
             hidden = true,
             alpha = 1,
@@ -828,8 +833,74 @@ Taneth("DungeonDash", function()
 
             local opts = DD.GetLamOptions()
             local last = opts[#opts]
-            assert.equals("description", last.type)
-            assert.equals(DD.L.SUBMENU_HOW_TO_USE or "How to Use", last.title)
+            assert.equals("submenu", last.type)
+            assert.equals(DD.L.SUBMENU_HOW_TO_USE or "How to Use", last.name)
+        end)
+
+        it("supports split sound flags, legacy enableSounds migration, preview-on-check, and progress bar updates", function()
+            local hud = MakeMockHud()
+            StubGlobal("DungeonDashHud", hud)
+
+            -- Legacy enableSounds = true migrates all 3 split sound flags
+            local legacySv = NewScratchSaved()
+            legacySv.enableSounds = true
+            legacySv.enableStartSound = nil
+            legacySv.enableWarningSound = nil
+            legacySv.enableExpiredSound = nil
+            T.SetSaved(legacySv)
+
+            local opts = DD.GetLamOptions()
+            local soundOpts = {}
+            for i = 1, #opts do
+                if opts[i].name == (DD.L.CHECK_START_SOUND_LABEL or "Play start sound") then
+                    soundOpts.start = opts[i]
+                elseif opts[i].name == (DD.L.CHECK_WARNING_SOUND_LABEL or "Play warning sound") then
+                    soundOpts.warn = opts[i]
+                elseif opts[i].name == (DD.L.CHECK_EXPIRED_SOUND_LABEL or "Play time-up sound") then
+                    soundOpts.expired = opts[i]
+                end
+            end
+            assert.is_not_nil(soundOpts.start)
+            assert.is_not_nil(soundOpts.warn)
+            assert.is_not_nil(soundOpts.expired)
+            assert.is_true(soundOpts.start.getFunc())
+            assert.is_true(soundOpts.warn.getFunc())
+            assert.is_true(soundOpts.expired.getFunc())
+
+            -- Unchecking does not play sound; re-checking plays preview sound
+            playedSounds = {}
+            soundOpts.warn.setFunc(false)
+            assert.is_false(legacySv.enableWarningSound)
+            assert.equals(0, #playedSounds)
+
+            soundOpts.warn.setFunc(true)
+            assert.is_true(legacySv.enableWarningSound)
+            assert.equals("warn_sfx", playedSounds[1])
+
+            soundOpts.start.setFunc(false)
+            soundOpts.start.setFunc(true)
+            assert.equals("start_sfx", playedSounds[2])
+
+            soundOpts.expired.setFunc(false)
+            soundOpts.expired.setFunc(true)
+            assert.equals("expired_sfx", playedSounds[3])
+
+            -- Unchecking all disables aggregate enableSounds
+            soundOpts.start.setFunc(false)
+            soundOpts.warn.setFunc(false)
+            soundOpts.expired.setFunc(false)
+            assert.is_false(legacySv.enableSounds)
+
+            -- Progress bar updates width on countdown timer (barMaxW = 236 - 2 = 234) and hides in stopwatch mode
+            DD.StartGeneral(10)
+            nowS = nowS + 300 -- 50% remaining
+            T.UpdateHudDisplay()
+            assert.is_false(hud.children.ProgressTrack.hidden)
+            assert.equals(117, hud.children.ProgressFill.width)
+
+            DD.StartGeneral("") -- stopwatch
+            T.UpdateHudDisplay()
+            assert.is_true(hud.children.ProgressTrack.hidden)
         end)
     end)
 end)

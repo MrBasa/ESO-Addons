@@ -26,6 +26,12 @@ Taneth("MaterialWorld", function()
         table.insert(activeStubs, { name = name, orig = orig })
     end
 
+    local function StubGlobalIfNil(name, val)
+        if rawget(REAL_G, name) == nil then
+            StubGlobal(name, val)
+        end
+    end
+
     local function StubSyntheticItemLinks(nameMap)
         nameMap = nameMap or SYNTHETIC_NAMES
         StubGlobal("GetItemLinkItemId", function(link)
@@ -69,6 +75,7 @@ Taneth("MaterialWorld", function()
             windowGeomBound = S.windowGeomBound,
             topLevelRegistered = S.topLevelRegistered,
             inventoryButtons = S.inventoryButtons,
+            inventorySceneHooked = S.inventorySceneHooked,
             lamPanel = S.lamPanel,
         }
     end
@@ -110,6 +117,7 @@ Taneth("MaterialWorld", function()
         S.hostShow = nil
         S.topLevelRegistered = false
         S.inventoryButtons = {}
+        S.inventorySceneHooked = false
         MW.ScheduleEncode = function() end
         MW.RefreshIfShown = function() end
         StubSyntheticItemLinks()
@@ -255,30 +263,74 @@ Taneth("MaterialWorld", function()
             assert.equals(2, hideCalls)
             MW.OnPanelShown = origOnShown
 
-            -- Footer buttons on Inventory & Craft Bag info bars (hide any live C controls so tests never touch live UI)
+            -- Footer buttons on Inventory & Craft Bag (anchored dynamically left of Money; hidden on Bank Deposit / other scenes)
             local created = {}
-            local function MakeMockBar()
-                local money = { isMoney = true }
+            local currentScene = "inventory"
+            local invFragCallbacks = {}
+            local invSceneCallbacks = {}
+            local function MakeMockTabs(parentHidden)
                 return {
-                    GetNamedChild = function(_, child) return child == "Money" and money or nil end,
+                    ownHidden = false,
+                    parentHidden = parentHidden and true or false,
+                    IsControlHidden = function(self) return self.ownHidden end,
+                    IsHidden = function(self) return self.ownHidden or self.parentHidden end,
                 }
             end
-            StubGlobal("MaterialWorldInventoryFooterButton", nil)
-            StubGlobal("MaterialWorldCraftBagFooterButton", nil)
-            StubGlobal("ZO_PlayerInventoryInfoBar", MakeMockBar())
-            StubGlobal("ZO_CraftBagInfoBar", MakeMockBar())
-            StubGlobal("CT_BUTTON", 1)
+            local invTabs = MakeMockTabs(true) -- parent ZO_PlayerInventory is still hidden during SCENE_FRAGMENT_SHOWING
+            local bagTabs = MakeMockTabs(true)
+            local invMoney = { name = "ZO_PlayerInventoryInfoBarMoney" }
+            local bagMoney = { name = "ZO_CraftBagInfoBarMoney" }
+            StubGlobal("MaterialWorldInventoryButton", nil)
+            StubGlobal("MaterialWorldCraftBagButton", nil)
+            StubGlobal("ZO_PlayerInventoryInfoBar", { name = "ZO_PlayerInventoryInfoBar" })
+            StubGlobal("ZO_CraftBagInfoBar", { name = "ZO_CraftBagInfoBar" })
+            StubGlobal("ZO_PlayerInventoryInfoBarMoney", invMoney)
+            StubGlobal("ZO_CraftBagInfoBarMoney", bagMoney)
+            StubGlobal("ZO_PlayerInventoryTabs", invTabs)
+            StubGlobal("ZO_CraftBagTabs", bagTabs)
+            StubGlobal("INVENTORY_FRAGMENT", {
+                RegisterCallback = function(_, event, cb)
+                    if event == "StateChange" then table.insert(invFragCallbacks, cb) end
+                end,
+            })
+            StubGlobal("CRAFT_BAG_FRAGMENT", {
+                RegisterCallback = function() end,
+            })
+            StubGlobal("SCENE_MANAGER", {
+                IsShowing = function(_, name) return name == currentScene end,
+                GetScene = function(_, name)
+                    if name == "inventory" then
+                        return {
+                            RegisterCallback = function(_, event, cb)
+                                if event == "StateChange" then table.insert(invSceneCallbacks, cb) end
+                            end,
+                        }
+                    end
+                    return nil
+                end,
+            })
+            StubGlobalIfNil("CT_BUTTON", 1)
+            StubGlobalIfNil("LEFT", 2)
+            StubGlobalIfNil("RIGHT", 8)
+            StubGlobalIfNil("TOPRIGHT", 9)
+            StubGlobalIfNil("SCENE_FRAGMENT_SHOWING", "showing")
+            StubGlobalIfNil("SCENE_FRAGMENT_SHOWN", "shown")
+            StubGlobalIfNil("SCENE_SHOWING", "showing")
+            StubGlobalIfNil("SCENE_SHOWN", "shown")
+            StubGlobalIfNil("SCENE_HIDING", "hiding")
+            StubGlobalIfNil("SCENE_HIDDEN", "hidden")
             StubGlobal("WINDOW_MANAGER", {
                 CreateControl = function(_, name, parent)
                     local btn = {
                         name = name,
                         parent = parent,
                         hidden = false,
-                        SetDimensions = function() end,
-                        SetNormalTexture = function() end,
-                        SetPressedTexture = function() end,
-                        SetMouseOverTexture = function() end,
+                        SetDimensions = function(self, w, h) self.w, self.h = w, h end,
+                        SetNormalTexture = function(self, tex) self.normalTex = tex end,
+                        SetPressedTexture = function(self, tex) self.pressedTex = tex end,
+                        SetMouseOverTexture = function(self, tex) self.overTex = tex end,
                         SetMouseEnabled = function() end,
+                        SetDrawLevel = function() end,
                         ClearAnchors = function() end,
                         SetAnchor = function(self, ...) self.anchor = { ... } end,
                         SetHandler = function() end,
@@ -291,15 +343,48 @@ Taneth("MaterialWorld", function()
 
             S.saved.showInventoryButton = true
             MW.EnsureInventoryButtons()
-            assert.is_not_nil(created["MaterialWorldInventoryFooterButton"])
-            assert.is_not_nil(created["MaterialWorldCraftBagFooterButton"])
-            assert.is_false(created["MaterialWorldInventoryFooterButton"].hidden)
-            assert.is_false(created["MaterialWorldCraftBagFooterButton"].hidden)
+            local invBtn = created["MaterialWorldInventoryButton"]
+            local bagBtn = created["MaterialWorldCraftBagButton"]
+            assert.is_not_nil(invBtn)
+            assert.is_not_nil(bagBtn)
+            assert.equals("EsoUI/Art/Inventory/inventory_tabIcon_Craftbag_up.dds", invBtn.normalTex)
+            assert.equals("EsoUI/Art/Inventory/inventory_tabIcon_Craftbag_up.dds", bagBtn.normalTex)
+            assert.equals(invMoney, invBtn.anchor[2])
+            assert.equals(-12, invBtn.anchor[4])
+            assert.equals(0, invBtn.anchor[5])
+            assert.equals(bagMoney, bagBtn.anchor[2])
+            assert.equals(-12, bagBtn.anchor[4])
+            assert.equals(0, bagBtn.anchor[5])
+            -- Visible even while parent ZO_PlayerInventory/ZO_CraftBag is still hidden during SCENE_FRAGMENT_SHOWING
+            assert.is_false(invBtn.hidden)
+            assert.is_false(bagBtn.hidden)
 
+            -- Hidden when the tab bar itself is hidden (e.g. hideTabBar layout) and restored on SCENE_FRAGMENT_SHOWN
+            invTabs.ownHidden = true
+            invFragCallbacks[1](nil, SCENE_FRAGMENT_SHOWING)
+            assert.is_true(invBtn.hidden)
+            invTabs.ownHidden = false
+            invTabs.parentHidden = false
+            invFragCallbacks[1](nil, SCENE_FRAGMENT_SHOWN)
+            assert.is_false(invBtn.hidden)
+
+            -- Hidden on Bank Deposit even when showInventoryButton = true
+            currentScene = "bank"
+            invSceneCallbacks[1](nil, SCENE_HIDDEN)
+            assert.is_true(invBtn.hidden)
+            assert.is_true(bagBtn.hidden)
+
+            -- Visible again on Inventory scene
+            currentScene = "inventory"
+            invSceneCallbacks[1](nil, SCENE_SHOWN)
+            assert.is_false(invBtn.hidden)
+            assert.is_false(bagBtn.hidden)
+
+            -- Hidden when disabled in settings
             S.saved.showInventoryButton = false
             MW.RefreshInventoryButtons()
-            assert.is_true(created["MaterialWorldInventoryFooterButton"].hidden)
-            assert.is_true(created["MaterialWorldCraftBagFooterButton"].hidden)
+            assert.is_true(invBtn.hidden)
+            assert.is_true(bagBtn.hidden)
         end)
 
         it("maps LibLootTracker categories and sources accurately", function()
@@ -892,6 +977,102 @@ Taneth("MaterialWorld", function()
             assert.equals("value", S.sortKey)
             assert.is_false(S.sortAsc)
             assert.is_false(enabledArg)
+        end)
+    end)
+
+    describe("All-Days Aggregation, View/Help Helpers & LAM Settings", function()
+        it("supports selectedDayKey = 'all' in FormatDayKey, DayChars, and CollectRows (full & summary)", function()
+            StubGlobal("GetTimeStamp", function() return 1000000 end)
+            StubGlobal("TIMED_ACTIVITIES_MANAGER", nil)
+            StubGlobal("GetTimeUntilNextDailyLoginRewardClaimS", function() return 0 end)
+            StubGlobal("LibPrice", {
+                ItemLinkToPriceGold = function() return 10 end,
+            })
+
+            local d1 = "1000000"
+            local d2 = "913600"
+            S.log = {
+                [d1] = {
+                    ["Alpha"] = {
+                        ["o:44879"] = { c = 5, k = C.KIND_MATERIAL },
+                    },
+                },
+                [d2] = {
+                    ["Alpha"] = {
+                        ["o:44879"] = { c = 3, k = C.KIND_MATERIAL },
+                    },
+                    ["Beta"] = {
+                        ["w:119563"] = { c = 2, k = C.KIND_WRIT },
+                    },
+                },
+            }
+
+            assert.equals("All", MW.FormatDayKey("all"))
+            local chars = MW.DayChars("all")
+            assert.equals(2, #chars)
+            assert.equals("Alpha", chars[1])
+            assert.equals("Beta", chars[2])
+
+            S.selectedDayKey = "all"
+            S.selectedChar = "all"
+            S.selectedCategory = "all"
+
+            S.saved.view = "full"
+            local fullRows, fullInfo = MW.CollectRows()
+            assert.equals(3, #fullRows) -- per-day entries preserved when Summary is unchecked
+            assert.equals(100, fullInfo.totalValue)
+
+            S.saved.view = "summary"
+            local sumRows, sumInfo = MW.CollectRows()
+            assert.equals(2, #sumRows)
+            assert.equals(100, sumInfo.totalValue)
+            for _, r in ipairs(sumRows) do
+                assert.is_true(r.hideCharacter)
+            end
+        end)
+
+        it("exports GetLamOptions with Enable Tracking, Summary, Open button, and How to Use submenu", function()
+            local opts = MW.GetLamOptions()
+            assert.is_true(#opts >= 5)
+            local foundEnable, foundSummary, foundOpen = false, false, false
+            for i = 1, #opts do
+                if opts[i].name == "Enable Tracking" then foundEnable = true end
+                if opts[i].name == "Summary view" then foundSummary = true end
+                if opts[i].name == "Open Material World" then foundOpen = true end
+            end
+            assert.is_true(foundEnable)
+            assert.is_true(foundSummary)
+            assert.is_true(foundOpen)
+            local last = opts[#opts]
+            assert.equals("submenu", last.type)
+            assert.equals("How to Use", last.name)
+        end)
+
+        it("OpenSettings delegates to LibAddonMenu2 and SetView / ShowHelp / HideHelp toggle state", function()
+            local openedPanel = nil
+            StubGlobal("LibAddonMenu2", {
+                OpenToPanel = function(_, panel) openedPanel = panel end,
+            })
+            local prevLamPanel = S.lamPanel
+            S.lamPanel = { id = "mw-lam" }
+            MW.OpenSettings()
+            assert.equals(S.lamPanel, openedPanel)
+            S.lamPanel = prevLamPanel
+
+            local origRefresh = MW.RefreshReport
+            MW.RefreshReport = function() end
+            S.showingHelp = false
+            MW.ShowHelp()
+            assert.is_true(S.showingHelp)
+            MW.HideHelp()
+            assert.is_false(S.showingHelp)
+            MW.ToggleHelp()
+            assert.is_true(S.showingHelp)
+            MW.SetView("summary")
+            assert.equals("summary", S.saved.view)
+            MW.SetView("full")
+            assert.equals("full", S.saved.view)
+            MW.RefreshReport = origRefresh
         end)
     end)
 end)

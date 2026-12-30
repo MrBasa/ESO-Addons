@@ -21,6 +21,13 @@ local COL_MUTED = { 0.72, 0.72, 0.68 }
 local outputSink = nil
 local activeRunId = 0
 local activeProcessors = {}
+local boundPanel = nil
+local guildListReady = false
+local copyViewMode = false
+local lastReport = nil
+local lastPlainText = ""
+local themeListenerBound = false
+local activePeriodKey = "week"
 
 local function GetLogger()
     return BasaTools.GetLogger(ADDON_NAME)
@@ -376,7 +383,254 @@ local function RenderGuildReport(guildResult, summary, playerDisplayName, lib)
     end
 end
 
+local function BuildGuildCardData(entry, lib)
+    local gr = entry.result
+    local summary = entry.summary
+    local traderText
+    if gr.hasGuildStore == false then
+        traderText = "No guild store"
+    elseif type(gr.kioskName) == "string" and gr.kioskName ~= "" then
+        traderText = "Trader: " .. gr.kioskName
+    else
+        traderText = "No guild trader"
+    end
+    local nameLine = gr.guildName .. "  |c8E94AA- " .. traderText .. "|r"
+    if gr.isLinked == false then
+        nameLine = nameLine .. "  |cFF8E58[syncing]|r"
+    end
+
+    local badgeText = "Unranked"
+    local badgeColor = COL_MUTED
+    local metrics = ""
+    local topLine = ""
+
+    if gr.errorMsg then
+        badgeText = "Error"
+        badgeColor = COL_BAD
+        metrics = gr.errorMsg
+    elseif summary.guildCount == 0 then
+        metrics = "No sales in this window"
+    else
+        local me = summary.me
+        if me then
+            local pct = (summary.guildGold > 0) and (100 * me.gold / summary.guildGold) or 0
+            badgeText = string.format("#%d / %s (%.1f%%)", me.rank, FormatNumber(summary.sellerCount), pct)
+            badgeColor = COL_OK
+            local gapText = ""
+            if me.rank == 1 and summary.sellerCount >= 2 then
+                local second = summary.ranked[2]
+                gapText = string.format("  ·  Lead: +%s", FormatGold(math.max(0, me.gold - second.gold)))
+            elseif me.rank > 1 then
+                local ahead = summary.ranked[me.rank - 1]
+                gapText = string.format("  ·  Next (#%d): +%s", ahead.rank, FormatGold(math.max(0, ahead.gold - me.gold)))
+            end
+            metrics = string.format(
+                "|cEEDB8C%s|r  ·  %s sale%s  ·  Tax: %s%s",
+                FormatGold(me.gold),
+                FormatNumber(me.count),
+                me.count == 1 and "" or "s",
+                FormatGold(me.tax),
+                gapText
+            )
+        else
+            metrics = string.format(
+                "Unranked (0g)  ·  Guild: %s (%s sale%s, %s seller%s)",
+                FormatGold(summary.guildGold),
+                FormatNumber(summary.guildCount),
+                summary.guildCount == 1 and "" or "s",
+                FormatNumber(summary.sellerCount),
+                summary.sellerCount == 1 and "" or "s"
+            )
+        end
+
+        local topParts = {}
+        local topN = math.min(3, #summary.ranked)
+        for idx = 1, topN do
+            local r = summary.ranked[idx]
+            topParts[#topParts + 1] = string.format("#%d %s (%s)", r.rank, FormatAccountName(r.name), FormatGold(r.gold))
+        end
+        if #topParts > 0 then
+            topLine = "Top " .. tostring(topN) .. ": " .. table.concat(topParts, "  ·  ")
+        end
+        if not IsNormalStopReason(lib, gr.stopReason) then
+            topLine = topLine .. "  |cFF8E58(stopped early)|r"
+        elseif gr.isLinked == false and gr.oldestTs then
+            topLine = topLine .. string.format("  |cFF8E58(cached since %s)|r", FormatDate(gr.oldestTs))
+        end
+    end
+
+    return {
+        nameLine = nameLine,
+        badgeText = badgeText,
+        badgeColor = badgeColor,
+        metrics = metrics,
+        topLine = topLine,
+    }
+end
+
+local function ApplySalesRankTheme()
+    if not boundPanel or not BasaTools or not BasaTools.ApplyBackdropStyle then
+        return
+    end
+    local t = BasaTools.GetTheme and BasaTools.GetTheme() or nil
+    local dash = BasaTools.Child(boundPanel, "DashboardPane")
+    local kpi = BasaTools.Child(dash, "KpiStrip")
+    if kpi then
+        for i = 1, 4 do
+            local card = BasaTools.Child(kpi, "Card" .. i)
+            BasaTools.ApplyBackdropStyle(card, "card", t)
+        end
+    end
+    local copyPane = BasaTools.Child(boundPanel, "CopyPane")
+    BasaTools.ApplyBackdropStyle(BasaTools.Child(copyPane, "Backdrop"), "card", t)
+end
+
+local function LayoutKpiStrip()
+    if not boundPanel then
+        return
+    end
+    local dash = BasaTools.Child(boundPanel, "DashboardPane")
+    local kpi = BasaTools.Child(dash, "KpiStrip")
+    if not kpi or not kpi.GetWidth then
+        return
+    end
+    local w = kpi:GetWidth()
+    if not w or w < 200 then
+        local pw = (boundPanel.GetWidth and boundPanel:GetWidth()) or 600
+        w = (pw >= 200) and pw or 600
+    end
+    local gap = 8
+    local cardW = math.floor((w - gap * 3) / 4)
+    for i = 1, 4 do
+        local card = BasaTools.Child(kpi, "Card" .. i)
+        if card and card.SetWidth then
+            card:SetWidth(math.max(100, cardW))
+        end
+    end
+end
+
+local function RefreshDashboardView()
+    if not boundPanel then
+        return
+    end
+    local dash = BasaTools.Child(boundPanel, "DashboardPane")
+    local copyPane = BasaTools.Child(boundPanel, "CopyPane")
+    local copyBtn = BasaTools.Child(boundPanel, "CopyToggle")
+    local status = BasaTools.Child(boundPanel, "Status")
+
+    if dash and dash.SetHidden then dash:SetHidden(copyViewMode) end
+    if copyPane and copyPane.SetHidden then copyPane:SetHidden(not copyViewMode) end
+    if copyBtn and copyBtn.SetText then
+        copyBtn:SetText(copyViewMode and "Dashboard" or "Copy Text")
+    end
+
+    if copyViewMode then
+        local edit = BasaTools.Child(BasaTools.Child(copyPane, "Backdrop"), "Edit")
+        if edit then
+            if edit.SetAllowMarkupType and ALLOW_MARKUP_TYPE_COLOR_ONLY then
+                edit:SetAllowMarkupType(ALLOW_MARKUP_TYPE_COLOR_ONLY)
+            end
+            if edit.SetText then
+                edit:SetText(lastPlainText or "")
+            end
+            if edit.SetCursorPosition then
+                edit:SetCursorPosition(0)
+            end
+        end
+        return
+    end
+
+    LayoutKpiStrip()
+    if not lastReport then
+        if status and status.SetText then
+            status:SetText("Select a period above to scan LibHistoire trader sales history.")
+        end
+        return
+    end
+
+    if status and status.SetText then
+        status:SetText(lastReport.statusLine or "")
+    end
+
+    local kpi = BasaTools.Child(dash, "KpiStrip")
+    if kpi then
+        local vals = {
+            FormatGold(lastReport.grandMyGold),
+            FormatNumber(lastReport.grandMyCount),
+            FormatGold(lastReport.grandMyTax),
+            string.format("%d / %d", lastReport.guildsWithMySales, #lastReport.cards),
+        }
+        for i = 1, 4 do
+            local card = BasaTools.Child(kpi, "Card" .. i)
+            local lbl = BasaTools.Child(card, "Value")
+            if lbl and lbl.SetText then
+                lbl:SetText(vals[i])
+            end
+        end
+    end
+
+    local list = BasaTools.Child(dash, "GuildList")
+    if list and type(ZO_ScrollList_AddDataType) == "function" then
+        if not guildListReady then
+            ZO_ScrollList_AddDataType(list, 1, "SalesRankGuildRow", 70, function(control, data)
+                if BasaTools and BasaTools.ApplyBackdropStyle then
+                    BasaTools.ApplyBackdropStyle(BasaTools.Child(control, "BG"), "card")
+                end
+                local nameLbl = BasaTools.Child(control, "GuildName")
+                local badgeLbl = BasaTools.Child(control, "RankBadge")
+                local metricsLbl = BasaTools.Child(control, "Metrics")
+                local topLbl = BasaTools.Child(control, "TopLine")
+                if nameLbl and nameLbl.SetText then nameLbl:SetText(data.nameLine or "") end
+                if badgeLbl then
+                    if badgeLbl.SetText then badgeLbl:SetText(data.badgeText or "") end
+                    if badgeLbl.SetColor and data.badgeColor then
+                        badgeLbl:SetColor(data.badgeColor[1], data.badgeColor[2], data.badgeColor[3], 1)
+                    end
+                end
+                if metricsLbl and metricsLbl.SetText then metricsLbl:SetText(data.metrics or "") end
+                if topLbl and topLbl.SetText then topLbl:SetText(data.topLine or "") end
+            end)
+            guildListReady = true
+        end
+        if BasaTools and BasaTools.CommitScrollList then
+            BasaTools.CommitScrollList(list, lastReport.cards, 1, true)
+        end
+    end
+end
+
+function SalesRank.ToggleCopyView()
+    copyViewMode = not copyViewMode
+    RefreshDashboardView()
+end
+
+function SalesRank.BindPanel(panel)
+    if panel then
+        boundPanel = panel
+    end
+    if not boundPanel then
+        return
+    end
+    ApplySalesRankTheme()
+    if not themeListenerBound and BasaTools and BasaTools.RegisterThemeListener then
+        themeListenerBound = true
+        BasaTools.RegisterThemeListener(ApplySalesRankTheme)
+    end
+    RefreshDashboardView()
+end
+
 local function RenderFullReport(runState, lib)
+    local plainLines = {}
+    local prevSink = outputSink
+    local captureSink = function(msg, r, g, b)
+        local clean = BasaTools and BasaTools.SanitizeMarkup
+            and BasaTools.SanitizeMarkup(msg, { stripItemLinks = true, editBoxStrict = false, preserveBrackets = true })
+            or tostring(msg or "")
+        plainLines[#plainLines + 1] = clean
+        if type(prevSink) == "function" then
+            prevSink(msg, r, g, b)
+        end
+    end
+
     if BasaTools and type(BasaTools.ClearOutput) == "function" and type(outputSink) == "function" then
         BasaTools.ClearOutput()
     end
@@ -417,6 +671,9 @@ local function RenderFullReport(runState, lib)
     end)
 
     local rangeDates = string.format("%s to %s", FormatDate(runState.startTime), FormatDate(runState.endTime - 1))
+    local oldSink = outputSink
+    outputSink = captureSink
+
     Emit(
         string.format("SalesRank — %s (%s)", runState.label, rangeDates),
         COL_HEADER[1],
@@ -446,10 +703,24 @@ local function RenderFullReport(runState, lib)
     )
     Emit("--------------------------------------------------------", COL_MUTED[1], COL_MUTED[2], COL_MUTED[3])
 
+    local cards = {}
     for i = 1, #entries do
         Emit("")
         RenderGuildReport(entries[i].result, entries[i].summary, runState.playerDisplayName, lib)
+        cards[#cards + 1] = BuildGuildCardData(entries[i], lib)
     end
+
+    outputSink = oldSink
+    lastPlainText = table.concat(plainLines, "\n")
+    lastReport = {
+        statusLine = string.format("%s  (%s)  ·  %s", runState.label, rangeDates, displayMe),
+        grandMyGold = grandMyGold,
+        grandMyCount = grandMyCount,
+        grandMyTax = grandMyTax,
+        guildsWithMySales = guildsWithMySales,
+        cards = cards,
+    }
+    RefreshDashboardView()
 end
 
 local function RecordTraderEvent(guildResult, event)
@@ -544,6 +815,13 @@ local function StartScan(lib, period)
         results = {},
     }
 
+    activePeriodKey = (tostring(period or "") == "") and "week" or tostring(period)
+    if boundPanel then
+        local status = BasaTools.Child(boundPanel, "Status")
+        if status and status.SetText then
+            status:SetText(string.format("Scanning %d guild(s) for %s...", numGuilds, label))
+        end
+    end
     Emit(string.format("SalesRank — scanning %d guild(s) for %s…", numGuilds, label), COL_INFO[1], COL_INFO[2], COL_INFO[3])
 
     local function OnGuildFinished()
@@ -715,17 +993,42 @@ SalesRank._test = {
     RenderGuildReport = RenderGuildReport,
     RenderFullReport = RenderFullReport,
     StopActiveProcessors = StopActiveProcessors,
+    GetLastReport = function()
+        return lastReport
+    end,
+    GetLastPlainText = function()
+        return lastPlainText
+    end,
+    IsCopyViewMode = function()
+        return copyViewMode
+    end,
+    SetCopyViewMode = function(flag)
+        copyViewMode = flag and true or false
+    end,
+    ClearBoundPanel = function()
+        boundPanel = nil
+    end,
     SnapshotState = function()
         return {
             outputSink = outputSink,
             activeRunId = activeRunId,
             activeProcessors = activeProcessors,
+            lastReport = lastReport,
+            lastPlainText = lastPlainText,
+            copyViewMode = copyViewMode,
+            boundPanel = boundPanel,
+            activePeriodKey = activePeriodKey,
         }
     end,
     RestoreState = function(snap)
         outputSink = snap.outputSink
         activeRunId = snap.activeRunId
         activeProcessors = snap.activeProcessors
+        lastReport = snap.lastReport
+        lastPlainText = snap.lastPlainText
+        copyViewMode = snap.copyViewMode or false
+        boundPanel = snap.boundPanel
+        activePeriodKey = snap.activePeriodKey or "week"
     end,
 }
 
@@ -737,8 +1040,8 @@ if type(BasaTools.RegisterTab) == "function" then
         tooltip = "Calculate guild trader sales totals and ranks from LibHistoire.",
         texture = "EsoUI/Art/TradingHouse/tradinghouse_listings_tabicon_up.dds",
         panelTemplate = "BasaToolsSalesRankPanel",
-        usesOutput = true,
-        fillPanel = false,
+        usesOutput = false,
+        fillPanel = true,
         available = function()
             return type(rawget(_G, "LibHistoire")) == "table"
         end,
@@ -746,6 +1049,15 @@ if type(BasaTools.RegisterTab) == "function" then
             if type(rawget(_G, "LibHistoire")) == "table" then
                 InitSalesRank()
             end
+        end,
+        buildPanel = function(panel)
+            SalesRank.BindPanel(panel)
+        end,
+        onShown = function(panel)
+            SalesRank.BindPanel(panel)
+        end,
+        onResize = function()
+            LayoutKpiStrip()
         end,
     })
 end

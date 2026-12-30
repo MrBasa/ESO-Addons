@@ -133,6 +133,9 @@ function MaterialWorld.CurrentDayKey()
 end
 
 function MaterialWorld.FormatDayKey(dayKey)
+    if dayKey == "all" then
+        return "All"
+    end
     local ts = tonumber(dayKey)
     if not ts then
         return tostring(dayKey or "")
@@ -473,6 +476,24 @@ end
 
 function MaterialWorld.DayChars(dayKey)
     local log = MaterialWorld.LogTable()
+    if dayKey == "all" then
+        local seen = {}
+        local names = {}
+        local dayKeys = MaterialWorld.SortedDayKeys()
+        for i = 1, #dayKeys do
+            local day = log and log[dayKeys[i]]
+            if type(day) == "table" then
+                for name in pairs(day) do
+                    if not seen[name] then
+                        seen[name] = true
+                        names[#names + 1] = name
+                    end
+                end
+            end
+        end
+        table.sort(names)
+        return names, nil
+    end
     local day = log and log[dayKey]
     local names = {}
     if type(day) == "table" then

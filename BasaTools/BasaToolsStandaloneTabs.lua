@@ -108,6 +108,7 @@ end
 
 BasaTools.RegisterTab({
     id = "PortAuthority",
+    group = "addon",
     title = "Port Authority",
     tooltip = "Favorite wayshrines, houses & visited player homes, notes, and travel settings.",
     texture = "EsoUI/Art/Icons/poi/poi_wayshrine_complete.dds",
@@ -133,10 +134,18 @@ BasaTools.RegisterTab({
             BasaTools.LayoutOptionsTab("PortAuthority")
         end
     end,
+    getHelp = function()
+        return table.concat({
+            "Hosted settings for Port Authority (identical to LibAddonMenu-2.0).",
+            "Right-click any wayshrine, house pin, or housing link to add it with an optional note.",
+            "Double-click a row in Saved Favorites (or click Travel) to fast-travel. Click the gear icon in World Map Locations to jump straight here.",
+        }, "\n")
+    end,
 })
 
 BasaTools.RegisterTab({
     id = "DungeonDash",
+    group = "addon",
     title = "Dungeon Dash",
     tooltip = "Veteran Dungeon & Trial speedrun countdown HUD, or general-purpose timer.",
     texture = "EsoUI/Art/Icons/achievements_indexicon_dungeons_up.dds",
@@ -162,49 +171,48 @@ BasaTools.RegisterTab({
             BasaTools.LayoutOptionsTab("DungeonDash")
         end
     end,
+    getHelp = function()
+        return table.concat({
+            "Hosted settings for Dungeon Dash (identical to LibAddonMenu-2.0).",
+            "Configure Veteran dungeon & Trial speedrun countdown HUD, split start/warning/time-up sound alerts (checking a box plays a preview), warning pulse, opacity, and general countdown/stopwatch timer.",
+            "Right-click the HUD in-game for Reset, Stop, Lock/Unlock, or Settings.",
+        }, "\n")
+    end,
 })
 
 BasaTools.RegisterTab({
     id = "MaterialWorld",
+    group = "addon",
     title = "Material World",
-    tooltip = "Track gathered materials, surveys, hireling mail, and master writs.",
+    tooltip = "Settings for Material World daily crafting material, survey, hireling mail & writ tracker.",
     texture = "EsoUI/Art/Inventory/inventory_tabIcon_crafting_up.dds",
-    panelTemplate = "MaterialWorldPanel",
+    panelTemplate = "BasaToolsOptionsPanel",
     usesOutput = false,
     fillPanel = true,
     available = function()
         local t = rawget(_G, "MaterialWorld")
-        return type(t) == "table" and type(t.BindPanel) == "function"
-    end,
-    onInit = function()
-        local mw = rawget(_G, "MaterialWorld")
-        if type(mw) == "table" and type(mw.SetHostShow) == "function" then
-            mw.SetHostShow(function()
-                BasaTools.Show()
-                BasaTools.SetTab("MaterialWorld")
-            end)
-        end
+        return type(t) == "table" and type(t.GetLamOptions) == "function"
     end,
     buildPanel = function(panel)
-        if MaterialWorld and type(MaterialWorld.BindPanel) == "function" then
-            MaterialWorld.BindPanel(panel)
+        if MaterialWorld and type(MaterialWorld.GetLamOptions) == "function" and BasaTools.OptionsHost then
+            BasaTools.OptionsHost.Build(panel, "MaterialWorld", MaterialWorld.GetLamOptions)
         end
     end,
-    onShown = function(panel)
-        if MaterialWorld and type(MaterialWorld.OnPanelShown) == "function" then
-            MaterialWorld.OnPanelShown(panel)
+    onShown = function()
+        if type(BasaTools.RefreshOptionsTab) == "function" then
+            BasaTools.RefreshOptionsTab("MaterialWorld")
         end
     end,
-    onResize = function(panel)
-        if MaterialWorld and type(MaterialWorld.OnPanelResize) == "function" then
-            MaterialWorld.OnPanelResize(panel)
+    onResize = function()
+        if type(BasaTools.LayoutOptionsTab) == "function" then
+            BasaTools.LayoutOptionsTab("MaterialWorld")
         end
     end,
     getHelp = function()
         return table.concat({
-            "Material World records gathered materials, survey caches, hireling mail, and master writ rewards per day (configurable 1–7 day retention, default 3).",
-            "Full view shows each pickup; Summary view stacks identical items by day.",
-            "Use the filter dropdowns to switch price sources, day, character, or category. Hover truncated cells to read the full text.",
+            "Hosted settings for Material World (identical to LibAddonMenu-2.0).",
+            "Toggle Enable Tracking or Summary view, adjust 1-7 day retention and price source, or click Open Material World to launch the tracker window.",
+            "Inside the Material World window, use the gear icon for settings, ? to toggle Help, or Esc to close.",
         }, "\n")
     end,
 })

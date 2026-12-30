@@ -24,6 +24,22 @@ L.CHECK_LOCK_HUD_TOOLTIP = "Prevent dragging the speedrun timer HUD."
 L.CHECK_SOUNDS_LABEL = "Play timer sounds"
 L.CHECK_SOUNDS_TOOLTIP = "Play audio cues when the timer auto-starts, reaches the warning threshold, and expires."
 
+L.CHECK_START_SOUND_LABEL = "Play start sound"
+L.CHECK_START_SOUND_TOOLTIP = "Play an audio cue when the timer auto-starts. Checking this box previews the sound."
+
+L.CHECK_WARNING_SOUND_LABEL = "Play warning sound"
+L.CHECK_WARNING_SOUND_TOOLTIP = "Play an audio cue when entering the warning window. Checking this box previews the sound."
+
+L.CHECK_EXPIRED_SOUND_LABEL = "Play time-up sound"
+L.CHECK_EXPIRED_SOUND_TOOLTIP = "Play an audio cue when the timer expires. Checking this box previews the sound."
+
+L.HUD_TOOLTIP_HINT = "Drag to reposition  |  Right-click for quick menu"
+L.MENU_RESET = "Reset Timer"
+L.MENU_STOP = "Stop Timer"
+L.MENU_LOCK = "Lock HUD"
+L.MENU_UNLOCK = "Unlock HUD"
+L.MENU_SETTINGS = "Open Settings"
+
 L.CHECK_PULSE_LABEL = "Pulse HUD border in warning window"
 L.CHECK_PULSE_TOOLTIP = "Gently pulse the HUD border during the warning window until 0, increasing speed as time runs out."
 

@@ -1026,6 +1026,26 @@ WritMatch._test = {
     end,
 }
 
+local function LayoutWritMatchPanel(panel)
+    if not panel or not BasaTools or type(BasaTools.LayoutFlow) ~= "function" then
+        return
+    end
+    local items = {
+        BasaTools.Child(panel, "Reconcile"),
+        BasaTools.Child(panel, "Queues"),
+        BasaTools.Child(panel, "Crafts"),
+        BasaTools.Child(panel, "Kick"),
+        BasaTools.Child(panel, "Orphans"),
+    }
+    BasaTools.LayoutFlow(panel, items, {
+        startX = 0,
+        startY = 0,
+        gapX = 6,
+        rowGap = 6,
+        rowHeight = 28,
+    })
+end
+
 BasaTools = BasaTools or {}
 if type(BasaTools.RegisterTab) == "function" then
     BasaTools.RegisterTab({
@@ -1044,5 +1064,8 @@ if type(BasaTools.RegisterTab) == "function" then
                 InitWritMatch()
             end
         end,
+        buildPanel = LayoutWritMatchPanel,
+        onShown = LayoutWritMatchPanel,
+        onResize = LayoutWritMatchPanel,
     })
 end

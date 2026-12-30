@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+set -euo pipefail
+repo_root="$(git rev-parse --show-toplevel)"
+sync="${BASA_HOMELAB:-$HOME/Projects/basa-homelab}/scripts/sync-antigravity-agents.py"
+if [[ ! -f "$sync" ]]; then
+  echo "pre-commit: missing sync script at $sync (set BASA_HOMELAB)" >&2
+  exit 0
+fi
+if [[ ! -d "$repo_root/.cursor/rules" ]]; then
+  exit 0
+fi
+python3 "$sync" --repo "$repo_root"
+git add -- "$repo_root/AGENTS.md" "$repo_root/.agents"

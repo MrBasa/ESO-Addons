@@ -42,6 +42,9 @@
             <Dimensions y="28" />
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
+                <Texture name="$(parent)Highlight" color="FFFFFF" alpha="0">
+                    <AnchorFill />
+                </Texture>
                 <Texture name="$(parent)Icon">
                     <Anchor point="TOPLEFT" offsetX="0" offsetY="3" />
                     <Dimensions x="20" y="20" />
@@ -58,6 +61,9 @@
             <Dimensions y="40" />
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
+                <Texture name="$(parent)Highlight" color="FFFFFF" alpha="0">
+                    <AnchorFill />
+                </Texture>
                 <Texture name="$(parent)Icon">
                     <Anchor point="TOPLEFT" offsetX="0" offsetY="3" />
                     <Dimensions x="20" y="20" />
@@ -79,6 +85,9 @@
             <Dimensions y="42" />
             <Anchor point="RIGHT" relativeTo="$(parent)" />
             <Controls>
+                <Texture name="$(parent)Highlight" color="FFFFFF" alpha="0">
+                    <AnchorFill />
+                </Texture>
                 <Button name="$(parent)MoveUp" mouseEnabled="true">
                     <Anchor point="TOPLEFT" offsetX="2" offsetY="2" />
                     <Dimensions x="20" y="18" />
@@ -153,17 +162,25 @@
                 <Label name="$(parent)ListHeader" font="ZoFontGameBold" color="EEDB8C" text="Saved Favorites">
                     <Anchor point="TOPLEFT" offsetX="0" offsetY="4" />
                 </Label>
+                <Label name="$(parent)SortBadge" font="ZoFontGameSmall" color="6CC7F7" hidden="true" text="Auto-sorted by recent">
+                    <Anchor point="LEFT" relativeTo="$(parent)ListHeader" relativePoint="RIGHT" offsetX="8" offsetY="1" />
+                </Label>
                 <Button name="$(parent)SortAlpha" inherits="ZO_DefaultButton" text="Sort A-Z">
                     <Anchor point="TOPRIGHT" offsetX="-4" offsetY="0" />
                     <Dimensions x="86" y="24" />
                 </Button>
-                <Label name="$(parent)Empty" font="ZoFontGame" color="B0B8A8" hidden="true" text="No favorites saved yet. Right-click a wayshrine, house, or house link to add one.">
-                    <Anchor point="TOPLEFT" offsetX="0" offsetY="34" />
-                    <Anchor point="TOPRIGHT" offsetX="-4" offsetY="34" />
-                </Label>
-                <Control name="$(parent)List" inherits="ZO_ScrollList">
+                <Backdrop name="$(parent)ListBG" centerColor="EB141724" edgeColor="CC343A52">
                     <Anchor point="TOPLEFT" relativeTo="$(parent)ListHeader" relativePoint="BOTTOMLEFT" offsetY="6" />
                     <Anchor point="BOTTOMRIGHT" />
+                    <Edge edgeSize="1" />
+                </Backdrop>
+                <Label name="$(parent)Empty" font="ZoFontGame" color="B0B8A8" hidden="true" text="No favorites saved yet. Right-click a wayshrine, house, or house link to add one.">
+                    <Anchor point="TOPLEFT" offsetX="10" offsetY="38" />
+                    <Anchor point="TOPRIGHT" offsetX="-10" offsetY="38" />
+                </Label>
+                <Control name="$(parent)List" inherits="ZO_ScrollList">
+                    <Anchor point="TOPLEFT" relativeTo="$(parent)ListBG" relativePoint="TOPLEFT" offsetX="4" offsetY="4" />
+                    <Anchor point="BOTTOMRIGHT" relativeTo="$(parent)ListBG" relativePoint="BOTTOMRIGHT" offsetX="-4" offsetY="-4" />
                 </Control>
             </Controls>
         </Control>

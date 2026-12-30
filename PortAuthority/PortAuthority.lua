@@ -498,8 +498,8 @@ local function UpdatePinStar(pin)
             return
         end
         star:SetTexture(STAR_TEXTURE)
-        star:SetDimensions(32, 32)
-        star:SetAnchor(TOPRIGHT, ctrl, TOPRIGHT, 6, -6)
+        star:SetDimensions(24, 24)
+        star:SetAnchor(TOPRIGHT, ctrl, TOPRIGHT, 4, -4)
         if star.SetMouseEnabled then
             star:SetMouseEnabled(false)
         end
@@ -711,6 +711,12 @@ function PortAuthority.RefreshPanelList()
     for _, entry in pairs(mountedViews) do
         local listCtrl = entry.listCtrl
         if listCtrl then
+            if entry.headerLabel and entry.headerLabel.SetText then
+                entry.headerLabel:SetText(string.format("Saved Favorites (%d)", #ordered))
+            end
+            if entry.sortBadge and entry.sortBadge.SetHidden then
+                entry.sortBadge:SetHidden(not sortByRecent)
+            end
             if entry.emptyLabel and entry.emptyLabel.SetHidden then
                 entry.emptyLabel:SetHidden(#ordered > 0)
             end
@@ -1557,8 +1563,12 @@ end
 
 function PortAuthority.SetupLocationRow(control, data)
     local iconCtrl = Child(control, "Icon")
+    local highlight = Child(control, "Highlight")
     local label = Child(control, "Label")
     local noteCtrl = Child(control, "Note")
+    if highlight and highlight.SetAlpha then
+        highlight:SetAlpha(0)
+    end
     local live = data.live or ResolveLiveNode(data.fav)
     data.live = live
 
@@ -1584,7 +1594,9 @@ function PortAuthority.SetupLocationRow(control, data)
     if label and label.SetText then
         label:SetText(data.title)
         if label.SetColor then
-            if available then
+            if isQuest and available then
+                label:SetColor(0.93, 0.86, 0.55, 1)
+            elseif available then
                 label:SetColor(0.90, 0.90, 0.85, 1)
             else
                 label:SetColor(0.55, 0.55, 0.55, 1)
@@ -1613,6 +1625,9 @@ function PortAuthority.SetupLocationRow(control, data)
             end
         end)
         control:SetHandler("OnMouseEnter", function()
+            if highlight and highlight.SetAlpha then
+                highlight:SetAlpha(0.10)
+            end
             if type(ZO_Tooltips_ShowTextTooltip) ~= "function" then
                 return
             end
@@ -1661,6 +1676,9 @@ function PortAuthority.SetupLocationRow(control, data)
             ZO_Tooltips_ShowTextTooltip(control, LEFT, table.concat(lines, "\n"))
         end)
         control:SetHandler("OnMouseExit", function()
+            if highlight and highlight.SetAlpha then
+                highlight:SetAlpha(0)
+            end
             if type(ZO_Tooltips_HideTextTooltip) == "function" then
                 ZO_Tooltips_HideTextTooltip()
             end
@@ -1672,8 +1690,12 @@ function PortAuthority.SetupPanelRow(control, data)
     local moveUpBtn = Child(control, "MoveUp")
     local moveDownBtn = Child(control, "MoveDown")
     local iconCtrl = Child(control, "Icon")
+    local highlight = Child(control, "Highlight")
     local titleCtrl = Child(control, "Title")
     local noteCtrl = Child(control, "Note")
+    if highlight and highlight.SetAlpha then
+        highlight:SetAlpha(0)
+    end
     local travelBtn = Child(control, "Travel")
     local editBtn = Child(control, "Edit")
     local removeBtn = Child(control, "Remove")
@@ -1758,13 +1780,32 @@ function PortAuthority.SetupPanelRow(control, data)
     if titleCtrl and titleCtrl.SetText then
         titleCtrl:SetText(data.title)
         if titleCtrl.SetColor then
-            if available then
+            if isQuest and available then
+                titleCtrl:SetColor(0.93, 0.86, 0.55, 1)
+            elseif available then
                 titleCtrl:SetColor(0.92, 0.92, 0.88, 1)
             else
                 titleCtrl:SetColor(0.55, 0.55, 0.55, 1)
             end
         end
         BindTruncatedTooltip(titleCtrl)
+    end
+    if control.SetHandler then
+        control:SetHandler("OnMouseEnter", function()
+            if highlight and highlight.SetAlpha then
+                highlight:SetAlpha(0.10)
+            end
+        end)
+        control:SetHandler("OnMouseExit", function()
+            if highlight and highlight.SetAlpha then
+                highlight:SetAlpha(0)
+            end
+        end)
+        control:SetHandler("OnMouseDoubleClick", function(_, button)
+            if button == MOUSE_BUTTON_INDEX_LEFT and available then
+                TravelToFavorite(data, nil)
+            end
+        end)
     end
     if noteCtrl and noteCtrl.SetText then
         if shownNote ~= "" then
@@ -2177,6 +2218,8 @@ function PortAuthority.MountFavoritesList(container)
     local listCtrl = Child(view, "List")
     local emptyLabel = Child(view, "Empty")
     local sortBtn = Child(view, "SortAlpha")
+    local headerLabel = Child(view, "ListHeader")
+    local sortBadge = Child(view, "SortBadge")
 
     if listCtrl and type(ZO_ScrollList_AddDataType) == "function" then
         ZO_ScrollList_AddDataType(listCtrl, PANEL_ROW_TYPE, "PortAuthority_PanelRow", 42, function(control, data)
@@ -2215,6 +2258,8 @@ function PortAuthority.MountFavoritesList(container)
         listCtrl = listCtrl,
         emptyLabel = emptyLabel,
         sortBtn = sortBtn,
+        headerLabel = headerLabel,
+        sortBadge = sortBadge,
     }
     if view.SetHandler then
         view:SetHandler("OnEffectivelyShown", function()
@@ -2226,6 +2271,10 @@ end
 
 function PortAuthority.GetLamOptions()
     return {
+        {
+            type = "header",
+            name = "Travel & Map Settings",
+        },
         {
             type = "description",
             text = "Right-click any wayshrine, house pin, or housing link (Chat, Mail, Guild MOTD, or Guild About Us) to add or edit favorites.",
@@ -2313,6 +2362,10 @@ function PortAuthority.GetLamOptions()
             end,
         },
         {
+            type = "header",
+            name = "Favorites",
+        },
+        {
             type = "custom",
             reference = "PortAuthorityLamListHost",
             width = "full",
@@ -2324,9 +2377,14 @@ function PortAuthority.GetLamOptions()
             end,
         },
         {
-            type = "description",
-            title = "How to Use",
-            text = HELP_TEXT,
+            type = "submenu",
+            name = "How to Use",
+            controls = {
+                {
+                    type = "description",
+                    text = HELP_TEXT,
+                },
+            },
         },
     }
 end

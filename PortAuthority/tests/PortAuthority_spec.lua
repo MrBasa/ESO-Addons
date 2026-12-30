@@ -999,13 +999,13 @@ Taneth("PortAuthority", function()
             assert.equals(2, #noQuestRes)
         end)
 
-        it("places 'How to Use' description at the bottom of GetLamOptions after the favorites list and preserves LAM host width", function()
+        it("places 'How to Use' submenu at the bottom of GetLamOptions after the favorites list and preserves LAM host width", function()
             local opts = PA.GetLamOptions()
             local listIdx, helpIdx = nil, nil
             for i = 1, #opts do
                 if opts[i].reference == "PortAuthorityLamListHost" then
                     listIdx = i
-                elseif opts[i].type == "description" and opts[i].title == "How to Use" then
+                elseif opts[i].type == "submenu" and opts[i].name == "How to Use" then
                     helpIdx = i
                 end
             end
@@ -1047,9 +1047,10 @@ Taneth("PortAuthority", function()
             T.RefreshNodeCache()
 
             local starHidden = nil
+            local starW, starH = nil, nil
             local mockStar = {
                 SetTexture = function() end,
-                SetDimensions = function() end,
+                SetDimensions = function(_, w, h) starW, starH = w, h end,
                 SetAnchor = function() end,
                 SetHidden = function(_, h) starHidden = h end,
             }
@@ -1069,6 +1070,8 @@ Taneth("PortAuthority", function()
             T.GetSaved().settings.showMapStars = true
             T.UpdatePinStar(mockPin)
             assert.is_false(starHidden)
+            assert.equals(24, starW)
+            assert.equals(24, starH)
             assert.equals(mockStar, mockPin.portAuthorityStar)
 
             T.GetSaved().settings.showMapStars = false
@@ -1079,12 +1082,12 @@ Taneth("PortAuthority", function()
             assert.is_false(T.TryShowMapPinContextMenu())
         end)
 
-        it("places custom list host before 'How to Use' description at bottom of GetLamOptions, gates house-travel checkbox, and runs setFuncs safely", function()
+        it("places custom list host before 'How to Use' submenu at bottom of GetLamOptions, gates house-travel checkbox, and runs setFuncs safely", function()
             local opts = PA.GetLamOptions()
             assert.is_true(#opts >= 3)
             local last = opts[#opts]
-            assert.equals("description", last.type)
-            assert.equals("How to Use", last.title)
+            assert.equals("submenu", last.type)
+            assert.equals("How to Use", last.name)
             local listOpt = opts[#opts - 1]
             assert.equals("custom", listOpt.type)
             assert.equals("PortAuthorityLamListHost", listOpt.reference)

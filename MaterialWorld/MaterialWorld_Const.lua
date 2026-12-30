@@ -64,6 +64,14 @@ local C = {
     COL_WRIT = { 0.93, 0.86, 0.55 },
     COL_GOLD_TOTAL = { 0.91, 0.80, 0.22 },
     COL_GOLD_UNIT = { 0.29, 0.61, 1.0 },
+    -- Self-contained suite-matching default palette (zero circular dependency on BasaTools).
+    THEME = {
+        surface = { 0.051, 0.059, 0.094, 0.94 },
+        card = { 0.078, 0.090, 0.141, 0.92 },
+        border = { 0.204, 0.227, 0.322, 0.92 },
+        accent = { 1.000, 0.412, 0.706, 1.00 },
+        header = { 0.933, 0.859, 0.549, 1.00 },
+    },
     MATERIAL_TYPE_NAMES = {
         "ITEMTYPE_BLACKSMITHING_RAW_MATERIAL",
         "ITEMTYPE_BLACKSMITHING_MATERIAL",

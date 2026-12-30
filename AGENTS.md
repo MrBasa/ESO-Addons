@@ -18,8 +18,8 @@ Each top-level add-on folder is an independently installable ESO add-on. The man
 - **Zero circular dependencies:** Standalone add-ons (`PortAuthority`, `DungeonDash`, `MaterialWorld`, `LibLootTracker`) must never depend on `BasaTools`. `BasaTools` lists them in `## OptionalDependsOn` and detects them lazily.
 - **No bundled external libraries:** Standalone zips built by `scripts/package_addon.sh` must never include third-party libraries or `tests/`.
 - **Single-UI rule:**
-  - `PortAuthority` and `DungeonDash` define their settings **once** via `GetLamOptions()`, rendered natively by `LibAddonMenu-2.0` and dynamically by `BasaTools/BasaToolsOptionsHost.lua`.
-  - `MaterialWorld` defines **one** virtual XML panel (`MaterialWorldPanel`) mounted either inside its standalone `MaterialWorldWindow` or inside a `BasaTools` tab.
+  - `PortAuthority`, `DungeonDash`, and `MaterialWorld` define their settings **once** via `GetLamOptions()`, rendered natively by `LibAddonMenu-2.0` and dynamically by `BasaTools/BasaToolsOptionsHost.lua`.
+  - `MaterialWorld` hosts its virtual XML panel (`MaterialWorldPanel`) inside its standalone `MaterialWorldWindow` item tracker.
 - **Lua 5.1 & XML rules:**
   - Target Lua 5.1 (ESO runtime).
   - XML buttons use `<OnClicked>`, never `<OnClick>`. Do not call Lua from XML `OnInitialized`.

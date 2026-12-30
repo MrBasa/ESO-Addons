@@ -136,9 +136,40 @@ local function LayoutHost(tabId)
     end
 end
 
+local function ApplyThemeToHost(host)
+    if not host or not BasaTools.GetTheme then
+        return
+    end
+    local t = BasaTools.GetTheme()
+    local hr, hg, hb = BasaTools.HexToRGB(t.header)
+    local br, bg, bb = BasaTools.HexToRGB(t.border)
+    for i = 1, #host.themedHeaders do
+        local entry = host.themedHeaders[i]
+        if entry.label and entry.label.SetColor then
+            entry.label:SetColor(hr, hg, hb, 1)
+        end
+        if entry.div and entry.div.SetColor then
+            entry.div:SetColor(br, bg, bb, 0.70)
+        end
+    end
+    for i = 1, #host.themedSubmenus do
+        local entry = host.themedSubmenus[i]
+        if entry.bodyBg and BasaTools.ApplyBackdropStyle then
+            BasaTools.ApplyBackdropStyle(entry.bodyBg, "card", t)
+        end
+    end
+end
+
 local function BuildControlList(options, parent, prefix, host, state)
     local items = {}
     local idx = 0
+    local theme = BasaTools.GetTheme and BasaTools.GetTheme() or nil
+    local hr, hg, hb = 0.93, 0.86, 0.55
+    local br, bg, bb = 0.20, 0.23, 0.32
+    if theme then
+        hr, hg, hb = BasaTools.HexToRGB(theme.header)
+        br, bg, bb = BasaTools.HexToRGB(theme.border)
+    end
 
     local function NextName(suffix)
         idx = idx + 1
@@ -157,19 +188,27 @@ local function BuildControlList(options, parent, prefix, host, state)
 
             if otype == "header" then
                 local row = wm:CreateControl(NextName("Header"), parent, CT_CONTROL)
-                local div = wm:CreateControlFromVirtual(NextName("HeaderDiv"), row, "ZO_HorizontalDivider")
-                if div then
-                    div:SetAnchor(TOPLEFT, row, TOPLEFT, 0, 2)
-                    div:SetAnchor(TOPRIGHT, row, TOPRIGHT, 0, 2)
-                    div:SetHeight(4)
+                local skipDiv = (i == 1)
+                local div = nil
+                if not skipDiv then
+                    div = wm:CreateControl(NextName("HeaderDiv"), row, CT_TEXTURE)
+                    if div then
+                        if div.SetColor then div:SetColor(br, bg, bb, 0.70) end
+                        div:SetAnchor(TOPLEFT, row, TOPLEFT, 0, 4)
+                        div:SetAnchor(TOPRIGHT, row, TOPRIGHT, 0, 4)
+                        div:SetHeight(1)
+                    end
                 end
                 local label = wm:CreateControl(NextName("HeaderLabel"), row, CT_LABEL)
                 label:SetFont("ZoFontGameBold")
-                label:SetColor(0.93, 0.86, 0.55, 1)
-                label:SetAnchor(TOPLEFT, row, TOPLEFT, 0, 10)
-                label:SetAnchor(TOPRIGHT, row, TOPRIGHT, 0, 10)
+                label:SetColor(hr, hg, hb, 1)
+                local labelTop = skipDiv and 0 or 10
+                label:SetAnchor(TOPLEFT, row, TOPLEFT, 0, labelTop)
+                label:SetAnchor(TOPRIGHT, row, TOPRIGHT, 0, labelTop)
                 label:SetHeight(22)
                 label:SetText(Eval(opt.name) or "")
+
+                host.themedHeaders[#host.themedHeaders + 1] = { label = label, div = div }
 
                 host.refreshers[#host.refreshers + 1] = function()
                     local text = Eval(opt.name) or ""
@@ -182,7 +221,7 @@ local function BuildControlList(options, parent, prefix, host, state)
                 items[#items + 1] = {
                     kind = "header",
                     control = row,
-                    baseHeight = 34,
+                    baseHeight = skipDiv and 24 or 34,
                     gapAfter = 6,
                 }
 
@@ -402,8 +441,8 @@ local function BuildControlList(options, parent, prefix, host, state)
                 local backdrop = wm:CreateControlFromVirtual(NextName("EditBD"), row, "ZO_SingleLineEditBackdrop_Keyboard")
                 local edit = backdrop and wm:CreateControlFromVirtual(NextName("EditBox"), backdrop, "ZO_DefaultEditForBackdrop") or nil
                 if backdrop then
-                    backdrop:SetDimensions(120, 28)
-                    backdrop:SetAnchor(TOPLEFT, label, TOPRIGHT, 12, -4)
+                    backdrop:SetDimensions(180, 28)
+                    backdrop:SetAnchor(TOPRIGHT, row, TOPRIGHT, 0, 0)
                 end
                 if edit then
                     if edit.SetMaxInputChars and opt.maxInputChars then
@@ -463,6 +502,95 @@ local function BuildControlList(options, parent, prefix, host, state)
                 items[#items + 1] = {
                     kind = "editbox",
                     control = row,
+                    labelCtrl = label,
+                    baseHeight = 30,
+                    gapAfter = 8,
+                }
+
+            elseif otype == "dropdown" then
+                local row = wm:CreateControl(NextName("DropRow"), parent, CT_CONTROL)
+                local label = wm:CreateControl(NextName("DropLabel"), row, CT_LABEL)
+                label:SetFont("ZoFontGame")
+                label:SetColor(0.81, 0.86, 0.74, 1)
+                label:SetAnchor(TOPLEFT, row, TOPLEFT, 0, 4)
+                label:SetHeight(22)
+                label:SetWidth(220)
+                label:SetText(Eval(opt.name) or "")
+                BindTooltip(label, opt)
+
+                local dropCtrl = wm:CreateControlFromVirtual(NextName("Drop"), row, "ZO_ComboBox")
+                if dropCtrl then
+                    dropCtrl:SetDimensions(210, 28)
+                    dropCtrl:SetAnchor(TOPRIGHT, row, TOPRIGHT, 0, 0)
+                    BindTooltip(dropCtrl, opt)
+                end
+
+                local comboObj = (dropCtrl and type(ZO_ComboBox_ObjectFromContainer) == "function")
+                    and ZO_ComboBox_ObjectFromContainer(dropCtrl)
+                    or nil
+                if comboObj and comboObj.SetSortsItems then
+                    comboObj:SetSortsItems(false)
+                end
+
+                local function PopulateDropdown()
+                    if not comboObj then
+                        return
+                    end
+                    local choices = Eval(opt.choices) or {}
+                    local values = Eval(opt.choicesValues)
+                    local current = opt.getFunc and opt.getFunc() or nil
+                    local selectedLabel = nil
+                    if comboObj.ClearItems then
+                        comboObj:ClearItems()
+                    end
+                    for cIdx = 1, #choices do
+                        local choiceText = tostring(choices[cIdx])
+                        local choiceVal = (type(values) == "table" and values[cIdx] ~= nil) and values[cIdx] or choiceText
+                        local entry = comboObj.CreateItemEntry and comboObj:CreateItemEntry(choiceText, function()
+                            if opt.setFunc then
+                                opt.setFunc(choiceVal)
+                            end
+                            RefreshHost(host.tabId)
+                        end) or nil
+                        if entry and comboObj.AddItem then
+                            comboObj:AddItem(entry, ZO_COMBOBOX_SUPPRESS_UPDATE)
+                        end
+                        if current == choiceVal or (current == choiceText and selectedLabel == nil) then
+                            selectedLabel = choiceText
+                        end
+                    end
+                    if selectedLabel and comboObj.SetSelectedItem then
+                        comboObj:SetSelectedItem(selectedLabel)
+                    elseif current ~= nil and comboObj.SetSelectedItem then
+                        comboObj:SetSelectedItem(tostring(current))
+                    end
+                end
+                PopulateDropdown()
+
+                host.refreshers[#host.refreshers + 1] = function()
+                    PopulateDropdown()
+                    local disabled = EvalDisabled(opt)
+                    if comboObj and comboObj.SetEnabled then
+                        comboObj:SetEnabled(not disabled)
+                    elseif dropCtrl and dropCtrl.SetMouseEnabled then
+                        dropCtrl:SetMouseEnabled(not disabled)
+                    end
+                    local alpha = disabled and 0.45 or 1
+                    if dropCtrl and dropCtrl.SetAlpha then
+                        dropCtrl:SetAlpha(alpha)
+                    end
+                    if label.SetAlpha then
+                        label:SetAlpha(alpha)
+                    end
+                    return false
+                end
+
+                items[#items + 1] = {
+                    kind = "dropdown",
+                    control = row,
+                    labelCtrl = label,
+                    dropCtrl = dropCtrl,
+                    combo = comboObj,
                     baseHeight = 30,
                     gapAfter = 8,
                 }
@@ -507,6 +635,20 @@ local function BuildControlList(options, parent, prefix, host, state)
                 local headerBtn = wm:CreateControlFromVirtual(NextName("SubHeader"), parent, "ZO_DefaultButton")
                 local bodyContainer = wm:CreateControl(NextName("SubBody"), parent, CT_CONTROL)
                 bodyContainer:SetHidden(true)
+
+                local bodyBg = nil
+                if CT_BACKDROP then
+                    bodyBg = wm:CreateControl(NextName("SubBodyBG"), bodyContainer, CT_BACKDROP)
+                    if bodyBg then
+                        bodyBg:SetAnchor(TOPLEFT, bodyContainer, TOPLEFT, -8, -4)
+                        bodyBg:SetAnchor(BOTTOMRIGHT, bodyContainer, BOTTOMRIGHT, 8, 4)
+                        if bodyBg.SetEdgeSize then bodyBg:SetEdgeSize(1) end
+                        if BasaTools.ApplyBackdropStyle then
+                            BasaTools.ApplyBackdropStyle(bodyBg, "card", theme)
+                        end
+                    end
+                end
+                host.themedSubmenus[#host.themedSubmenus + 1] = { headerBtn = headerBtn, bodyBg = bodyBg }
 
                 local subPrefix = NextName("Sub")
                 local subItems = BuildControlList(opt.controls or {}, bodyContainer, subPrefix, host, state)
@@ -640,6 +782,19 @@ local function LayoutItems(container, items, width, availableHeight)
             ctrl:SetAnchor(TOPLEFT, container, TOPLEFT, 0, y)
             ctrl:SetWidth(width)
             ctrl:SetHeight(item.baseHeight)
+            if item.labelCtrl and item.labelCtrl.SetWidth then
+                item.labelCtrl:SetWidth(math.max(100, width - 196))
+            end
+            y = y + item.baseHeight + item.gapAfter
+            i = i + 1
+        elseif item.kind == "dropdown" then
+            ctrl:ClearAnchors()
+            ctrl:SetAnchor(TOPLEFT, container, TOPLEFT, 0, y)
+            ctrl:SetWidth(width)
+            ctrl:SetHeight(item.baseHeight)
+            if item.labelCtrl and item.labelCtrl.SetWidth then
+                item.labelCtrl:SetWidth(math.max(100, width - 226))
+            end
             y = y + item.baseHeight + item.gapAfter
             i = i + 1
         elseif item.kind == "submenu" then
@@ -713,6 +868,8 @@ function OptionsHost.Build(panel, tabId, optionsOrFn)
         scrollChild = scrollChild,
         refreshers = {},
         customRefreshers = {},
+        themedHeaders = {},
+        themedSubmenus = {},
         items = {},
         layoutFn = nil,
         lastWidth = 0,
@@ -722,6 +879,12 @@ function OptionsHost.Build(panel, tabId, optionsOrFn)
 
     local prefix = "BasaToolsOpt_" .. tostring(tabId)
     host.items = BuildControlList(options, scrollChild, prefix, host, {})
+    ApplyThemeToHost(host)
+    if BasaTools.RegisterThemeListener then
+        BasaTools.RegisterThemeListener(function()
+            ApplyThemeToHost(host)
+        end)
+    end
 
     host.layoutFn = function()
         local rawW = (panel.GetWidth and panel:GetWidth()) or 0
