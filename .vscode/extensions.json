@@ -1,5 +1,6 @@
 {
-    "recommendations": [
-        "sumneko.lua"
-    ]
+  "recommendations": [
+    "github.vscode-github-actions",
+    "sumneko.lua"
+  ]
 }
